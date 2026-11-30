@@ -12,6 +12,7 @@
 // Creating a group: createGroup → createFirstGroupTab (where, per tabWindow) → group and title it
 
 import { sendCdpCommand } from "../../cdp/cdp.js";
+import { checkUrl } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
 import { loadSettings } from "../../shared/settings.js";
 import type { TabWindow } from "../../shared/settings.js";
@@ -22,6 +23,7 @@ const MAX_TITLE = 100;
 const MAX_URL = 200;
 const LOAD_TIMEOUT_MS = 30_000;
 const SAME_DOCUMENT_MS = 1_500;
+const HISTORY_POLL_MS = 100;
 
 export interface TabContext {
   availableTabs: Array<{ tabId: number; title: string; url: string }>;
@@ -227,6 +229,37 @@ async function startNavigation(tabId: number, url: string): Promise<void> {
   if (errorText && errorText !== "net::ERR_ABORTED") {
     throw new ToolError("NAVIGATE_FAILED", `Could not load ${url}: ${errorText}.`);
   }
+}
+
+/**
+ * Moves the tab one entry back or forward, checking the target URL against the site policy
+ * first. Not chrome.tabs.goBack: it skips that check and skips pages the agent opened.
+ * Waits up to LOAD_TIMEOUT_MS; returns the tab and stillLoading.
+ */
+export async function goThroughHistory(
+  tabId: number,
+  direction: "back" | "forward",
+): Promise<{ tab: chrome.tabs.Tab; stillLoading: boolean }> {
+  const { currentIndex, entries } = await sendCdpCommand(tabId, "Page.getNavigationHistory");
+  const entry = entries[currentIndex + (direction === "back" ? -1 : 1)];
+  if (!entry) {
+    throw new ToolError("NAVIGATE_FAILED", `Tab ${tabId} has no page to go ${direction} to.`);
+  }
+  checkUrl(entry.url, await loadSettings());
+  await sendCdpCommand(tabId, "Page.navigateToHistoryEntry", { entryId: entry.id });
+  // navigateToHistoryEntry returns before the tab moves. Done once the entry is current and the tab
+  // is not loading, an in-page entry never loads, so it is done as soon as it is current.
+  const deadline = Date.now() + LOAD_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const history = await sendCdpCommand(tabId, "Page.getNavigationHistory");
+    // ask Chrome for the tab status
+    const tab = await chrome.tabs.get(tabId);
+    if (history.entries[history.currentIndex]?.id === entry.id && tab.status === "complete") {
+      return { tab, stillLoading: false };
+    }
+    await new Promise((resolve) => setTimeout(resolve, HISTORY_POLL_MS));
+  }
+  return { tab: await chrome.tabs.get(tabId), stillLoading: true };
 }
 
 /** The group's tabs, creating the group with one blank tab when it has none. */

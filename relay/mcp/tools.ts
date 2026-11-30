@@ -57,14 +57,19 @@ export const TOOLS: ToolDefinition[] = [
     name: "navigate",
     description:
       `Load a URL in a tab of ${GROUP} and wait up to 30 seconds for it to finish loading. ` +
-      "A URL without a scheme gets https:// (http:// for localhost). Back and forward are not supported. " +
+      "A URL without a scheme gets https:// (http:// for localhost). " +
+      'Pass "back" or "forward" with tabId to move through that tab\'s history. ' +
       "Without tabId, the group's first tab is used, creating the group if there is none. " +
       "Returns { tabId, url, stillLoading, availableTabs, tabGroupId }, where url is the tab's URL after any redirects. " +
       "If the page redirects to a blocked site, later tools on that tab fail with BLOCKED. " +
-      "Fails with BLOCKED, NAVIGATE_FAILED when the page cannot load, or NOT_IN_GROUP for any tab outside the group. " +
+      "Fails with BLOCKED, NAVIGATE_FAILED when the page cannot load or there is no page to go back or forward to, " +
+      "or NOT_IN_GROUP for any tab outside the group. " +
       BLOCKED,
     inputSchema: z.object({
-      url: z.string().min(1).describe("The URL to load, such as https://example.com or example.com."),
+      url: z
+        .string()
+        .min(1)
+        .describe('The URL to load, such as https://example.com or example.com, or "back" or "forward".'),
       tabId: z
         .number()
         .int()

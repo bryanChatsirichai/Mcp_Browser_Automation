@@ -30,6 +30,7 @@ import {
   checkInGroup,
   closeTab,
   ensureGroup,
+  goThroughHistory,
   groupTabs,
   navigateTab,
   openTab,
@@ -58,9 +59,15 @@ const handlers: Record<ToolName, Handler> = {
 
   async navigate(args) {
     const { url, tabId } = args as unknown as NavigateArgs;
+    const historyStep = isHistoryStep(url);
+    if (historyStep && tabId === undefined) {
+      throw new ToolError("BAD_ARGS", `navigate "${url}" needs tabId: the tab whose history to use.`);
+    }
     // Defaults to the group's first tab; the returned tabId tells the model which one.
     const id = tabId ?? (await ensureGroup())[0].id!;
-    const { tab, stillLoading } = await navigateTab(id, addScheme(url));
+    const { tab, stillLoading } = historyStep
+      ? await goThroughHistory(id, url)
+      : await navigateTab(id, addScheme(url));
     return {
       tabId: id,
       url: tab.url ?? tab.pendingUrl ?? "",
@@ -184,7 +191,8 @@ async function checkToolCall(
   const settings = await loadSettings();
 
   // navigate: check where the tab is going. It names the URL, so it can be checked before loading.
-  if (tool === "navigate") {
+  // Back and forward are checked in goThroughHistory, once the history entry's URL is known.
+  if (tool === "navigate" && !isHistoryStep(args.url)) {
     checkUrl(addScheme(String(args.url)), settings);
   }
 
@@ -198,6 +206,10 @@ async function checkToolCall(
   if (tool !== "navigate" && tool !== "tab_close") {
     checkUrl(tab.url ?? tab.pendingUrl ?? "", settings);
   }
+}
+
+function isHistoryStep(url: unknown): url is "back" | "forward" {
+  return url === "back" || url === "forward";
 }
 
 /** Runs the handler whose name matches `tool`, after checkToolCall, and returns its data. */
