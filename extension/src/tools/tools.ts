@@ -1,5 +1,14 @@
 // The extension half of each tool. relay/mcp/tools.ts holds the name, description and argument
 // schema, and validates the arguments before they reach these handlers.
+//
+// Files in tools/:
+//   tools.ts          the handler for each tool name, and checkToolCall, run before every handler
+//   tabs/tabs.ts      the "MCP Browser" tab group: open, close and navigate its tabs
+//   page/page.ts      reading a page: its text, accessibility tree, ref positions and screenshots
+//   page/axtree.ts    the accessibility tree printed as text with refs
+//   input/input.ts    mouse and keyboard input
+//   input/frame.ts    screenshot pixels to CSS pixels, for screenshots and clicks
+// axtree.ts and frame.ts make no `chrome` calls, so the tests can load them; keep it that way.
 
 import { addScheme, checkUrl } from "../policy/policy.js";
 import { ToolError } from "../shared/errors.js";
