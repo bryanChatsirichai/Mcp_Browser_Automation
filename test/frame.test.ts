@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { frameOf, toCss } from "../extension/dist/tools/frame.js";
+import { frameOf, toCss } from "../extension/dist/tools/input/frame.js";
 
 test("frameOf: a viewport within the limit is not enlarged", () => {
   assert.deepEqual(frameOf(1280, 720), { ratio: 1, width: 1280, height: 720 });

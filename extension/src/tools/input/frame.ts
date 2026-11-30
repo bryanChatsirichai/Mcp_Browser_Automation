@@ -5,7 +5,7 @@
 //   CSS px                                  what CDP clips and input events use
 //   frame px  = CSS px x ratio              what the model sees and sends
 
-import { ToolError } from "../shared/errors.js";
+import { ToolError } from "../../shared/errors.js";
 
 /**
  *  Anthropic's docs

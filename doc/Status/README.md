@@ -100,9 +100,9 @@ Missing:
 
 Done:
 
-- `get_page_text` (`extension/src/tools/page.ts`): CDP `Runtime.evaluate` returns the text of `<main>`/`<article>`, else `<body>`, 50,000 characters per call; `offset` and `nextOffset` read the rest (see Beyond the guide). `tabId` is required so the guard always checks the page's URL.
+- `get_page_text` (`extension/src/tools/page/page.ts`): CDP `Runtime.evaluate` returns the text of `<main>`/`<article>`, else `<body>`, 50,000 characters per call; `offset` and `nextOffset` read the rest (see Beyond the guide). `tabId` is required so the guard always checks the page's URL.
 
-- `read_page` (`extension/src/tools/axtree.ts`, `extension/src/tools/page.ts`): the accessibility tree with `ref_N` ids, built and unit-tested, browser checks not run. See [read-page-refs.md](read-page-refs.md).
+- `read_page` (`extension/src/tools/page/axtree.ts`, `extension/src/tools/page/page.ts`): the accessibility tree with `ref_N` ids, built and unit-tested, browser checks not run. See [read-page-refs.md](read-page-refs.md).
 
 Missing:
 

@@ -9,8 +9,8 @@
 //   pressKeys   keys and chords such as "Enter" or "ctrl+a", one after another
 //   scroll      the mouse wheel at a point, up, down, left or right
 
-import { sendCdpCommand } from "../cdp/cdp.js";
-import { ToolError } from "../shared/errors.js";
+import { sendCdpCommand } from "../../cdp/cdp.js";
+import { ToolError } from "../../shared/errors.js";
 import { frameOf, toCss } from "./frame.js";
 
 /** One key: its DOM key name, Windows key code (which shortcuts such as ctrl+a match on) and the text it types. */

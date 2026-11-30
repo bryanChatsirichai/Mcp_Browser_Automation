@@ -14,9 +14,9 @@ import type {
   ToolName,
 } from "../shared/protocol.js";
 import { loadSettings } from "../shared/settings.js";
-import { click, cssPointOf, hover, pressKeys, scroll, typeText } from "./input.js";
-import type { CssPoint } from "./input.js";
-import { captureViewport, getPageText, readPage, refPoint } from "./page.js";
+import { click, cssPointOf, hover, pressKeys, scroll, typeText } from "./input/input.js";
+import type { CssPoint } from "./input/input.js";
+import { captureViewport, getPageText, readPage, refPoint } from "./page/page.js";
 import {
   checkInGroup,
   closeTab,
@@ -25,7 +25,7 @@ import {
   navigateTab,
   openTab,
   tabContext,
-} from "./tabs.js";
+} from "./tabs/tabs.js";
 
 /** Returns plain data; the relay turns it into JSON text for the model. */
 type Handler = (args: Record<string, unknown>) => Promise<object>;

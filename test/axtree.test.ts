@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Protocol } from "devtools-protocol/types/protocol.js";
-import { printTree } from "../extension/dist/tools/axtree.js";
+import { printTree } from "../extension/dist/tools/page/axtree.js";
 
 // The login page from doc/Status/read-page-refs.md, as getFullAXTree returns it.
 const node = (nodeId: string, role: string, extra: object = {}) => ({

@@ -11,10 +11,10 @@
 //   tabContext    the tab list returned to the model
 // Creating a group: createGroup → createFirstGroupTab (where, per tabWindow) → group and title it
 
-import { sendCdpCommand } from "../cdp/cdp.js";
-import { ToolError } from "../shared/errors.js";
-import { loadSettings } from "../shared/settings.js";
-import type { TabWindow } from "../shared/settings.js";
+import { sendCdpCommand } from "../../cdp/cdp.js";
+import { ToolError } from "../../shared/errors.js";
+import { loadSettings } from "../../shared/settings.js";
+import type { TabWindow } from "../../shared/settings.js";
 
 const GROUP_TITLE = "MCP Browser";
 const GROUP_COLOR = "orange";

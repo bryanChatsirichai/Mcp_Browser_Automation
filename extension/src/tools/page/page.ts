@@ -6,13 +6,13 @@
 //   refPoint         the centre of the element a ref names, scrolled into view
 //   captureViewport  a JPEG of the visible part of the page, in the frame (frame.ts)
 
-import { sendCdpCommand } from "../cdp/cdp.js";
-import { ToolError } from "../shared/errors.js";
-import type { ToolImage } from "../shared/protocol.js";
-import type { CssPoint } from "./input.js";
+import { sendCdpCommand } from "../../cdp/cdp.js";
+import { ToolError } from "../../shared/errors.js";
+import type { ToolImage } from "../../shared/protocol.js";
+import type { CssPoint } from "../input/input.js";
 import { printTree } from "./axtree.js";
 import type { TreeOptions } from "./axtree.js";
-import { frameOf } from "./frame.js";
+import { frameOf } from "../input/frame.js";
 
 /** Characters per call. A longer page is read in parts with offset and nextOffset. */
 const MAX_TEXT = 50_000;

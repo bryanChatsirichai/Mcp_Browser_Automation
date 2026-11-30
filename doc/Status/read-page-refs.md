@@ -4,7 +4,7 @@
 
 This page follows one call from start to finish, then explains what happens when the page changes.
 
-Code: `extension/src/tools/page.ts` (`readPage`, `refPoint`) and `extension/src/tools/axtree.ts` (`printTree`).
+Code: `extension/src/tools/page/page.ts` (`readPage`, `refPoint`) and `extension/src/tools/page/axtree.ts` (`printTree`).
 
 Contents:
 
