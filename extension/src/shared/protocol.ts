@@ -17,7 +17,8 @@ export type ToolName =
   | "navigate"
   | "get_page_text"
   | "read_page"
-  | "computer";
+  | "computer"
+  | "form_input";
 
 export interface Hello {
   type: "hello";
@@ -128,6 +129,14 @@ export interface ComputerArgs {
   scrollDirection?: "up" | "down" | "left" | "right";
   /** scroll: ticks to scroll, 1 to 10 (the relay rejects other values). Defaults to 3. */
   scrollAmount?: number;
+}
+
+export interface FormInputArgs {
+  tabId: number;
+  /** A ref from read_page naming a select, checkbox, radio, date, time or range input. */
+  ref: string;
+  /** Checkbox and radio: a boolean. Select: an option's value or text, an array for a multi-select. Others: the value string. */
+  value: string | number | boolean | string[];
 }
 
 /**

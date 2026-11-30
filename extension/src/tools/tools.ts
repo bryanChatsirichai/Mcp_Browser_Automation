@@ -15,6 +15,7 @@ import { ToolError } from "../shared/errors.js";
 import { log } from "../shared/log.js";
 import type {
   ComputerArgs,
+  FormInputArgs,
   GetPageTextArgs,
   NavigateArgs,
   ReadPageArgs,
@@ -25,7 +26,7 @@ import type {
 import { loadSettings } from "../shared/settings.js";
 import { click, cssPointOf, hover, pressKeys, scroll, typeText } from "./input/input.js";
 import type { CssPoint } from "./input/input.js";
-import { captureViewport, getPageText, readPage, refPoint } from "./page/page.js";
+import { captureViewport, getPageText, readPage, refPoint, setFormValue } from "./page/page.js";
 import {
   checkInGroup,
   closeTab,
@@ -157,6 +158,11 @@ const handlers: Record<ToolName, Handler> = {
       return { tabId };
     }
     return { tabId, ...(await captureViewport(tabId, scale)) };
+  },
+
+  async form_input(args) {
+    const { tabId, ref, value } = args as unknown as FormInputArgs;
+    return { tabId, ref, value: await setFormValue(tabId, ref, value) };
   },
 };
 

@@ -229,4 +229,28 @@ export const TOOLS: ToolDefinition[] = [
         .describe("scroll: ticks to scroll, 1 to 10. Defaults to 3."),
     }),
   },
+  {
+    name: "form_input",
+    description:
+      `Set the value of a form field in a tab of ${GROUP}, by its ref from read_page. ` +
+      "Only for <select> dropdowns, checkboxes, radio buttons, and date, time and range inputs. " +
+      "For text boxes use computer type_text; for buttons, links and dropdowns that are not a <select> use computer left_click. " +
+      "value: true or false for a checkbox, true for a radio; an option's value or visible text for a select, " +
+      'or an array of them for a multi-select; the value as text for the others, such as "2026-11-30", "14:30" or "7". ' +
+      "Fires the same events as a user would, so the page sees the change. Returns { tabId, ref, value }, " +
+      "where value is the field's value afterwards. " +
+      "If the page does not react, for example a validation message stays or the next step fails, take a " +
+      "screenshot and set the field with computer clicks and keys instead. " +
+      "Fails with WRONG_ELEMENT for any other element, or one that is disabled or read-only; NO_OPTION when no option " +
+      "matches, with the options listed; BAD_VALUE when the value does not fit the field; STALE_REF when the ref's " +
+      "element is gone (call read_page for fresh refs); BLOCKED; or NOT_IN_GROUP for any tab outside the group. " +
+      BLOCKED,
+    inputSchema: z.object({
+      tabId: z.number().int().describe("Id of the tab, from availableTabs."),
+      ref: z.string().describe("The field's ref from read_page, such as ref_6."),
+      value: z
+        .union([z.string(), z.number(), z.boolean(), z.array(z.string())])
+        .describe("The value to set: see the tool description for each kind of field."),
+    }),
+  },
 ];
