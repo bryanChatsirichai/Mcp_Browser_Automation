@@ -76,6 +76,13 @@ async function attachCdpNow(tabId: number): Promise<void> {
     await chrome.debugger.detach({ tabId });
     await chrome.debugger.attach({ tabId }, PROTOCOL_VERSION);
   }
+  // Chrome does not draw a background tab, and drops clicks and stalls wheel events on a page
+  // it has not drawn. Focus emulation makes the tab paint and take input as if it were in front,
+  // without stealing the user's focus. It ends with the attachment, so it is set on every attach.
+  // A failure is ignored: the tab then works only while it is in front.
+  await chrome.debugger
+    .sendCommand({ tabId }, "Emulation.setFocusEmulationEnabled", { enabled: true })
+    .catch(() => undefined);
   attached.add(tabId);
 }
 

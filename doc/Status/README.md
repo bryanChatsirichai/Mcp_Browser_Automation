@@ -86,7 +86,7 @@ Missing:
 
 Done:
 
-- `extension/src/cdp/cdp.ts`: the only file that calls `chrome.debugger`. `sendCdpCommand` attaches lazily (one shared attach per tab) and recovers an attachment left over from a worker restart. `detachCdpFromAllTabs` runs on Disconnect.
+- `extension/src/cdp/cdp.ts`: the only file that calls `chrome.debugger`. `sendCdpCommand` attaches lazily (one shared attach per tab) and recovers an attachment left over from a worker restart. `detachCdpFromAllTabs` runs on Disconnect. Every attach turns on focus emulation (`Emulation.setFocusEmulationEnabled`), so a background tab paints and takes clicks and scrolls without coming to the front.
 - `extension/src/policy/policy.ts`: `checkUrl`. Only http and https (plus about:blank), `file:` behind a setting, cloud metadata hosts always blocked (both lists can be edited in code), then the user's blocked and allowed sites. Hosts are compared after URL parsing. Tested in `test/policy.test.ts`.
 - `checkToolCall` in `extension/src/tools/tools.ts` (the guide's guard): before every tool, refuses tabs outside the group, checks the URL `navigate` loads, and re-checks the current URL of the tab for every other tool except `tab_close`.
 - `navigate`: CDP `Page.navigate`, reporting load errors as `NAVIGATE_FAILED`, with `chrome.tabs.update` as the fallback when CDP cannot attach.
@@ -94,7 +94,7 @@ Done:
 
 Missing:
 
-- Back and forward in `navigate`; a "use my other tabs" setting; `RESTRICTED_PAGE` (Chrome's attach error is returned as `CDP_ERROR`); focus emulation and the attach/event hooks (needed from steps 5, 10, 11 and 13).
+- Back and forward in `navigate`; a "use my other tabs" setting; `RESTRICTED_PAGE` (Chrome's attach error is returned as `CDP_ERROR`); the attach/event hooks (needed from steps 5, 10, 11 and 13).
 
 ### Step 7: Reading the page: PARTIAL
 
