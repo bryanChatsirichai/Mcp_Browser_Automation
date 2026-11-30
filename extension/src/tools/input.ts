@@ -1,12 +1,13 @@
-// Mouse and keyboard input through CDP, mouse at points in the frame (frame.ts). checkToolCall has
+// Mouse and keyboard input through CDP, mouse at CSS points in the viewport. checkToolCall has
 // already checked the tab and its URL.
 //
 // Used by tools.ts:
-//   click      a left, right, double or triple click at a frame point
-//   hover      the mouse moved to a frame point, without clicking
-//   typeText   text into the focused element, then an optional submit key
-//   pressKeys  keys and chords such as "Enter" or "ctrl+a", one after another
-//   scroll     the mouse wheel at a frame point, up, down, left or right
+//   cssPointOf  a frame point (frame.ts), read off a screenshot, as a CSS point
+//   click       a left, right, double or triple click at a point
+//   hover       the mouse moved to a point, without clicking
+//   typeText    text into the focused element, then an optional submit key
+//   pressKeys   keys and chords such as "Enter" or "ctrl+a", one after another
+//   scroll      the mouse wheel at a point, up, down, left or right
 
 import { sendCdpCommand } from "../cdp/cdp.js";
 import { ToolError } from "../shared/errors.js";
@@ -154,16 +155,21 @@ const CLICKS = {
   triple_click: { button: "left", buttons: 1, count: 3 },
 } as const;
 
+/** A point in the tab's viewport, in CSS px. */
+export interface CssPoint {
+  x: number;
+  y: number;
+}
+
 /**
- * One click action at a frame point: a move, then a press and a release per click, the events a
- * real mouse sends. Throws BAD_ARGS for a point outside the frame.
+ * One click action at a point: a move, then a press and a release per click, the events a
+ * real mouse sends.
  */
 export async function click(
   tabId: number,
-  point: [number, number],
+  { x, y }: CssPoint,
   action: keyof typeof CLICKS,
 ): Promise<void> {
-  const { x, y } = await cssPointOf(tabId, point);
   const { button, buttons, count } = CLICKS[action];
   await sendCdpCommand(tabId, "Input.dispatchMouseEvent", {
     type: "mouseMoved",
@@ -193,14 +199,10 @@ export async function click(
 }
 
 /**
- * Moves the mouse to a frame point without clicking. It stays there until the next mouse event,
- * so menus and tooltips that open on hover stay open. Throws BAD_ARGS for a point outside the frame.
+ * Moves the mouse to a point without clicking. It stays there until the next mouse event,
+ * so menus and tooltips that open on hover stay open.
  */
-export async function hover(
-  tabId: number,
-  point: [number, number],
-): Promise<void> {
-  const { x, y } = await cssPointOf(tabId, point);
+export async function hover(tabId: number, { x, y }: CssPoint): Promise<void> {
   await sendCdpCommand(tabId, "Input.dispatchMouseEvent", {
     type: "mouseMoved",
     x,
@@ -220,17 +222,15 @@ const WHEEL_STEPS = {
 } as const;
 
 /**
- * Turns the mouse wheel amount ticks at a frame point. The event goes to the element under the
+ * Turns the mouse wheel amount ticks at a point. The event goes to the element under the
  * point, like a real wheel, so a scrollable panel scrolls instead of the page.
- * Throws BAD_ARGS for a point outside the frame.
  */
 export async function scroll(
   tabId: number,
-  point: [number, number],
+  { x, y }: CssPoint,
   direction: keyof typeof WHEEL_STEPS,
   amount: number,
 ): Promise<void> {
-  const { x, y } = await cssPointOf(tabId, point);
   const [stepX, stepY] = WHEEL_STEPS[direction];
   await sendCdpCommand(tabId, "Input.dispatchMouseEvent", {
     type: "mouseWheel",
@@ -242,10 +242,10 @@ export async function scroll(
 }
 
 /** A frame point as a CSS point in the tab's viewport. Throws BAD_ARGS for a point outside the frame. */
-async function cssPointOf(
+export async function cssPointOf(
   tabId: number,
   [frameX, frameY]: [number, number],
-): Promise<{ x: number; y: number }> {
+): Promise<CssPoint> {
   // Measured fresh each call, like captureViewport: scrolling and resizing change the frame.
   const { cssVisualViewport: view } = await sendCdpCommand(
     tabId,

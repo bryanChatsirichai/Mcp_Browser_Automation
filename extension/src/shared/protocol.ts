@@ -10,7 +10,14 @@
 //   relay     → call {id,tool}   extension → result {id, ok, data | error}   (one result per call id)
 
 /** Every tool the extension implements. Adding a name here without a handler is a compile error. */
-export type ToolName = "tabs_list" | "tab_open" | "tab_close" | "navigate" | "get_page_text" | "computer";
+export type ToolName =
+  | "tabs_list"
+  | "tab_open"
+  | "tab_close"
+  | "navigate"
+  | "get_page_text"
+  | "read_page"
+  | "computer";
 
 export interface Hello {
   type: "hello";
@@ -76,6 +83,17 @@ export interface GetPageTextArgs {
   offset?: number;
 }
 
+export interface ReadPageArgs {
+  tabId: number;
+  filter?: "all" | "interactive";
+  /** Deepest printed level, 1 to 50, default 15 (the relay rejects other values). */
+  depth?: number;
+  /** A ref from an earlier read_page: print only that element and what is inside it. */
+  refId?: string;
+  /** Output limit, default 50,000 characters. */
+  maxChars?: number;
+}
+
 export interface ComputerArgs {
   action:
     | "screenshot"
@@ -98,6 +116,8 @@ export interface ComputerArgs {
   duration?: number;
   /** Clicks, hover and scroll: [x, y] in the full frame, whatever scale the screenshot was taken at. */
   coordinate?: [number, number];
+  /** Clicks, hover and scroll: an element's ref from read_page, in place of coordinate. */
+  ref?: string;
   /** type_text: text to type into the focused element. */
   text?: string;
   /** type_text: keys to press after the text, in press_key's format, such as "Enter". */

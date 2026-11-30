@@ -94,6 +94,37 @@ export const TOOLS: ToolDefinition[] = [
     }),
   },
   {
+    name: "read_page",
+    description:
+      `List the elements of the page in a tab of ${GROUP} as an accessibility tree, one per line and indented ` +
+      'to show nesting, such as: textbox "Email" [ref_4] required. Each element has a ref that stays the same ' +
+      "until the page navigates. Elements below the fold are included, but elements added later, for example " +
+      "by scrolling, appear only after calling read_page again. To read the page's text, use get_page_text instead. " +
+      "Elements inside iframes are not included. Returns { tabId, tree }, where tree ends with the viewport size. " +
+      "Fails with STALE_REF when refId is no longer on the page (call read_page without it for fresh refs), BLOCKED, " +
+      "CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
+      "or NOT_IN_GROUP for any tab outside the group. " +
+      BLOCKED,
+    inputSchema: z.object({
+      tabId: z.number().int().describe("Id of the tab to read, from availableTabs."),
+      filter: z
+        .enum(["all", "interactive"])
+        .optional()
+        .describe('"interactive": only buttons, links, inputs and other controls, without nesting. Defaults to "all".'),
+      depth: z.number().int().min(1).max(50).optional().describe("Deepest level of nesting to list. Defaults to 15."),
+      refId: z
+        .string()
+        .optional()
+        .describe("A ref from an earlier read_page, such as ref_3: list only that element and what is inside it."),
+      maxChars: z
+        .number()
+        .int()
+        .min(1000)
+        .optional()
+        .describe("Longer output is cut at a line, with a note. Defaults to 50,000."),
+    }),
+  },
+  {
     name: "computer",
     description:
       `Act on the page in a tab of ${GROUP}. screenshot: a JPEG of the visible part of the page, ` +
@@ -112,7 +143,11 @@ export const TOOLS: ToolDefinition[] = [
       "returns { tabId }. Take a screenshot to see the result. " +
       "The frame is the page scaled so its longer edge is at most 1568 pixels; " +
       "with scale below 1 the image is smaller, but coordinates are always given in the full frame. " +
-      "Fails with BLOCKED, CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
+      "Clicks, hover and scroll take either coordinate or ref, an element's ref from read_page. Prefer ref when " +
+      "read_page lists the element: it targets the element's centre and scrolls to it first. Use coordinate for " +
+      "what read_page does not list, such as a canvas or map. " +
+      "Fails with STALE_REF when the ref's element is gone (call read_page for fresh refs), NOT_VISIBLE when it " +
+      "is hidden, BLOCKED, CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +
       BLOCKED,
     inputSchema: z.object({
@@ -154,8 +189,12 @@ export const TOOLS: ToolDefinition[] = [
         .optional()
         .describe(
           "Clicks, hover and scroll: [x, y] in the full frame, even for a screenshot taken with scale below 1. " +
-            "Required for every click, hover and scroll.",
+            "Give coordinate or ref for every click, hover and scroll.",
         ),
+      ref: z
+        .string()
+        .optional()
+        .describe("Clicks, hover and scroll: an element's ref from read_page, such as ref_6, in place of coordinate."),
       text: z
         .string()
         .optional()

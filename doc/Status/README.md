@@ -16,7 +16,7 @@ The agent can open, list and close tabs in its own tab group, load pages, and re
  DRIVING A PAGE    4  Debugger, navigate, guard         PARTIAL  (browser checks not run)
                    5  Screenshots                       not started   <- next
                    6  Mouse and keyboard                not started
-                   7  Reading the page                  PARTIAL  (get_page_text only)
+                   7  Reading the page                  PARTIAL  (no find; read_page browser checks not run)
                    8  JS, forms, batch                  not started
  AROUND THE PAGE   9  Files                             not started
                   10  Inspect                           not started
@@ -35,6 +35,7 @@ The agent can open, list and close tabs in its own tab group, load pages, and re
 | `tab_close` | Closes one of the agent's tabs. Refuses any other tab. |
 | `navigate` | Loads a URL in one of the agent's tabs and waits for it. Blocked sites are refused, and a page that cannot load is reported as an error. |
 | `get_page_text` | Returns the text of the page a tab is on, preferring the main content over menus. Long pages are read 50,000 characters at a time (see Beyond the guide). |
+| `read_page` | Lists the page's elements as an accessibility tree, each with a `ref_N` that stays the same until the page navigates. Can list only controls, or only one element's subtree. |
 | `computer` | Only the `screenshot` action: a JPEG of the visible part of a page, scaled so its longer edge is at most 1,568 pixels, with an optional `scale`. Returned as an image, beside the sizes as text. |
 | Later tools | Not started. See [tool-roadmap.md](tool-roadmap.md) for the build order. |
 
@@ -101,9 +102,11 @@ Done:
 
 - `get_page_text` (`extension/src/tools/page.ts`): CDP `Runtime.evaluate` returns the text of `<main>`/`<article>`, else `<body>`, 50,000 characters per call; `offset` and `nextOffset` read the rest (see Beyond the guide). `tabId` is required so the guard always checks the page's URL.
 
+- `read_page` (`extension/src/tools/axtree.ts`, `extension/src/tools/page.ts`): the accessibility tree with `ref_N` ids, built and unit-tested, browser checks not run. See [read-page-refs.md](read-page-refs.md).
+
 Missing:
 
-- `read_page` (the accessibility tree with `ref_N` ids) and `find`.
+- `find`.
 
 ### Step 12: Remote access: PARTIAL (built early)
 

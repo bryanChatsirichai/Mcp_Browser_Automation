@@ -8,13 +8,15 @@ import type {
   ComputerArgs,
   GetPageTextArgs,
   NavigateArgs,
+  ReadPageArgs,
   TabCloseArgs,
   TabsListArgs,
   ToolName,
 } from "../shared/protocol.js";
 import { loadSettings } from "../shared/settings.js";
-import { click, hover, pressKeys, scroll, typeText } from "./input.js";
-import { captureViewport, getPageText } from "./page.js";
+import { click, cssPointOf, hover, pressKeys, scroll, typeText } from "./input.js";
+import type { CssPoint } from "./input.js";
+import { captureViewport, getPageText, readPage, refPoint } from "./page.js";
 import {
   checkInGroup,
   closeTab,
@@ -63,6 +65,11 @@ const handlers: Record<ToolName, Handler> = {
     return { tabId, ...(await getPageText(tabId, offset)) };
   },
 
+  async read_page(args) {
+    const { tabId, ...options } = args as unknown as ReadPageArgs;
+    return { tabId, tree: await readPage(tabId, options) };
+  },
+
   async computer(args) {
     const {
       action,
@@ -75,6 +82,7 @@ const handlers: Record<ToolName, Handler> = {
       keys,
       scrollDirection,
       scrollAmount,
+      ref,
     } = args as unknown as ComputerArgs;
     // The relay's schema cannot make an argument required for one action alone, so the
     // per-action arguments are checked here.
@@ -84,23 +92,11 @@ const handlers: Record<ToolName, Handler> = {
       action === "double_click" ||
       action === "triple_click"
     ) {
-      if (coordinate === undefined) {
-        throw new ToolError(
-          "BAD_ARGS",
-          `${action} needs coordinate: [x, y] in the full frame.`,
-        );
-      }
-      await click(tabId, coordinate, action);
+      await click(tabId, await targetOf(tabId, action, coordinate, ref), action);
       return { tabId };
     }
     if (action === "hover") {
-      if (coordinate === undefined) {
-        throw new ToolError(
-          "BAD_ARGS",
-          "hover needs coordinate: [x, y] in the full frame.",
-        );
-      }
-      await hover(tabId, coordinate);
+      await hover(tabId, await targetOf(tabId, action, coordinate, ref));
       return { tabId };
     }
     if (action === "wait") {
@@ -134,24 +130,38 @@ const handlers: Record<ToolName, Handler> = {
       return { tabId };
     }
     if (action === "scroll") {
-      if (coordinate === undefined) {
-        throw new ToolError(
-          "BAD_ARGS",
-          "scroll needs coordinate: [x, y] in the full frame, the point to scroll from.",
-        );
-      }
       if (scrollDirection === undefined) {
         throw new ToolError(
           "BAD_ARGS",
           'scroll needs scrollDirection: "up", "down", "left" or "right".',
         );
       }
-      await scroll(tabId, coordinate, scrollDirection, scrollAmount ?? 3);
+      const point = await targetOf(tabId, action, coordinate, ref);
+      await scroll(tabId, point, scrollDirection, scrollAmount ?? 3);
       return { tabId };
     }
     return { tabId, ...(await captureViewport(tabId, scale)) };
   },
 };
+
+/** The point a click, hover or scroll acts on: from coordinate or from ref, exactly one. */
+async function targetOf(
+  tabId: number,
+  action: string,
+  coordinate: [number, number] | undefined,
+  ref: string | undefined,
+): Promise<CssPoint> {
+  if (coordinate !== undefined && ref === undefined) {
+    return cssPointOf(tabId, coordinate);
+  }
+  if (ref !== undefined && coordinate === undefined) {
+    return refPoint(tabId, ref);
+  }
+  throw new ToolError(
+    "BAD_ARGS",
+    `${action} needs either coordinate: [x, y] in the full frame, or ref from read_page, not both.`,
+  );
+}
 
 /**
  * The per-call guard run before every handler: refuses a tab outside the
