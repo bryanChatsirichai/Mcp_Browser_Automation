@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ref test page</title>
+<style>
+  body { font: 16px sans-serif; margin: 16px; }
+  #log { white-space: pre; border: 1px solid #999; padding: 8px; min-height: 4em; }
+  #spacer { height: 2000px; background: linear-gradient(#eee, #ccc); }
+  #panel { height: 120px; width: 300px; overflow: auto; border: 1px solid #999; padding: 8px; }
+  #panel div { height: 600px; }
+  #tip { display: none; }
+  #hoverTarget:hover + #tip { display: inline; }
+</style>
+</head>
+<body>
+<!-- Browser checks for computer actions that take ref instead of coordinate. See doc/Status/tool-roadmap.md. -->
+<h1>ref test page</h1>
+<p>Event log:</p>
+<div id="log"></div>
+
+<p>
+  <button id="hoverTarget">Hover me</button>
+  <span id="tip">Tooltip shown</span>
+</p>
+
+<p><button id="hidden" style="display: none">Hidden button</button></p>
+
+<p><button id="remove">Remove me</button></p>
+
+<p>
+  <button id="hideTarget">Hide target</button>
+  <button id="target">Target</button>
+</p>
+
+<p>Scrollable panel:</p>
+<div id="panel" role="region" aria-label="Scrollable panel" tabindex="0"><div>Panel content</div></div>
+
+<div id="spacer"></div>
+
+<p>
+  <button id="far">Far button</button>
+  <span id="words">alpha beta gamma</span>
+</p>
+
+<script>
+  const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
+  const far = document.getElementById("far");
+  far.addEventListener("click", () => log(`far click (scrollY ${Math.round(scrollY)})`));
+  far.addEventListener("dblclick", () => log("far dblclick"));
+  far.addEventListener("contextmenu", (e) => { e.preventDefault(); log("far contextmenu"); });
+  document.getElementById("hoverTarget").addEventListener("mouseenter", () => log("hover enter"));
+  document.getElementById("remove").addEventListener("click", (e) => { e.target.remove(); log("removed"); });
+  document.getElementById("hideTarget").addEventListener("click", () => {
+    document.getElementById("target").style.display = "none";
+    log("target hidden");
+  });
+  const panel = document.getElementById("panel");
+  panel.addEventListener("scroll", () => { panel.dataset.top = panel.scrollTop; });
+  addEventListener("scroll", () => { document.body.dataset.top = Math.round(scrollY); });
+  // Lets get_page_text read scroll positions without javascript_tool.
+  setInterval(() => {
+    document.getElementById("pos").textContent =
+      `page scrollY ${Math.round(scrollY)}, panel scrollTop ${panel.scrollTop}`;
+  }, 200);
+</script>
+<p id="pos"></p>
+</body>
+</html>
