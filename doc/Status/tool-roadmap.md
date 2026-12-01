@@ -56,9 +56,9 @@ All built. Only the browser checks in [README.md](README.md) remain.
 
 | Done | Tool | Difficulty | Usefulness | Notes |
 |---|---|---|---|---|
-| ✅ | `navigate` | ★★☆☆☆ | Essential | Supports `url: "back"` / `"forward"`. **To do:** make `tabId` optional to match the reference: with no `tabId`, create the group if needed, use its first tab, and return the tab list. Inside `browser_batch`, `tabId` stays required. |
+| ✅ | `navigate` | ★★☆☆☆ | Essential | Supports `url: "back"` / `"forward"`. **Bug (seen twice, 2026-12-01):** without `tabId`, when the call has to create the group, it returns `url: "about:blank"` and the page never loads; calling again with the `tabId` works. **To do:** make `tabId` optional to match the reference: with no `tabId`, create the group if needed, use its first tab, and return the tab list. Inside `browser_batch`, `tabId` stays required. |
 | ✅ | `get_page_text` | ★★☆☆☆ | High | 50,000 characters per call; `offset` for the rest. |
-| ⬜ | `javascript_tool` | ★★★☆☆ | Very high | Inputs: `action` (`"javascript_exec"`), `text`, `tabId`. `Runtime.evaluate` with `replMode` + `awaitPromise`, so top-level `await` works and the last expression is returned. Main work: serializing results. **The most security-sensitive tool here.** |
+| ✅ | `javascript_tool` | ★★★☆☆ | Very high | Checked in Chrome 2026-12-01. Inputs: `action` (`"javascript_exec"`), `text`, `tabId`. 45 s limit, output cut at 25,000 characters. DOM elements, `Map` and `Set` come back as `{}`. Design and results: [javascript-tool.md](javascript-tool.md). **The most security-sensitive tool here:** its safety switches (always ask, off by default) are not built yet. |
 | ✅ | `read_page` | ★★★★☆ | Essential | Checked in Chrome 2026-11-30. Ref design: [read-page-refs.md](read-page-refs.md). Main frame only. **Known gap:** with `filter: "interactive"`, a date input shows only its Day/Month/Year spinbuttons, so its ref needs `filter: "all"`. |
 | ⬜ | `find` | ★★★★☆ | Medium | Inputs: `query`, `tabId`. Up to 20 matches with refs. Hard part: matching natural language. `read_page` with a filter covers most cases. |
 

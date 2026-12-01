@@ -18,7 +18,8 @@ export type ToolName =
   | "get_page_text"
   | "read_page"
   | "computer"
-  | "form_input";
+  | "form_input"
+  | "javascript_tool";
 
 export interface Hello {
   type: "hello";
@@ -137,6 +138,13 @@ export interface FormInputArgs {
   ref: string;
   /** Checkbox and radio: a boolean. Select: an option's value or text, an array for a multi-select. Others: the value string. */
   value: string | number | boolean | string[];
+}
+
+export interface JavascriptToolArgs {
+  action: "javascript_exec";
+  tabId: number;
+  /** The JavaScript code to run. */
+  text: string;
 }
 
 /**

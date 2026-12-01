@@ -17,6 +17,7 @@ import type {
   ComputerArgs,
   FormInputArgs,
   GetPageTextArgs,
+  JavascriptToolArgs,
   NavigateArgs,
   ReadPageArgs,
   TabCloseArgs,
@@ -26,7 +27,7 @@ import type {
 import { loadSettings } from "../shared/settings.js";
 import { click, cssPointOf, hover, pressKeys, scroll, typeText } from "./input/input.js";
 import type { CssPoint } from "./input/input.js";
-import { captureViewport, getPageText, readPage, refPoint, setFormValue } from "./page/page.js";
+import { captureViewport, getPageText, readPage, refPoint, runJavaScript, setFormValue } from "./page/page.js";
 import {
   checkInGroup,
   closeTab,
@@ -163,6 +164,11 @@ const handlers: Record<ToolName, Handler> = {
   async form_input(args) {
     const { tabId, ref, value } = args as unknown as FormInputArgs;
     return { tabId, ref, value: await setFormValue(tabId, ref, value) };
+  },
+
+  async javascript_tool(args) {
+    const { tabId, text } = args as unknown as JavascriptToolArgs;
+    return { tabId, result: await runJavaScript(tabId, text) };
   },
 };
 
