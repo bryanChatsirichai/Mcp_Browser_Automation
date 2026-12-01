@@ -59,6 +59,20 @@ The fallback when the other tools are not enough:
 
 Prefer the other tools when they work: they act like a real user, so the page sees the events a user would send.
 
+### How the agent picks it and writes the code
+
+Nothing in this project writes the code or chooses the tool. Three things guide the model:
+
+| What | Tells the model |
+|---|---|
+| The tool description in [relay/mcp/tools.ts](../../relay/mcp/tools.ts) | **When** to use `javascript_tool`: to pull out data or check page state, not to click or type. |
+| The model's own knowledge | **How** to write the JavaScript. |
+| What it has already seen of the page | **What** to target: `read_page`, `get_page_text` and screenshots show it the page's buttons, class names and text, so it can aim code at them, such as `.price`. |
+
+If the code fails or returns the wrong thing, the error or result tells the model what went wrong, and it fixes the code and runs it again. Code written without reading the page first often guesses a selector that does not exist.
+
+To change when or how the model uses the tool, change the tool description.
+
 ## 3. How it runs
 
 ```text
