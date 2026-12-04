@@ -3,3 +3,4 @@ extension/dist/
 files/
 .env
 /graphify-out
+.impeccable/

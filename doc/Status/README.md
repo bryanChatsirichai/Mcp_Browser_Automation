@@ -138,7 +138,7 @@ Run on 2026-11-18:
 |---|---|
 | `npm run check` | Pass |
 | `npm run build` | Pass; writes `extension/dist/` and `install.json` |
-| `npm test` | 46 pass, 0 fail (`axtree` 6, `errors` 2, `frame` 5, `policy` 8, `popup-view` 4, `relay-lib` 17, `settings` 4) |
+| `npm test` | 48 pass, 0 fail (`axtree` 6, `errors` 2, `frame` 5, `policy` 9, `popup-view` 4, `relay-lib` 17, `settings` 5) |
 | `initialize` (curl) | Returns `browser-bridge` 0.1.0 |
 | `tools/list` without `initialize` (curl) | Lists `tabs_list`, `tab_open` |
 | `tools/call` with no extension (curl) | `isError: true`, "No browser connected", in 0 ms |

@@ -65,6 +65,12 @@ test("checkUrl: cloud metadata is blocked, including disguised forms", () => {
   }
 });
 
+test("checkUrl: always-blocked hosts match exactly, not as a suffix", () => {
+  // "metadata" is Google Cloud's short name; ordinary sites that contain the word stay usable.
+  assert.equal(blocked("https://metadata.example.com/"), false);
+  assert.equal(blocked("https://docs.metadata.io/"), false);
+});
+
 test("checkUrl: file:// follows the setting", () => {
   assert.equal(blocked("file:///C:/notes.txt"), true);
   assert.equal(
