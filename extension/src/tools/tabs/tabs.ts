@@ -25,6 +25,8 @@ const MAX_URL = 200;
 const LOAD_TIMEOUT_MS = 30_000;
 const SAME_DOCUMENT_MS = 1_500;
 const HISTORY_POLL_MS = 100;
+const NEW_TAB_LOAD_MS = 5_000;
+const NEW_TAB_POLL_MS = 100;
 
 export interface TabContext {
   availableTabs: Array<{ tabId: number; title: string; url: string }>;
@@ -132,7 +134,24 @@ async function createGroup(): Promise<chrome.tabs.Tab> {
     color: GROUP_COLOR,
   });
   await chrome.storage.session.set({ groupId });
+  await waitForBlankLoad(tab.id);
   return tab;
+}
+
+/**
+ * Waits, at most NEW_TAB_LOAD_MS, until a new tab has finished loading about:blank. navigateTab
+ * listens for "loading" then "complete", so without this wait a navigate sent straight after
+ * creating the tab can take the blank page's own load for the navigation and return early.
+ * Never throws: after the time limit the tab is returned as it is.
+ */
+async function waitForBlankLoad(tabId: number): Promise<void> {
+  const deadline = Date.now() + NEW_TAB_LOAD_MS;
+  while (Date.now() < deadline) {
+    if ((await chrome.tabs.get(tabId)).status === "complete") {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, NEW_TAB_POLL_MS));
+  }
 }
 
 /**
@@ -155,6 +174,7 @@ export async function openTab(): Promise<chrome.tabs.Tab> {
     throw new Error("The browser did not return an id for the new tab.");
   }
   await chrome.tabs.group({ groupId: group.id, tabIds: tab.id });
+  await waitForBlankLoad(tab.id);
   return tab;
 }
 

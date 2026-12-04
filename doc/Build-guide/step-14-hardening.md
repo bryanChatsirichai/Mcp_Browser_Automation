@@ -6,59 +6,62 @@
 
 ## Sub-tasks
 
-**14.1 Validate tool arguments at the relay.** Until now a malformed call travels to the extension and may surface as an opaque `CDP_ERROR`. Zod is already a dependency: define one schema per tool beside its definition in `relay/tools.ts`. In the `tools/call` handler, validate the arguments before calling the extension, and on failure return an `isError` result naming the bad field. For `batch`, validate each item's input against its own tool's schema.
+**14.1 Validate tool arguments at the relay.** Each tool's Zod schema in `relay/mcp/tools.ts` is both the JSON Schema served by `tools/list` and the validator the SDK runs on every call, so a malformed call is rejected with an `isError` result naming the field before it reaches the browser, and the two cannot drift apart. For `browser_batch` (if built), validate each item's input against its own tool's schema.
 
-Keep the JSON Schema served by `tools/list` and the zod schema from drifting apart: either generate one from the other, or add a test that both accept and reject the same sample inputs.
+**14.2 Complete the unit tests.** `test/` should cover every pure function, with cases on both the accept and the refuse side:
 
-**14.2 Complete the unit tests.** By now `test/` should cover every pure function. Confirm each row has cases on both the accept and the refuse side:
+| Module                 | Functions                                                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `relay/relay-lib.ts`   | `isLocal`, `parseToRelay`, `fence`, `browserLaunchCommand`; from steps 9 and 12: `safeName`, `isUploadable`, `absolutize`, `tokenMatches` |
+| `policy/policy.ts`     | `checkUrl`, `addScheme`, `parseSites`                                                                                                     |
+| `tools/input/frame.ts` | `frameOf`, `toCss`                                                                                                                        |
+| `tools/page/axtree.ts` | `printTree`                                                                                                                               |
+| `shared/settings.ts`   | `connectionChanged`                                                                                                                       |
+| `shared/errors.ts`     | `toErrorBody`                                                                                                                             |
+| `popup/view.ts`        | `siteAccessSummary`, `claudeCodeCommand`, the status text                                                                                 |
+| From later steps       | key handling (once moved out of `input.ts`), `find`'s parsing and scoring, the inspect buffers                                            |
 
-| Module | Functions |
-|---|---|
-| `relay/relay-lib.ts` | is local, token comparison, fence, safe name, is uploadable, absolutize |
-| `policy.ts` | check URL, clean sites, bad sites |
-| `frame.ts` | frame of, to CSS |
-| `keys.ts` | modifier bits, key info, split chord |
-| `query.ts` | parse query, score, ranking |
-| tab helpers | adding a scheme to a URL (move it to a chrome-free module) |
-
-**14.3 An end-to-end smoke test for the relay.** Write a test that starts the relay as a child process on a free port, connects a **fake extension** with the `ws` client (it sends `hello` and answers every `call` with a canned `result`), and checks over HTTP that:
+**14.3 An end-to-end smoke test for the relay.** Start the relay as a child process on a free port, connect a **fake extension** with the `ws` client (it sends `hello` and answers every `call` with a canned `result`), and check over HTTP that:
 
 - `tools/list` returns every tool;
-- a call's result is fenced, and the nonce matches in both tags;
-- a hostile canned result that contains the fence tag comes back defanged;
-- closing the fake extension mid-call returns the disconnect error immediately;
-- a second fake extension makes the first close with code 4409;
-- an `upload_file` call with a path outside the roots never reaches the fake extension.
+- a call's result is fenced, with the same nonce in both tags;
+- a hostile canned result containing the fence tag comes back defanged;
+- closing the fake extension mid-call returns the disconnect error at once;
+- a second fake extension makes the first close with 4409;
+- a result sent on the replaced socket is ignored;
+- (from step 9) a `file_upload` call with a path outside the roots never reaches the fake extension.
 
 This covers the whole relay without a browser, and an agent can run it.
 
-**14.4 Clean up stored files.** At startup and then hourly, delete directories under `./files` older than a configurable age (for example `FILES_MAX_AGE_HOURS`, default 24). Only ever delete directories whose name is exactly 16 lower-case hex characters.
+**14.4 Clean up stored files** (from step 9). At startup and then hourly, delete directories under `./files` older than a configurable age (for example `FILES_MAX_AGE_HOURS`, default 24). Only ever delete directories whose name is exactly 16 lower-case hex characters.
 
-**14.5 One source for the version.** Read the version from `package.json` in the relay, and have the build copy it into `manifest.json`, instead of writing it in three places.
+**14.5 One source for the version.** The relay reads its version from `package.json`. Have the build copy it into `manifest.json` too, so the two cannot differ.
 
 **14.6 Decide the open policy questions.** Each is a product decision; record the choice in the README.
 
-| Question | Behaviour after steps 0 to 13 | Stricter option |
-|---|---|---|
-| Private and intranet addresses | Allowed | Refuse RFC 1918 ranges and `localhost` unless on the allowed list |
-| Iframes | Not policy-checked | Skip frames whose URL fails the URL check while collecting |
-| JavaScript dialogs | Always accepted | A setting to dismiss, or to accept only `alert` |
-| Confirmation | Never asks | A per-site "ask first" mode, or a read-only mode without `click`, `type_text`, `set_field`, `run_js`, `upload_file` |
-| Parallelism | One global queue | A queue per tab |
+| Question                       | Behaviour now                      | Stricter option                                                                                                            |
+| ------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Private and intranet addresses | Allowed                            | Refuse RFC 1918 ranges and `localhost` unless on the allowed list                                                          |
+| Link-local addresses           | Only listed metadata hosts blocked | Block `169.254.0.0/16` and `fe80::/10`                                                                                     |
+| Iframes                        | Not policy-checked (step 11)       | Skip frames whose URL fails `checkUrl` while reading                                                                       |
+| JavaScript dialogs             | Always accepted (step 10)          | A setting to dismiss, or to accept only `alert`                                                                            |
+| Confirmation                   | Never asks                         | A per-site "ask first" mode, or a read-only mode without clicks, typing, `form_input`, `javascript_tool` and `file_upload` |
+| `javascript_tool`              | Always available                   | Off by default, or ask before each run                                                                                     |
+| Parallelism                    | One global queue                   | A queue per tab                                                                                                            |
 
-**14.7 Write the README.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list. That list should at least say: prompt injection is reduced, not solved; screenshots are not fenced; nothing asks before acting; and a redirect to a refused site loads before the next call is stopped.
+**14.7 Keep the README honest.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list: prompt injection is reduced, not solved; screenshots are not fenced; nothing asks before acting; a redirect to a blocked site loads before the next call is stopped; requests a page makes itself are not checked. [doc/Architecture/05-security.md](../Architecture/05-security.md) keeps the full list.
 
 ## Release checklist
 
-Run the whole list on a clean checkout. Every line maps to a rule from an earlier step.
+Run the whole list on a clean checkout. Every line maps to a rule from an earlier step; lines for steps not built yet apply once they are.
 
 **Automated**
 
-- [ ] `npm run check`, `npm run build`, `npm test` pass on the minimum supported Node version.
+- [ ] `npm run check`, `npm run build`, `npm test` and `npm run format:check` pass on the minimum supported Node version.
 - [ ] The relay smoke test (14.3) passes.
-- [ ] Searching `extension/src` for `chrome.debugger` finds it only in `cdp.ts`.
-- [ ] Searching `relay/relay.ts` for `0.0.0.0` finds nothing.
-- [ ] Every tool name has a handler, a definition and a validation schema (the type-check and a test enforce this).
+- [ ] Searching `extension/src` for `chrome.debugger` finds it only in `cdp/cdp.ts`.
+- [ ] Searching `relay/` for `0.0.0.0` finds nothing.
+- [ ] Every tool name has a handler, a definition and a schema (the type check enforces the handler).
 
 **Access (steps 1, 12)**
 
@@ -69,33 +72,33 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 **Connection (steps 2, 3)**
 
 - [ ] A relay restart, a service worker termination and a browser restart each recover without a click.
-- [ ] A call in flight when the socket drops fails immediately.
+- [ ] A call in flight when the socket drops fails at once.
 - [ ] A call that waits behind slow calls fails with `BUSY` before the relay's own timeout.
-- [ ] Reconnect after "replaced" actually reconnects.
+- [ ] Reconnect after "Taken over" actually reconnects.
 
 **Guardrails (steps 3, 4, 8, 9)**
 
 - [ ] Every text result is fenced; a result containing the fence tag and invisible characters comes back defanged and stripped.
 - [ ] A tab outside the group is refused for every page tool, alone and inside a batch.
 - [ ] A tab that redirected to a blocked site is refused on the next call.
-- [ ] Link-local and metadata addresses are refused in decimal, hex and IPv4-mapped forms.
+- [ ] Metadata addresses are refused in decimal, hex and IPv4-mapped forms.
 - [ ] Uploads: paths outside the roots, dot-files, dot-folders and symlinks to any of them are refused, alone and inside a batch.
 - [ ] Downloads from before the connection are neither listed nor served.
-- [ ] A bad entry in the allowed or blocked list disables Connect and is named.
+- [ ] A bad entry in the allowed or blocked list is named and nothing is saved.
 
 **Behaviour (steps 5 to 13)**
 
-- [ ] A click at screenshot coordinates lands on the right element on a normal and a HiDPI display, and in a viewport wider than 1,568 pixels.
+- [ ] A click at screenshot coordinates lands on the right element on a normal and a HiDPI display, and in a viewport wider than 1,568 px.
 - [ ] Everything works on a background tab, without the browser taking focus.
 - [ ] `STALE_REF` after navigation, with the recovery hint.
-- [ ] Refs, clicks and `set_field` work in same-site, cross-site and nested iframes.
+- [ ] Refs, clicks and `form_input` work in same-site, cross-site and nested iframes.
 - [ ] `alert()` does not hang a call.
-- [ ] The overlay never appears in a screenshot and never causes a tool call to fail.
+- [ ] The overlay never appears in a screenshot and never makes a tool call fail.
 - [ ] Disconnect removes the debugging bar and the overlay from every tab.
 
 **Output bounds**
 
-- [ ] `read_page`, `page_text`, `run_js`, `inspect` and `find` on a very large page each return a bounded result with a truncation note.
+- [ ] `read_page`, `get_page_text`, `javascript_tool`, `inspect` and `find` on a very large page each return a bounded result with a note.
 
 ## Done when
 
@@ -108,3 +111,11 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 - **Treating the checklist as paperwork.** Each line is a real failure mode from an earlier step; run them.
 - **Fixing a failing check by loosening the check.** Fix the code, or record the limit.
 - **Shipping without the "Not covered" list.** For a tool that drives a logged-in browser, the limits are part of the interface.
+
+## Not built yet
+
+- **14.3**, the relay smoke test.
+- **14.5**, one version source: `manifest.json` still has its own copy.
+- **14.4** waits for step 9; **14.6** decisions are open.
+
+14.1 is built, and 14.2 covers every pure module that exists today.

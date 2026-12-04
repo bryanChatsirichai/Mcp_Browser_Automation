@@ -1,152 +1,132 @@
-# Step 4: Debugger layer, navigation, and the per-call guard
+# Step 4: Debugger layer, navigation and per-call checks
 
 **Goal.** The agent can open URLs in its own tabs, in the background, and cannot touch your other tabs or forbidden sites.
 
-**Builds on.** Step 3.
-
-The guard arrives in the same step as the first tool that can reach a web page. Do not postpone it.
+**Builds on.** Step 3. The checks arrive in the same step as the first tool that can reach a web page; do not postpone them.
 
 ## Background
 
-`chrome.debugger` lets an extension attach to a tab and send it Chrome DevTools Protocol (CDP) commands, such as `Page.navigate` or `Input.dispatchMouseEvent`, and receive CDP events. It needs the `debugger` permission. While attached, Chrome shows a "started debugging this browser" bar. Unlike content scripts, CDP input events are trusted by the page, and CDP works on background tabs.
+`chrome.debugger` lets an extension attach to a tab, send it Chrome DevTools Protocol (CDP) commands such as `Page.navigate` or `Input.dispatchMouseEvent`, and receive CDP events. It needs the `debugger` permission, and while attached Chrome shows a "started debugging this browser" bar. Unlike content scripts, CDP input events are trusted by the page, and CDP works on background tabs.
 
 ## Files
 
 ```text
-extension/src/cdp.ts        attach, send, state, events           (new)
-extension/src/policy.ts     URL rules                             (new)
-extension/src/tabs.ts       + navigate, add a scheme, history
-extension/src/tools.ts      + guard in runOne, navigate handler, release all
-extension/src/settings.ts   + otherTabs, fileUrls, allowed, blocked
-extension/src/popup.ts      + Advanced section
-extension/src/background.ts + release all on disconnect
-extension/manifest.json     + "debugger"
-relay/tools.ts              + navigate
-test/policy.test.ts                                               (new)
+extension/src/cdp/cdp.ts            attach, send, detach                          (new)
+extension/src/policy/policy.ts      checkUrl, addScheme, parseSites (pure)        (new)
+extension/src/tools/tabs/tabs.ts    + navigateTab, goThroughHistory
+extension/src/tools/tools.ts        + checkToolCall, navigate handler
+extension/src/shared/settings.ts    + blockedSites, allowedSites, allowFileUrls
+extension/src/popup/popup.ts        + Site access section
+extension/src/popup/view.ts         + siteAccessSummary
+extension/src/background.ts         + detach from every tab on Disconnect
+extension/manifest.json             + "debugger" permission
+relay/mcp/tools.ts                  + navigate
+test/policy.test.ts                                                               (new)
 ```
 
 ## Sub-tasks
 
-**4.1 `cdp.ts`: one way to send a command.** Define a **target**: a tab id, plus an optional session id (used from step 11 for iframes). Write two functions:
+**4.1 `cdp/cdp.ts`: one way to send a command.** `sendCdpCommand(tabId, method, params)` attaches first (4.2), then calls `chrome.debugger.sendCommand`; a failure becomes `ToolError` `CDP_ERROR` with the method, the tab and the message. Type it with `devtools-protocol`'s `ProtocolMapping.Commands`, so a misspelt method or a wrong parameter fails the type check. Import it as a type only, so nothing lands in the built extension. **Only this file calls `chrome.debugger`.**
 
-- **raw send**: call `chrome.debugger.sendCommand` for the target. If it throws, rethrow as `ToolError` code `CDP_ERROR` with the method name and the message.
-- **send**: attach to the tab first (4.2), then raw send. Every command attaches lazily, so no tool ever has to remember to attach.
+**4.2 Lazy, shared attach.** Keep a set of attached tab ids and a map of attaches in progress. `attachCdp` returns at once if the tab is attached, returns the in-flight promise if there is one (two calls never attach twice), and otherwise starts one and removes it from the map when it settles. An attach:
 
-Type it with the `devtools-protocol` package: it has a mapping from each command name to its parameter and return types, so a misspelt method or a wrong parameter fails the type-check. Import it as a type only, so nothing lands in the built extension.
+1. Attaches with protocol version `1.3`. If the error says the tab is already attached (an attachment left over from before a worker restart), detach and attach again. Any other failure, including a failed retry, is `CDP_ERROR` "Cannot attach to tab …".
+2. Turns on focus emulation (`Emulation.setFocusEmulationEnabled`), ignoring a failure. Chrome does not paint a background tab and drops clicks on a page it has not painted; emulation makes the tab take input as if it were in front, without stealing focus. It ends with the attachment, so set it on every attach.
+3. Adds the tab to the attached set.
 
-**4.2 Lazy, shared attach.** Keep two maps keyed by tab id:
+A `chrome.debugger.onDetach` listener (tab closed, or the user cancelled the debugging bar) removes the tab, so the next call attaches again. `detachCdpFromAllTabs` waits for attaches in progress, then detaches from every tab Chrome lists as attached, ignoring failures (tabs another debugger holds are listed too).
 
-- **states**: the per-tab state. Its presence means "attached".
-- **attaching**: the in-flight attach promise.
-
-Attach returns at once if the tab has a state; returns the in-flight promise if there is one (so two calls never attach twice); otherwise starts a new attach and removes the promise from the map when it settles.
-
-A new attach, in order:
-
-1. Get the tab. Missing: `NO_TAB`.
-2. If its URL is browser-internal or a web store (`chrome:`, `edge:`, `devtools:`, `chrome-extension:`, the Chrome and Edge extension stores), fail with `RESTRICTED_PAGE`. Chrome refuses to attach there.
-3. Attach with protocol version `1.3`. If the error says the tab is already attached, detach and attach again: that attachment was left over from before a worker restart.
-4. Create the tab's state.
-5. Initialise the session: enable the `Page` and `Runtime` domains, and turn on focus emulation (`Emulation.setFocusEmulationEnabled`), ignoring a failure of that last one. Focus emulation is what lets a background tab paint and receive input as if it had focus.
-6. Wait 400 milliseconds. The debugging bar changes the viewport size when it appears; waiting lets the size settle before the first screenshot.
-
-Also: listen for `chrome.debugger.onDetach` and delete the tab's state; export "detach all" and "is attached".
-
-**4.3 Hooks for later steps.** Add two lists of listeners now:
-
-- **on attach**: called with the target during session initialisation, and awaited.
-- **on event**: one `chrome.debugger.onEvent` listener forwards every event (target, method, parameters) to each of these.
-
-Steps 10, 11 and 13 plug in here without editing the core.
-
-**4.4 `policy.ts`: `checkUrl(url, settings)`.** Throws `ToolError` code `BLOCKED` for the first rule that applies:
+**4.3 `policy/policy.ts`: `checkUrl(url, policy)`.** Throws `ToolError` `BLOCKED` for the first rule that applies:
 
 ```text
- empty, or about:blank                              allowed
- not parseable by the URL parser                    refused
- file:                                              refused unless the "allow file URLs" setting is on
- any scheme other than http or https                refused   (javascript:, data:, chrome:, ...)
- link-local or cloud metadata host                  refused   169.254.x.x, fe80::/10,
-                                                              the IPv4-mapped form of 169.254.x.x,
-                                                              metadata.google.internal
- host equals, or is a subdomain of, a blocked entry refused
- allowed list non-empty and host not covered by it  refused
- otherwise                                          allowed
+ empty, or about:blank                                allowed
+ not parseable by the URL parser                      BLOCKED
+ file:                                                BLOCKED unless "allow file:// URLs" is on
+ any scheme other than http or https                  BLOCKED   (javascript:, data:, chrome:, …)
+ an always-blocked cloud metadata host                BLOCKED   169.254.169.254 and its IPv6 forms,
+                                                                169.254.170.2, 100.100.100.200,
+                                                                metadata.google.internal, metadata,
+                                                                fd00:ec2::254
+ host equals, or is a subdomain of, a blocked entry   BLOCKED   (blocked wins over allowed)
+ allowed list non-empty and host not covered by it    BLOCKED
+ otherwise                                            allowed
 ```
 
-Always compare host names **as produced by the URL parser**, lower-cased, with any trailing dot removed. The parser turns `2852039166` and `0xa9fea9fe` into `169.254.169.254`, so parsing first catches those disguises.
+Compare host names **as produced by the URL parser**, lower-cased, without a trailing dot. The parser turns `2852039166` and `0xa9fea9fe` into `169.254.169.254`, so parsing first catches those disguises. Metadata hosts match exactly, not as suffixes. The message ends with advice for the model: "Report it to the user; do not work around it."
 
-Also export two helpers for the popup:
+Also export:
 
-- **clean sites**: turn the user's text (one entry per line, possibly with a scheme or path) into bare host names;
-- **bad sites**: the entries that name no host.
+- `addScheme(url)`: adds `https://` to a URL without one, or `http://` for `localhost`, `127.x.x.x` and `[::1]`.
+- `parseSites(text)`: turns the popup's lists (one entry per line, possibly with a scheme, path or `*.` prefix) into `{ sites, bad }`, where `bad` lists entries that name no host.
 
-The refusal message must end with advice for the model: "The user sets this policy in the extension popup. Report it; do not work around it."
+Tests (they import the compiled `extension/dist/policy/policy.js`): web pages, localhost and `about:blank` allowed; non-web schemes blocked; every metadata form blocked, including `2852039166` and the IPv4-mapped IPv6 form; metadata hosts match exactly; `file:` follows the setting; subdomains match but `notexample.com` does not; a non-empty allowed list; `addScheme`; `parseSites`.
 
-Tests (they import the **compiled** `extension/dist/policy.js` after a build): exact host; subdomain; blocked wins over allowed; `notexample.com` does not match `example.com`; `169.254.169.254`; its decimal form `2852039166`; the IPv4-mapped IPv6 form; `javascript:`; `file:` with the setting on and off; `about:blank`.
-
-**4.5 The guard, in `runOne`, before the handler.** Checked in this order:
+**4.4 `checkToolCall`, in `runTool`, before every handler.** In this order:
 
 ```text
- navigate to a URL (not back/forward) ..... checkUrl on the URL (with its scheme added)
- no numeric tabId ......................... allowed
- tab does not exist ....................... allowed (the handler reports NO_TAB)
- "other tabs" off and tab not in the group  BLOCKED
- tool is not navigate or tab_close ........ checkUrl on the tab's CURRENT url
+ navigate to a URL (not back or forward) ...... checkUrl(addScheme(url))
+ no numeric tabId ............................. done
+ tab not in the group ......................... NOT_IN_GROUP   (checkInGroup)
+ tool is navigate or tab_close ................ done
+ otherwise .................................... checkUrl on the tab's CURRENT URL
 ```
 
-The last line is the important one: the live URL is re-checked on every call, because pages redirect and links get clicked.
+The last line matters most: the live URL is re-checked on every call, because pages redirect and links get clicked. `tab_close` is exempt so the agent can always close a tab that landed on a blocked page.
 
-**4.6 Navigation.** To navigate a tab to a URL:
+**4.5 Navigation** (`navigateTab`):
 
-1. Start watching `chrome.tabs.onUpdated` for this tab **before** triggering anything, or a fast load can finish before you listen.
-2. Send `Page.navigate`, raced against 30 seconds. If CDP throws, fall back to `chrome.tabs.update`. If CDP returns an `errorText` other than `net::ERR_ABORTED` (which a download or a same-page jump produces), fail with `NAVIGATE_FAILED` and that text.
-3. Wait for the tab's status to become `complete`, for at most 30 seconds. A navigation within the same document never reports `loading`; if nothing has happened after 1.5 seconds, accept it.
-4. Return "Navigated to" plus the final URL, and add "(still loading)" if the wait ran out.
+1. Add a `chrome.tabs.onUpdated` listener **before** navigating, or a fast load can finish unseen.
+2. Send `Page.navigate`. If CDP throws (it cannot attach, for example on `chrome://` pages), fall back to `chrome.tabs.update`. If it returns an `errorText` other than `net::ERR_ABORTED` (downloads and in-page jumps cause that one), fail with `NAVIGATE_FAILED`.
+3. Wait for `complete` after `loading`, for at most 30 s. A same-document navigation never reports `loading`; with none after 1.5 s, count it as done.
+4. Return the tab and whether it is still loading.
 
-**Adding a scheme:** if the URL has none, add `https://`, or `http://` for `localhost`, `127.x.x.x` and `[::1]`.
+**Back and forward** (`goThroughHistory`): read `Page.getNavigationHistory`, take the previous or next entry (none: `NAVIGATE_FAILED`), `checkUrl` it, go there with `Page.navigateToHistoryEntry`, then poll every 100 ms until that entry is current and the tab is `complete`, for at most 30 s. Not `chrome.tabs.goBack`: it skips the policy check, and skips pages the user never interacted with, which is every page the agent visits.
 
-**Back and forward:** read the history with `Page.getNavigationHistory`, pick the previous or next entry, check its URL with `checkUrl`, then go there with `Page.navigateToHistoryEntry`. Do not use `chrome.tabs.goBack`: it skips pages the user never interacted with, which is every page the agent visits.
+**The `navigate` tool:** arguments `url` (or `"back"` / `"forward"`) and optional `tabId`. Without a `tabId`, use the group's first tab, creating the group if needed; back and forward require a `tabId` (`BAD_ARGS`). Returns `{ tabId, url, stillLoading, ...tabContext }`, where `url` is the URL after any redirects.
 
-**The `navigate` tool:** with a `tabId`, navigate that tab. Without one, use the first tab from "ensure group", and append the context JSON so the model learns the tab id.
+**4.6 Popup: Site access.** A collapsible section with two text areas (blocked sites, allowed sites, one per line) and an "Allow file:// URLs" checkbox. Lists are saved when the user leaves a field, after `parseSites`; if any entry is bad, save **neither** list and name the bad entries. Dropping a bad entry from the allowed list could leave it empty, and an empty allowed list allows every site. Policy changes do not reconnect (`connectionChanged` ignores them): `checkToolCall` reads the settings on every call. The collapsed row shows a summary such as "2 blocked · all sites" (`siteAccessSummary`).
 
-**4.7 Popup: an Advanced section.** Two checkboxes ("let the agent use my other tabs", "allow `file://` URLs") and two text areas (allowed sites, blocked sites, one per line). If "bad sites" finds anything, name the bad entries and **disable the Connect button**. Silently dropping a bad entry from the allowed list could leave it empty, and an empty allowed list means every site is allowed.
-
-**4.8 Release.** When the user disconnects on purpose, detach from every tab, so the debugging bar disappears.
+**4.7 Release.** When the user turns the connection off, `background.ts` calls `detachCdpFromAllTabs`, so the debugging bar disappears.
 
 ## Interfaces
 
-| Name | Where | Takes → returns |
-|---|---|---|
-| Target | `cdp.ts` | `{ tabId, sessionId? }` |
-| send | `cdp.ts` | target, CDP method, params → the method's typed result. Attaches first |
-| attach / is attached / detach all | `cdp.ts` | tab id → nothing / boolean / nothing |
-| on attach | `cdp.ts` | registers an async listener receiving the target |
-| on event | `cdp.ts` | registers a listener receiving target, method, params |
-| `checkUrl` | `policy.ts` | url, settings → nothing, or throws `BLOCKED` |
-| clean sites / bad sites | `policy.ts` | raw text → list of host names / list of bad entries |
+| Name                              | Where                | Takes → returns                                    |
+| --------------------------------- | -------------------- | -------------------------------------------------- |
+| `sendCdpCommand`                  | `cdp/cdp.ts`         | tab id, method, params → the method's typed result |
+| `detachCdpFromAllTabs`            | `cdp/cdp.ts`         | → nothing                                          |
+| `checkUrl`                        | `policy/policy.ts`   | URL, policy → nothing, or throws `BLOCKED`         |
+| `addScheme`, `parseSites`         | `policy/policy.ts`   | text → URL / `{ sites, bad }`                      |
+| `checkToolCall`                   | `tools/tools.ts`     | tool, args → nothing, or throws                    |
+| `navigateTab`, `goThroughHistory` | `tools/tabs/tabs.ts` | tab id, URL or direction → `{ tab, stillLoading }` |
 
 ## Done when
 
-- `[auto]` `npm run check`, `npm run build`, `npm test` pass (policy tests included).
+- `[auto]` `npm run check`, `npm run build` and `npm test` pass (policy tests included).
 - `[browser]` `navigate {url: "example.com"}` with no tab id opens it in the group and returns the final URL; your current window keeps focus.
-- `[browser]` The "debugging this browser" bar appears on first use.
-- `[browser]` `navigate {url: "http://169.254.169.254/"}` returns the policy refusal and does not load.
-- `[browser]` With allowed = `example.com`: navigating to `wikipedia.org` is blocked; `example.com` works.
-- `[browser]` `navigate` with the id of one of your own tabs is blocked; ticking "use my other tabs" lifts it.
+- `[browser]` The "started debugging this browser" bar appears on first use.
+- `[browser]` `navigate {url: "http://169.254.169.254/"}` returns `BLOCKED` and does not load.
+- `[browser]` With allowed = `example.com`: `wikipedia.org` is blocked; `example.com` works.
+- `[browser]` `navigate` with the id of one of your own tabs returns `NOT_IN_GROUP`.
 - `[browser]` `navigate {url: "back"}`, then `"forward"`, return to the same pages.
-- `[browser]` `navigate` to `chrome://settings` on a group tab: the next page tool on that tab returns `RESTRICTED_PAGE`, not a crash.
 - `[browser]` Press Disconnect: the debugging bar disappears.
 
 ## Pitfalls
 
 - **Do not string-match URLs.** `http://2852039166/` is `169.254.169.254`. Parse first.
-- **Private addresses (`192.168.x.x`, `10.x.x.x`, `localhost`) are allowed** by these rules. Decide deliberately whether your version should refuse them by default (step 14 returns to this).
-- **A redirect to a refused site still loads.** The guard stops the agent on its next call; it does not stop the request.
-- **Only `cdp.ts` calls `chrome.debugger`.** Keep that true and attach bugs stay in one file.
+- **Private addresses (`192.168.x.x`, `10.x.x.x`, `localhost`) are allowed** by these rules. Use the allowed list to restrict them (step 14 returns to this).
+- **A redirect to a blocked site still loads.** The check stops the agent on its next call; it does not stop the request.
+- **The policy sees host names, not IPs.** A DNS name that resolves to a metadata address is not caught.
 
 ## Carry forward
 
-- `send` is the only way to issue a CDP command, and it always attaches first.
-- The guard runs before every handler, including every item of a batch (step 8).
-- New tools that take a URL (step 9's download) must call `checkUrl` in the guard.
+- `sendCdpCommand` is the only way to issue a CDP command, and it always attaches first.
+- `checkToolCall` runs before every handler.
+- New tools that take a URL (step 9's download) must call `checkUrl` in `checkToolCall`.
+
+## Not built yet
+
+- **A "let the agent use my other tabs" setting.** Every tool is limited to the group.
+- **An early `RESTRICTED_PAGE` refusal** for `chrome:`, `edge:`, `devtools:` and extension-store pages. Chrome refuses to attach there, which surfaces as `CDP_ERROR`.
+- **Blocking the whole link-local range** (`169.254.0.0/16`, `fe80::/10`) rather than the listed metadata hosts.
+- **Hooks for later steps:** an "on attach" listener list and an "on event" fan-out of `chrome.debugger.onEvent`, and CDP session ids for iframes. Steps 10, 11 and 13 need them.
+- **A short settle after attaching**, so the debugging bar's viewport change finishes before the first screenshot.

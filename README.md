@@ -1,6 +1,6 @@
 # MCP Browser Automation
 
-Let an AI agent (Claude Code or any other MCP client) use **your own browser**: open tabs, load pages and, as more tools are built, read, screenshot and click them.
+Let an AI agent (Claude Code or any other MCP client) use **your own browser**: open tabs, load pages, read them, take screenshots, click, type and fill in forms.
 
 ## What it does and why
 
@@ -23,12 +23,12 @@ Safety is built in from the start:
 +-------------+  tool result +---------+  call / result   +-----------+       page results      +------+
 ```
 
-| Part | Where | Job |
-|---|---|---|
-| **MCP client** | Claude Code, etc. | The AI agent. Decides which tool to call. |
-| **Relay** | [relay/](relay/) | A small Node server on `127.0.0.1:8787`. Speaks MCP to the client and forwards each call to the extension. |
-| **Extension** | [extension/](extension/) | Runs inside your browser. Checks each call against the safety rules, then carries it out. |
-| **CDP** | [extension/src/cdp/](extension/src/cdp/) | The Chrome DevTools Protocol: how the extension acts *inside* a page (navigate, and later read, screenshot, click). Chrome shows a "started debugging this browser" bar while it is in use. |
+| Part           | Where                                    | Job                                                                                                                                                                                     |
+| -------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **MCP client** | Claude Code, etc.                        | The AI agent. Decides which tool to call.                                                                                                                                               |
+| **Relay**      | [relay/](relay/)                         | A small Node server on `127.0.0.1:8787`. Speaks MCP to the client and forwards each call to the extension.                                                                              |
+| **Extension**  | [extension/](extension/)                 | Runs inside your browser. Checks each call against the safety rules, then carries it out.                                                                                               |
+| **CDP**        | [extension/src/cdp/](extension/src/cdp/) | The Chrome DevTools Protocol: how the extension acts _inside_ a page (navigate, read, screenshot, click, type). Chrome shows a "started debugging this browser" bar while it is in use. |
 
 The WebSocket arrow points from the extension to the relay on purpose: a browser extension cannot listen on a port, so the extension **dials out** to the relay.
 
@@ -44,15 +44,19 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 
 ## Tools
 
-| Tool | What it does |
-|---|---|
-| `tabs_list` | Lists the tabs in the agent's tab group |
-| `tab_open` | Opens a new blank tab in the group |
-| `tab_close` | Closes a tab in the group |
-| `navigate` | Loads a URL in a group tab and waits for it to finish |
-| `get_page_text` | Reads a page's text, preferring the main content |
+| Tool              | What it does                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `tabs_list`       | Lists the tabs in the agent's tab group                                               |
+| `tab_open`        | Opens a new blank tab in the group                                                    |
+| `tab_close`       | Closes a tab in the group                                                             |
+| `navigate`        | Loads a URL in a group tab, or goes back or forward, and waits for it to finish       |
+| `get_page_text`   | Reads a page's text, preferring the main content                                      |
+| `read_page`       | Lists the page's elements as an accessibility tree, each with a `ref` to act on       |
+| `computer`        | Screenshot, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
+| `form_input`      | Sets a select, checkbox, radio, date, time or range field                             |
+| `javascript_tool` | Runs JavaScript in the page, like the DevTools console                                |
 
-More are planned (screenshots, page structure, clicks, forms). See [doc/Status/tool-roadmap.md](doc/Status/tool-roadmap.md).
+More are planned (find, file uploads and downloads, console and network inspection). See [doc/Status/tool-roadmap.md](doc/Status/tool-roadmap.md).
 
 ## Setup
 
@@ -87,13 +91,13 @@ More are planned (screenshots, page structure, clicks, forms). See [doc/Status/t
 
 ### Settings
 
-| Where | Setting | Default |
-|---|---|---|
-| Environment | `PORT`: relay port | `8787` |
-| Environment | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` disables it | platform default |
-| Popup › Advanced | Relay URL | `http://127.0.0.1:8787` |
-| Popup › Advanced | Open agent tabs in: main window, separate window, or incognito | separate window |
-| Popup › Advanced | Blocked sites, allowed sites (one per line), allow `file://` URLs | none, none, off |
+| Where            | Setting                                                                                                        | Default                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Environment      | `PORT`: relay port                                                                                             | `8787`                  |
+| Environment      | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` disables it | platform default        |
+| Popup › Advanced | Relay URL                                                                                                      | `http://127.0.0.1:8787` |
+| Popup › Advanced | Open agent tabs in: main window, separate window, or incognito                                                 | separate window         |
+| Popup › Advanced | Blocked sites, allowed sites (one per line), allow `file://` URLs                                              | none, none, off         |
 
 ### Development
 
@@ -101,6 +105,7 @@ More are planned (screenshots, page structure, clicks, forms). See [doc/Status/t
 npm run check   # type-check the extension and the relay
 npm run build   # compile the extension to extension/dist/
 npm test        # build, then run the tests in test/
+npm run format -- <files>   # format files with Prettier
 ```
 
 After changing extension code, run `npm run build` and press the reload button on the extension's card in `chrome://extensions`.
@@ -114,7 +119,8 @@ relay/                 the MCP server (Node, no build step)
   browser/             starts the browser when needed
 extension/             the browser extension (TypeScript, compiled to dist/)
   src/connection/      the WebSocket to the relay, one call at a time
-  src/tools/           tool handlers, the tab group, page reading
+  src/tools/           tool handlers; tabs/ (the tab group), page/ (reading,
+                       screenshots, forms, JavaScript), input/ (mouse and keyboard)
   src/policy/          the site policy: which URLs are allowed
   src/cdp/             the Chrome DevTools Protocol link to each tab
   src/popup/           the popup window
@@ -127,4 +133,4 @@ doc/                   build guide, architecture notes, status
 
 - [doc/Status/README.md](doc/Status/README.md): what is built and what is checked
 - [doc/Build-guide/README.md](doc/Build-guide/README.md): the step-by-step build plan this project follows
-- [doc/Architecture/](doc/Architecture/): detailed notes on each part
+- [doc/Architecture/README.md](doc/Architecture/README.md): how each part works and why, including the security model

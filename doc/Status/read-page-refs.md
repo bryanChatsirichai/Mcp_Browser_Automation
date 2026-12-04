@@ -29,7 +29,7 @@ The page:
 ```html
 <nav><a href="/">Home</a></nav>
 <form>
-  <label>Email <input type="email" required></label>
+  <label>Email <input type="email" required /></label>
   <button>Sign in</button>
 </form>
 ```
@@ -53,12 +53,12 @@ To click "Sign in", the model calls `computer` with `action: "left_click", ref: 
 
 ### The ids
 
-| Id | Names | Given by | Changes when |
-|---|---|---|---|
-| `tabId` | A browser tab | Chrome | Never, while the tab is open |
-| `loaderId` | The page loaded in the tab | Chrome | The tab loads a new page (navigation or reload) |
-| `backendDOMNodeId` | One element on the page | Chrome | Never; the element is removed or the page changes, and it stops working |
-| `ref_N` | Same element, for the model | Our code | Never: a ref always means the same element |
+| Id                 | Names                       | Given by | Changes when                                                            |
+| ------------------ | --------------------------- | -------- | ----------------------------------------------------------------------- |
+| `tabId`            | A browser tab               | Chrome   | Never, while the tab is open                                            |
+| `loaderId`         | The page loaded in the tab  | Chrome   | The tab loads a new page (navigation or reload)                         |
+| `backendDOMNodeId` | One element on the page     | Chrome   | Never; the element is removed or the page changes, and it stops working |
+| `ref_N`            | Same element, for the model | Our code | Never: a ref always means the same element                              |
 
 ### The notebook
 
@@ -66,10 +66,10 @@ Each tab has one notebook (`TabRefs`), kept in `refsByTab[tabId]`, for the page 
 
 ```js
 refsByTab[12] = {
-  loaderId: "A",                         // which page this notebook belongs to
-  backendNodeIdByRef: { ref_5: 42 },     // ref -> element   (used by tools that take a ref)
-  refByBackendNodeId: { 42: "ref_5" },   // element -> ref   (used by read_page to reuse refs)
-}
+  loaderId: "A", // which page this notebook belongs to
+  backendNodeIdByRef: { ref_5: 42 }, // ref -> element   (used by tools that take a ref)
+  refByBackendNodeId: { 42: "ref_5" }, // element -> ref   (used by read_page to reuse refs)
+};
 ```
 
 Rules:
@@ -167,11 +167,11 @@ Three steps: get the tree from Chrome, print it, give refs to what was printed.
 
 The **accessibility (AX) tree** is the page described by meaning, the way a screen reader sees it. Chrome has already worked out each element's role and name (from labels, `aria-label`, `<title>`), so it is shorter and more useful than the DOM:
 
-| | DOM tree | AX tree |
-|---|---|---|
-| Describes an element by | Tag and attributes | **Role** (what it is) and **name** (what it is called) |
-| Wrapper `<div>`s, `<script>` | Included | Marked `ignored` |
-| Used by | JavaScript, CSS | Screen readers, automation |
+|                              | DOM tree           | AX tree                                                                        |
+| ---------------------------- | ------------------ | ------------------------------------------------------------------------------ |
+| Describes an element by      | Tag and attributes | **Role** (what it is) and **name** (what it is called)                         |
+| Wrapper `<div>`s, `<script>` | Included           | Wrappers become `generic` nodes, which `printTree` skips; scripts are left out |
+| Used by                      | JavaScript, CSS    | Screen readers, automation                                                     |
 
 CDP returns `{ nodes: AXNode[] }`: one **flat list**, linked into a tree by `parentId` and `childIds`. One node:
 
@@ -187,13 +187,13 @@ CDP returns `{ nodes: AXNode[] }`: one **flat list**, linked into a tree by `par
 }
 ```
 
-| Field | Meaning |
-|---|---|
-| `nodeId` | Id in the AX tree. Used only to walk the tree; can change between calls. |
-| `ignored` | `true` for nodes that add no meaning, like `<html>`. Their children still count. |
+| Field                   | Meaning                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `nodeId`                | Id in the AX tree. Used only to walk the tree; can change between calls.                          |
+| `ignored`               | `true` for nodes that add no meaning, like `<html>`. Their children still count.                  |
 | `role`, `name`, `value` | What it is, what it is called, its current value (inputs). Objects; the code reads only `.value`. |
-| `properties` | States: `checked`, `required`, `disabled`, `expanded`, `url`... |
-| `backendDOMNodeId` | Id of the real element. Fixed for the element's whole life. Used to act on it. |
+| `properties`            | States: `checked`, `required`, `disabled`, `expanded`, `url`...                                   |
+| `backendDOMNodeId`      | Id of the real element. Fixed for the element's whole life. Used to act on it.                    |
 
 Rule of thumb: **walk the tree with `nodeId`, act on the element with `backendDOMNodeId`.**
 
@@ -201,7 +201,7 @@ Rule of thumb: **walk the tree with `nodeId`, act on the element with `backendDO
 
 `printTree` starts at the root (the node with no `parentId`) and follows `childIds` down. For each node:
 
-1. **Skip wrappers:** `generic`, `none`, `presentation`, `paragraph`, `RootWebArea`, layout-table nodes and any `ignored` node. Not printed, and their children are not indented further.
+1. **Skip wrappers:** `generic`, `none`, `presentation`, `paragraph`, `RootWebArea`, `InlineTextBox`, `LineBreak`, layout-table nodes and any `ignored` node. Not printed, and their children are not indented further.
 2. **Print text** as `text "..."`, unless it only repeats the name of the element above it (such as a button's label).
 3. **Print an element** if it has a name, is interactive (button, link, textbox, checkbox...) or groups others (form, list, table, dialog, navigation...). Format: `role "name" [ref] states`.
 4. **Stop** below `depth` levels (default 15). Skipped wrappers don't count as a level.
@@ -226,14 +226,14 @@ Refs are keyed by `backendDOMNodeId`, not `nodeId`, because only the backend id 
 
 Every tool that takes a ref runs checks in order. The first failure stops the call.
 
-| # | Check | Fails when | Error | Run by |
-|---|---|---|---|---|
-| 1 | Ref is in `backendNodeIdByRef` | Never given, or notebook lost (worker restart) | `STALE_REF` | `withRef` |
-| 2 | `Page.getFrameTree`: same `loaderId` as when the ref was made | The page navigated or reloaded | `STALE_REF` | `withRef` |
-| 3 | `DOM.resolveNode(backendNodeId)` | Element removed and freed from memory | `STALE_REF` | `withRef` |
-| 4 | `this.isConnected` on the element | Element removed but still in memory | `STALE_REF` | `withRef` |
-| 5 | `DOM.scrollIntoViewIfNeeded`, then `DOM.getContentQuads` | No box on screen (hidden, closed menu) | `NOT_VISIBLE` | `refPoint` |
-| 6 | Click, hover or scroll at the centre of the box | | | `computer` |
+| #   | Check                                                         | Fails when                                     | Error         | Run by     |
+| --- | ------------------------------------------------------------- | ---------------------------------------------- | ------------- | ---------- |
+| 1   | Ref is in `backendNodeIdByRef`                                | Never given, or notebook lost (worker restart) | `STALE_REF`   | `withRef`  |
+| 2   | `Page.getFrameTree`: same `loaderId` as when the ref was made | The page navigated or reloaded                 | `STALE_REF`   | `withRef`  |
+| 3   | `DOM.resolveNode(backendNodeId)`                              | Element removed and freed from memory          | `STALE_REF`   | `withRef`  |
+| 4   | `this.isConnected` on the element                             | Element removed but still in memory            | `STALE_REF`   | `withRef`  |
+| 5   | `DOM.scrollIntoViewIfNeeded`, then `DOM.getContentQuads`      | No box on screen (hidden, closed menu)         | `NOT_VISIBLE` | `refPoint` |
+| 6   | Click, hover or scroll at the centre of the box               |                                                |               | `computer` |
 
 - **Who runs what:** `computer` actions use `refPoint` (checks 1 to 6). `form_input` uses `withRef` (checks 1 to 4) and then sets the value, so its field does not need to be visible.
 - **Why this order:** cheapest first, and each needs the one before: check 4 runs on the handle check 3 returns, and there is no point measuring a stale element.
@@ -279,23 +279,23 @@ Errors: `STALE_REF` from `withRef` (call `read_page` again); `WRONG_ELEMENT`, `N
 
 How each field type is set:
 
-| Field | `value` | How it is set |
-|---|---|---|
-| `<select>` | Option value or visible text; an array for a multi-select | `option.selected`, then `input` and `change` |
-| Checkbox | `true` or `false` | `el.click()` if it differs, which fires click, input and change |
-| Radio | `true` only | `el.click()`; `false` is refused with `BAD_VALUE` |
-| Date, time, month, week, range | The value as text, such as `"2026-11-30"` | The native `HTMLInputElement.prototype` value setter, then `input` and `change`. A value the browser empties or rounds is undone and refused with `BAD_VALUE`. |
-| Anything else (text box, button) | | `WRONG_ELEMENT`: use `computer` `left_click` with the ref, then `type_text` |
+| Field                                          | `value`                                                   | How it is set                                                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<select>`                                     | Option value or visible text; an array for a multi-select | `option.selected`, then `input` and `change`                                                                                                                   |
+| Checkbox                                       | `true` or `false`                                         | `el.click()` if it differs, which fires click, input and change                                                                                                |
+| Radio                                          | `true` only                                               | `el.click()`; `false` is refused with `BAD_VALUE`                                                                                                              |
+| Date, time, datetime-local, month, week, range | The value as text, such as `"2026-11-30"`                 | The native `HTMLInputElement.prototype` value setter, then `input` and `change`. A value the browser empties or rounds is undone and refused with `BAD_VALUE`. |
+| Anything else (text box, button)               |                                                           | `WRONG_ELEMENT`: use `computer` `left_click` with the ref, then `type_text`                                                                                    |
 
 ## 7. When the page changes
 
-| Change | `loaderId` | Effect on refs |
-|---|---|---|
-| Navigation or reload | Changes | All old refs fail at check 2. The next `read_page` starts a new notebook. |
-| Single-page app update | Same | Notebook kept. Elements still on the page keep their refs; removed ones fail at check 3 or 4; new ones get the next numbers after `read_page`. |
-| Scroll, element below the fold | Same | Already listed (`getFullAXTree` returns the whole page). Acting on its ref scrolls to it first. |
-| Infinite scroll adds elements | Same | They appear after `read_page`, with the next numbers wherever they sit. Old elements keep their refs. |
-| Virtual list removes elements (feeds, chats, big tables) | Same | Their refs fail with `STALE_REF`. |
+| Change                                                   | `loaderId` | Effect on refs                                                                                                                                 |
+| -------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Navigation or reload                                     | Changes    | All old refs fail at check 2. The next `read_page` starts a new notebook.                                                                      |
+| Single-page app update                                   | Same       | Notebook kept. Elements still on the page keep their refs; removed ones fail at check 3 or 4; new ones get the next numbers after `read_page`. |
+| Scroll, element below the fold                           | Same       | Already listed (`getFullAXTree` returns the whole page). Acting on its ref scrolls to it first.                                                |
+| Infinite scroll adds elements                            | Same       | They appear after `read_page`, with the next numbers wherever they sit. Old elements keep their refs.                                          |
+| Virtual list removes elements (feeds, chats, big tables) | Same       | Their refs fail with `STALE_REF`.                                                                                                              |
 
 Example, infinite scroll:
 

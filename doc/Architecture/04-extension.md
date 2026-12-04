@@ -1,0 +1,196 @@
+# 4. The extension
+
+A Manifest V3 extension. Its service worker holds the connection to the relay and runs each tool on a tab through the Chrome DevTools Protocol (CDP). The popup is the only UI.
+
+## Layers
+
+```text
+ Chrome events (startup, alarm, storage)
+        |
+  background.ts               wires events to the connection; no logic of its own
+        |
+  connection/connection.ts    WebSocket to the relay: connect, hello/ready, ping, backoff
+  connection/calls.ts         one call at a time, within a 120 s budget
+        |
+  tools/tools.ts              one handler per tool; checkToolCall runs before every handler
+        |
+        +---------------------+----------------------+----------------------+
+        |                     |                      |                      |
+  tools/tabs/tabs.ts    tools/page/page.ts     tools/input/input.ts   policy/policy.ts
+  tab group, navigate   text, tree, refs,      mouse, keyboard        which URLs are allowed
+  history               forms, screenshots,    (frame.ts: pixels)
+                        JavaScript
+  (axtree.ts: prints the tree)
+        |                     |                      |
+        +----------+----------+----------------------+
+                   |
+             cdp/cdp.ts                the only caller of chrome.debugger
+```
+
+`shared/` sits beside all of these: `protocol.ts` (wire format and argument types), `settings.ts` (storage), `errors.ts` (`ToolError`), `log.ts`.
+
+## The service worker
+
+**`background.ts`** registers every listener during the worker's first run, as Chrome requires, then calls `reconnectIfAllowed`. It reacts to:
+
+| Event                               | Action                                                                                          |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Browser start (`runtime.onStartup`) | Connect, unless the last close needs the user (refused or replaced)                             |
+| Alarm `reconnect`, every 30 s       | The same; it also restarts a worker Chrome had stopped                                          |
+| `storage.local` settings change     | Reconnect if a connection field changed; on Disconnect, also detach the debugger from every tab |
+
+The alarm is created only when missing, because `alarms.create` with an existing name restarts its countdown.
+
+**`connection/connection.ts`** owns the socket. Only one exists at a time: `connect` checks after its only `await` and stores the new socket with no `await` in between, so the alarm and a start-up resume cannot open two. It drops a silent relay itself after 30 s rather than waiting for a close handshake a dead relay never completes. During automatic retries the status stays `unreachable`, so the popup does not flicker.
+
+**`connection/calls.ts`** runs calls one at a time through a promise chain, `callQueue = callQueue.then(…)`. The budget counts from arrival; a call still queued when it runs out is answered `BUSY` without running. Each result goes back on the socket the call came from, and is dropped if that socket has closed.
+
+## Tool dispatch (`tools/tools.ts`)
+
+`handlers` is a `Record<ToolName, Handler>`, so a tool without a handler is a compile error. `runTool` looks the name up with `Object.hasOwn` (so names such as `constructor` cannot reach built-in methods), runs `checkToolCall`, then the handler. Handlers return plain data; the relay turns it into text.
+
+**`checkToolCall`, before every handler:**
+
+```text
+ navigate with a URL?  -------- yes -->  checkUrl(target)          (back/forward: checked later,
+        |                                                            once the history entry is known)
+        v
+ tabId given?  ---------------- no --->  done
+        |
+        v
+ checkInGroup(tabId)  --------- not in group --> NOT_IN_GROUP
+        |
+        v
+ tool is navigate or tab_close?  -- yes --> done   (tab_close is always allowed, to escape a blocked page)
+        |
+        v
+ checkUrl(the tab's current URL)  -- refused --> BLOCKED
+```
+
+The current URL is checked on every call because pages redirect and links get clicked between calls.
+
+**`computer`** maps each action to a function and checks the arguments only one action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`. The final branch is typed `never`, so an action added to `ComputerArgs` without a branch fails to compile.
+
+## The debugger layer (`cdp/cdp.ts`)
+
+Every other file reaches Chrome's debugger through two functions:
+
+| Function                                | Does                                                                             |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| `sendCdpCommand(tabId, method, params)` | Attaches if needed, runs one typed CDP command, turns a failure into `CDP_ERROR` |
+| `detachCdpFromAllTabs()`                | Waits for attaches in progress, then detaches from every tab (on Disconnect)     |
+
+**Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
+
+## The tab group (`tools/tabs/tabs.ts`)
+
+The agent works only in an orange "MCP Browser" tab group, kept visibly apart from the user's tabs.
+
+| Function                 | Does                                                           |
+| ------------------------ | -------------------------------------------------------------- |
+| `groupTabs`              | The group's tabs; never creates the group                      |
+| `ensureGroup`, `openTab` | Create the group with a blank tab when there is none           |
+| `checkInGroup`           | Refuses any other tab with `NOT_IN_GROUP`                      |
+| `navigateTab`            | Loads a URL through CDP `Page.navigate` and waits for the load |
+| `goThroughHistory`       | Back or forward one entry, policy-checking the target first    |
+| `tabContext`             | The tab list returned to the model; titles and URLs cut short  |
+
+**Finding the group.** Its id is cached in `storage.session`, but ids change when the browser restarts while the group can survive, so it falls back to finding the group by title.
+
+**Where a new group opens** follows the popup setting: a new unfocused window (default), the user's main window as an inactive tab, or an incognito window (refused with `INCOGNITO_NOT_ALLOWED` if the extension is not allowed there). An existing group stays where it is.
+
+**Navigation.** The listener is added before navigating, so a fast load is not missed. A load that never reports `loading` within 1.5 s counts as a same-document navigation and is done. After 30 s the tool returns `stillLoading: true`. CDP reports load errors such as an unknown domain (`NAVIGATE_FAILED`); `net::ERR_ABORTED` is ignored, since downloads and in-page jumps cause it. If CDP cannot attach (for example on `chrome://` pages), it falls back to `chrome.tabs.update`. History moves use CDP's navigation history instead of `chrome.tabs.goBack`, which would skip the policy check.
+
+## Reading the page (`tools/page/`)
+
+### Text (`get_page_text`)
+
+A script in the page returns the `innerText` of `<main>`, `<article>` or `[role=main]`, else of `<body>`. Runs of blank lines are collapsed and the text is returned 50,000 characters at a time, with `nextOffset` while more remains. Text inside iframes is not included.
+
+### Accessibility tree and refs (`read_page`)
+
+The accessibility tree (CDP `Accessibility.getFullAXTree`) is used rather than the DOM because it already names elements the way a user perceives them (role, accessible name, state) and leaves out layout wrappers.
+
+`axtree.ts` `printTree` turns it into one line per node worth showing:
+
+```text
+navigation [ref_3]
+ link "Home" [ref_4] href="https://example.com/"
+form [ref_6]
+ textbox "Email" [ref_8] required
+ checkbox "Remember me" [ref_10] checked
+ button "Sign in" [ref_11]
+  text "Forgot your password?"
+```
+
+- Wrappers that add no meaning (`generic`, `none`, layout nodes) are not printed, and their children keep the same depth.
+- Text that repeats its parent's name is left out.
+- `filter: "interactive"` prints only controls, without indentation.
+- Output past `maxChars` is cut at a line, with a note. The tree ends with the viewport size.
+
+**Refs** are handles the model passes back to `computer` and `form_input`.
+
+```text
+ read_page
+    |  each element's backendNodeId -> ref_N   (numbers are never reused, across all tabs)
+    v
+ refsByTab[tabId] = { loaderId, ref <-> backendNodeId }
+    |
+ computer {ref} / form_input {ref}
+    v
+ withRef
+    |-- unknown ref, or the document changed (new loaderId) --> STALE_REF
+    |-- DOM.resolveNode fails (element collected) -----------> STALE_REF
+    |-- element no longer connected to the page -------------> STALE_REF
+    v
+ use the element, then release the handle
+```
+
+A ref stays valid across reads of the same document, because it is keyed by `backendNodeId`, which lasts for the element's life. Refs are lost when the worker restarts; the error then tells the model to call `read_page` again.
+
+### Forms (`form_input`)
+
+`SET_FORM_VALUE` runs inside the page with the element as `this`. It handles `<select>` (by option value or visible text, arrays for multi-select), checkboxes, radios, and date, time, month, week and range inputs. It refuses anything else, and disabled or read-only fields, with `WRONG_ELEMENT`, naming the right tool. Values are set through the prototype's `value` setter, because frameworks such as React wrap the element's own setter and would ignore the change; then `input` and `change` events are fired. A value the browser silently rejects is rolled back and reported as `BAD_VALUE`, with the expected format.
+
+### Screenshots and the coordinate frame
+
+Screens differ in pixel density, and large viewports would make images too big for the model. So everything the model sees and sends uses one **frame**:
+
+```text
+ device px = CSS px × devicePixelRatio      what the screen has
+ CSS px                                      what CDP clips and input events use
+ frame px  = CSS px × ratio                  what the model sees and sends
+             ratio = min(1, 1568 / longer CSS edge)
+```
+
+`captureViewport` measures the viewport fresh on every call (scrolling and resizing change it) and captures a JPEG of the visible area at the frame size times `scale`. `devicePixelRatio` is read from the page, which can overwrite it, so it is clamped to what real screens and zoom levels give. Coordinates from the model are always in the full frame, even for a screenshot taken with `scale` below 1; `toCss` converts them and refuses points outside the frame with `BAD_ARGS`.
+
+### JavaScript (`javascript_tool`)
+
+Code runs through `Runtime.evaluate` in REPL mode, like the DevTools console: top-level `await` works and the last expression's value is returned. Code with a top-level `return` is retried inside an async function. Results are text (strings as they are, other values as JSON), cut at 25,000 characters with a note on reading the rest. After 45 s the call returns `TIMEOUT`; CDP's own timeout stops a busy loop, and the race covers a promise that never settles.
+
+## Input (`tools/input/input.ts`)
+
+All input goes through CDP `Input.*` events, which pages treat as trusted, unlike events a script dispatches.
+
+| Action     | Events                                                                                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Click      | `mouseMoved`, then a press and release per click. A double click is two pairs with `clickCount` 1 then 2, as a real mouse reports it; pages fire `dblclick` on the second.           |
+| Hover      | `mouseMoved` only; the pointer stays until the next mouse event                                                                                                                      |
+| Scroll     | One `mouseWheel` of 100 px per tick at the point, so the element under it scrolls, not always the page                                                                               |
+| Type text  | One key press per printable ASCII character, so pages listening for keydown see it; other characters (emoji, accents) are inserted as text                                           |
+| Press keys | Chords such as `ctrl+a`. With ctrl, alt or cmd held, no text is sent, so `ctrl+a` selects instead of typing "a". Zoom chords are refused, since zooming would move every coordinate. |
+
+## Settings and popup
+
+**`shared/settings.ts`** keeps two stores with different lifetimes: settings in `storage.local` survive a browser restart; the connection status in `storage.session` does not, since the worker writes a fresh one after reconnecting. Stored settings are merged over the defaults, so a setting added later has a value for existing users.
+
+**The popup** (`pages/popup.html`, `src/popup/popup.ts`) runs fresh on every open and never messages the worker. It shows the connection as a small diagram and a status line, the two start-up commands with Copy buttons, the site lists and the window choice. It writes settings, and re-renders when either store changes.
+
+| Popup action                          | Saved                                           | Effect                                        |
+| ------------------------------------- | ----------------------------------------------- | --------------------------------------------- |
+| Connect, Reconnect, Disconnect        | `enabled`, `url`, `connectNonce + 1`            | The worker reconnects or disconnects          |
+| Change the tab window                 | `tabWindow`, `enabled: false`                   | Disconnects; press Connect to resume with it  |
+| Edit the site lists, toggle `file://` | `blockedSites`, `allowedSites`, `allowFileUrls` | Applies from the next tool call; no reconnect |
+
+Each save updates the popup's copy of the settings at once (`saveChange`), so a second change made immediately after builds on the first instead of undoing it. A site list containing an entry that is not a site is not saved at all, because dropping the bad entry could empty the allowed list, and an empty allowed list allows every site.

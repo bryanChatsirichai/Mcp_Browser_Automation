@@ -1,114 +1,95 @@
 # Step 6: Mouse and keyboard
 
-**Goal.** The model can click, hover, drag, scroll, type and press keys, with events the page cannot tell from a real user's. After this step an agent can operate a website by screenshot alone.
+**Goal.** The model can click, hover, scroll, type and press keys with events the page cannot tell from a real user's. After this step an agent can operate a website by screenshot alone.
 
 **Builds on.** Step 5.
 
 ## Files
 
 ```text
-extension/src/keys.ts       modifier bits, key lookup, chord splitting: pure   (new)
-extension/src/input.ts      mouse, keyboard, settle                            (new)
-extension/src/protocol.ts   + argument types for the four tools
-extension/src/tools.ts      + click, type_text, press_key, scroll handlers
-relay/tools.ts              + the four tools
-test/keys.test.ts                                                              (new)
+extension/src/tools/input/input.ts   mouse and keyboard through CDP             (new)
+extension/src/shared/protocol.ts     + the new computer actions and arguments
+extension/src/tools/tools.ts         + computer: clicks, hover, type_text, press_key, scroll
+relay/mcp/tools.ts                   + the new actions in computer's schema and description
 ```
 
 ## Sub-tasks
 
-**6.1 One mouse primitive.** Every mouse action goes through one function that sends `Input.dispatchMouseEvent` to the tab. It takes:
+**6.1 Mouse events.** Every mouse action is `Input.dispatchMouseEvent` at a point in **CSS** pixels (convert frame points with `cssPointOf`: fresh `Page.getLayoutMetrics`, then `toCss`).
 
-| Input | Values |
-|---|---|
-| event type | `mouseMoved`, `mousePressed`, `mouseReleased` |
-| point | x and y in **CSS** pixels |
-| button | `none` (default), `left`, `right` |
-| click count | 0 by default |
-| modifiers | a bitmask (6.3), 0 by default |
+| Action                                                      | Events                                                                                                    |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `left_click`, `right_click`, `double_click`, `triple_click` | One `mouseMoved`, then a `mousePressed` and `mouseReleased` per click, with `clickCount` 1, 2, 3 in turn  |
+| `hover`                                                     | One `mouseMoved`; the pointer stays until the next mouse event, so hover menus stay open for a screenshot |
+| `scroll`                                                    | One `mouseWheel` at the point, 100 px per tick, `scrollAmount` ticks (1–10, default 3)                    |
 
-Also set the `buttons` field: 1 while the left button is held (on moves and presses with the left button), otherwise 0. Some pages read `buttons`, not `button`, to detect a drag.
+Set `buttons` (1 = left, 2 = right) on presses, and 0 on releases: some pages read `buttons`, not `button`. A double click is two press-release pairs with `clickCount` 1 then 2, as a real mouse reports it; pages fire `dblclick` on the second pair. A wheel event goes to the element under the point, so a scrollable panel scrolls instead of the page.
 
-**6.2 Gestures built from it.**
+**6.2 Modifiers.** CDP takes a bitmask: Alt = 1, Ctrl = 2, Meta = 4 (accept `cmd` and `meta`), Shift = 8. An unknown modifier is `BAD_ARGS`, listing the accepted ones.
 
-| Gesture | Sequence |
-|---|---|
-| click (single, double or triple; left or right) | One move to the point, then a press and a release for each count, with the click count set to 1, 2, 3 in turn |
-| hover | One move |
-| drag | Move to the start, press, then 12 moves interpolated toward the end, 20 ms apart, with the button held; pause 100 ms; release |
-| wheel | One `mouseWheel` event with horizontal and vertical deltas, then a 150 ms pause |
+**6.3 Keys.** `keyOf(name)` gives the DOM `key`, the Windows key code and the text it types:
 
-Scroll amounts are in "ticks" of 100 CSS pixels: 3 by default, clamped to 1 to 10.
+1. A named key, looked up in lower case: Enter, Tab, Escape, Backspace, Delete, Space, the four arrows, Home, End, PageUp, PageDown.
+2. A single character: itself, with the upper-case character's code for letters and digits.
 
-**6.3 Modifiers.** CDP takes modifiers as a bitmask: Alt = 1, Ctrl = 2, Meta (Command / Windows key) = 4, Shift = 8. Write a function that turns a string such as `ctrl+shift` into the mask. Accept aliases: `cmd`, `command` and `win` for Meta, and `option` for Alt. Throw `BAD_ARGS` on an unknown name.
+Anything else: `BAD_ARGS`, listing the named keys.
 
-**6.4 Key lookup.** For a key name, produce the four values CDP needs: `key` (the DOM key value, such as `Enter` or `a`), `code` (the physical key, such as `Enter` or `KeyA`), the Windows virtual key code, and the text it types, if any. Look the name up in this order:
+**6.4 Pressing one key** (`dispatchKey`): `Input.dispatchKeyEvent` twice, down then up. With Ctrl, Alt or Meta held, send **no text**, so `ctrl+a` selects all instead of typing "a"; the down event is then `rawKeyDown`, otherwise `keyDown`.
 
-1. A table of named keys with aliases: `Enter` (alias `return`), `Escape` (`esc`), `Tab`, `Backspace`, `Delete`, `Space`, the four arrows, `Home`, `End`, `PageUp`, `PageDown`. Look up the virtual key codes in the CDP or Windows documentation; for example Enter is 13 and Escape is 27.
-2. Function keys `F1` to `F12`: the virtual key code is 111 plus the number.
-3. A single character: `code` is `Key` plus the upper-case letter, or `Digit` plus the digit; the virtual key code is the upper-case character's code.
+**6.5 Chords and typing.**
 
-Anything else: `BAD_ARGS`, listing the accepted forms.
+- **`press_key`** takes space-separated chords (`"Tab Tab Enter"`). A chord splits on `+`: the last part is the key, the rest are modifiers.
+- **Refuse page-zoom chords** (Ctrl or Meta with `=`, `+`, `-` or `0`) with `BAD_ARGS`: zooming would move every coordinate read off the last screenshot.
+- **`type_text`** presses one key per printable ASCII character (`" "` to `"~"`), so pages listening for keydown see it; autocomplete and one-time-code boxes often react only to key presses. Other characters (emoji, accents, other scripts) are inserted with `Input.insertText`. An optional `submitKey` is pressed afterwards, in `press_key`'s format.
 
-**6.5 Pressing one key** (with a modifier mask). Send `Input.dispatchKeyEvent` twice: a key down, then a key up. Use type `keyDown` when the key produces text and `rawKeyDown` when it does not. Three rules:
+**6.6 The `computer` actions.**
 
-1. If any modifier other than Shift is held, send **no text**: `ctrl+a` must not type "a".
-2. With Shift and a single character, upper-case both the key and the text.
-3. For Ctrl or Meta with `a`, `c`, `v`, `x` or `z`, also pass the matching editing command (`selectAll`, `copy`, `paste`, `cut`, `undo`) in the event's `commands` field. Shortcuts sent through CDP do not pass through the operating system's menu, so the command has to be named for the page's editor to act on it.
+| Action                   | Arguments                                                            |
+| ------------------------ | -------------------------------------------------------------------- |
+| the four clicks, `hover` | `tabId`, `coordinate` `[x, y]` in the full frame (step 7 adds `ref`) |
+| `scroll`                 | `tabId`, `coordinate`, `scrollDirection`, optional `scrollAmount`    |
+| `type_text`              | `tabId`, `text`, optional `submitKey`                                |
+| `press_key`              | `tabId`, `keys`                                                      |
 
-**6.6 Chords and typing.**
-
-- **A chord** such as `cmd+a`: split on `+`. The last part is the key; the rest are modifiers. `cmd++` means Command with the plus key.
-- **Refuse page-zoom chords** (Ctrl or Command with `=`, `+`, `-` or `0`) with a message pointing to the screenshot zoom. Zooming the page would break the coordinate frame.
-- **Reload chords** (`F5`, `cmd+r`, `ctrl+r` and their Shift variants) are browser shortcuts, not page events, so key events do not trigger them. Call `chrome.tabs.reload` instead.
-- **Typing text:** press one key per character. A newline is Enter and a tab is Tab. A character outside the Basic Multilingual Plane (most emoji) cannot be sent as one key event; use `Input.insertText` for it.
-
-**6.7 Settle.** After any action that can start a navigation (click, key, typing, drag): wait 100 ms, then poll the tab's status until it is not `loading`, for at most 10 seconds. This makes the result arrive after the page has reacted, so the model's next screenshot shows the new state.
-
-**6.8 The tools.**
-
-| Tool | Arguments | Notes |
-|---|---|---|
-| `click` | `tabId`, `coordinate`; optional `button`, `count`, `modifiers`, `hover: true`, `dragFrom` | Convert the coordinate to CSS with the tab's view (step 5). `hover` only moves; `dragFrom` drags from that coordinate to this one. Step 7 adds `ref` as an alternative to `coordinate` |
-| `type_text` | `tabId`, `text` | Types into whatever has focus |
-| `press_key` | `tabId`, `keys` (space-separated chords), optional `repeat` from 1 to 100 | |
-| `scroll` | `tabId`, `direction`; optional `coordinate` (default: centre of the viewport), `amount` | |
-
-Add an optional `action_summary` string to `click`, `type_text` and `press_key`: a few words in which the model states the intended effect ("Opens the Filters menu"). The relay logs it with a timestamp for every call. It is an audit trail and costs nothing.
-
-**6.9 Tests** for the pure parts, which live in `keys.ts` (sub-tasks 6.3, 6.4 and the chord splitting of 6.6): modifier masks (combinations, aliases, an unknown name); key lookup (a named key, an alias, a function key, a letter, a digit, an unknown name); chord splitting, including `cmd++`.
+All return `{ tabId }`; the model takes a screenshot to see the result. The handler checks the arguments one action needs (`type_text` needs `text`, `press_key` needs `keys`, `scroll` needs `scrollDirection`) and ends with a `never`-typed branch, so an action added to `ComputerArgs` without a branch fails to compile.
 
 ## Interfaces
 
-| Name | Where | Takes → returns |
-|---|---|---|
-| Point | `input.ts` | x, y in CSS viewport pixels |
-| click | `input.ts` | tab id, point, optional button, count, modifier mask |
-| move to / drag / wheel | `input.ts` | tab id and points (and deltas for wheel) |
-| press chord / type text | `input.ts` | tab id, chord or text |
-| settle | `input.ts` | tab id; resolves when the tab is not loading or after 10 s |
-| Key info | `keys.ts` | key, code, virtual key code, optional text |
-| modifier bits / key info / split chord | `keys.ts` | string → mask / key info / key name and mask |
+| Name                       | Where                  | Takes → returns                   |
+| -------------------------- | ---------------------- | --------------------------------- |
+| `CssPoint`                 | `tools/input/input.ts` | `{ x, y }` in CSS viewport pixels |
+| `cssPointOf`               | `tools/input/input.ts` | tab id, frame point → CSS point   |
+| `click`, `hover`, `scroll` | `tools/input/input.ts` | tab id, CSS point, … → nothing    |
+| `typeText`, `pressKeys`    | `tools/input/input.ts` | tab id, text or chords → nothing  |
 
 ## Done when
 
-- `[auto]` `npm run check`, `npm test` pass (key tests included).
-- `[browser]` Take a screenshot of `example.com`, then `click` the coordinates of its link: the tab navigates, and the result arrives after the load.
-- `[browser]` On a search page: `click` the search box, `type_text "hello"`, `press_key "Enter"`: results load.
-- `[browser]` `press_key "cmd+a"` (or `ctrl+a`) in a text field selects all; `press_key "Backspace"` clears it.
+- `[auto]` `npm run check` and `npm test` pass.
+- `[browser]` Take a screenshot of `example.com`, then `left_click` the coordinates of its link: the tab navigates.
+- `[browser]` On a search page: click the search box, `type_text "hello"` with `submitKey: "Enter"`: results load.
+- `[browser]` `press_key "ctrl+a"` (or `cmd+a`) in a text field selects all; `press_key "Backspace"` clears it.
 - `[browser]` `scroll` down by 5 changes what the next screenshot shows.
-- `[browser]` `click` with `count: 2` on a word selects it.
-- `[browser]` Typing an emoji and a line break into a textarea produces both.
-- `[browser]` `press_key "cmd+="` returns the zoom refusal; `press_key "F5"` reloads the page.
+- `[browser]` `double_click` on a word selects it.
+- `[browser]` Typing an emoji into a textarea inserts it.
+- `[browser]` `press_key "ctrl+="` returns the zoom refusal.
 - `[browser]` All of the above work while the tab is in the background.
 
 ## Pitfalls
 
 - **Coordinates must be CSS pixels by the time they reach CDP.** Passing frame pixels works on small viewports (ratio 1) and misses on large ones.
-- **Parallel calls would interleave key and mouse sequences.** This is why step 3's queue is serial; do not relax it.
-- **A drag that jumps straight to the target is often ignored** by drop targets. Keep the interpolated moves and the pause.
+- **Parallel calls would interleave key and mouse sequences.** This is why step 3's queue is serial.
+- **CSS `:hover` styles do not show in the agent's tab** after `hover`, though `mouseenter` fires, so CSS-only hover menus stay closed. Not investigated yet.
 
 ## Carry forward
 
-- `click` takes a CSS point. Step 7 produces such points from element refs and reuses everything here.
-- Step 13's overlay hooks into the mouse primitive to draw a cursor.
+- `click`, `hover` and `scroll` take a CSS point. Step 7 produces such points from element refs and reuses everything here.
+- Step 13's overlay hooks into the mouse events to draw a cursor.
+
+## Not built yet
+
+- **Drag** (`left_click_drag`): move to the start, press, about 12 moves toward the end with the button held, a short pause, release. Drop targets often ignore a drag that jumps straight to the end.
+- **Settle after an action:** wait briefly, then poll until the tab is not `loading` (at most 10 s), so the result arrives after a click-triggered navigation.
+- **More keys:** `F1`–`F12`, aliases (`return`, `esc`, `option`, `win`, `command`), the physical `code` field, upper-casing with Shift, and editing commands (`selectAll`, `copy`, `paste`, `cut`, `undo`) for Ctrl or Meta shortcuts, which a page's editor may need.
+- **Reload chords** (`F5`, `ctrl+r`) through `chrome.tabs.reload`, since key events do not trigger browser shortcuts.
+- **A pure `keys.ts` module with tests.** Key and modifier logic lives in `input.ts`, which imports `cdp.ts`, so it cannot be loaded by `node --test`.
+- **`press_key` repeat, click modifiers, a default scroll point** (the viewport centre), and an `action_summary` argument the relay logs as an audit trail.
