@@ -1,634 +1,744 @@
 <!doctype html>
 <html lang="en">
-
-<head>
-  <meta charset="utf-8">
-  <title>Browser Bridge</title>
-  <style>
-    :root {
-      --bg: #ffffff;
-      --surface: #f3f5f9;
-      --fg: #18202e;
-      --muted: #5c677a;
-      --border: #dde2ea;
-      --accent: #2f56d9;
-      --accent-hover: #2647b8;
-      --accent-fg: #ffffff;
-      --ok: #16865a;
-      --warn: #b46a00;
-      --bad: #cc2b36;
-      --idle: #c3cad6;
-      --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
-      color-scheme: light dark;
-    }
-
-    @media (prefers-color-scheme: dark) {
+  <head>
+    <meta charset="utf-8" />
+    <title>Browser Bridge</title>
+    <style>
       :root {
-        --bg: #14181f;
-        --surface: #1d232d;
-        --fg: #e7ebf2;
-        --muted: #98a2b3;
-        --border: #2e3644;
-        --accent: #6d8dff;
-        --accent-hover: #87a1ff;
-        --accent-fg: #0d1220;
-        --ok: #3ccf8e;
-        --warn: #e5a23a;
-        --bad: #ff6b6f;
-        --idle: #4a5363;
+        --bg: #ffffff;
+        --surface: #f3f5f9;
+        --fg: #18202e;
+        --muted: #5c677a;
+        --border: #dde2ea;
+        --accent: #2f56d9;
+        --accent-hover: #2647b8;
+        --accent-fg: #ffffff;
+        --ok: #16865a;
+        --warn: #b46a00;
+        --bad: #cc2b36;
+        --idle: #c3cad6;
+        --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+        color-scheme: light dark;
       }
-    }
 
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      width: 320px;
-      margin: 0;
-      padding: 14px 16px 16px;
-      font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-      background: var(--bg);
-      color: var(--fg);
-    }
-
-    :focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-
-    header {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      margin-bottom: 14px;
-    }
-
-    header h1 {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 650;
-      letter-spacing: -0.01em;
-    }
-
-    #version {
-      color: var(--muted);
-      font-size: 11px;
-    }
-
-    /* ── Link diagram: browser node, wire, relay node ─────────────────── */
-
-    .link {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      column-gap: 10px;
-    }
-
-    .node {
-      display: grid;
-      place-items: center;
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      border: 2px solid var(--idle);
-      color: var(--muted);
-      background: var(--bg);
-      transition: border-color .3s, background-color .3s, color .3s, box-shadow .3s;
-    }
-
-    .node svg {
-      width: 16px;
-      height: 16px;
-    }
-
-    #browser-node {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-
-    .wire {
-      position: relative;
-      height: 3px;
-    }
-
-    /* The line is painted here, not on .wire, so the broken-state mask doesn't hide the ✕. */
-    .wire::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: 2px;
-      background: var(--idle);
-      transition: background-color .3s;
-    }
-
-    .break {
-      position: absolute;
-      top: 50%;
-      display: none;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      color: var(--bad);
-      font-size: 13px;
-      font-weight: 700;
-      line-height: 1;
-    }
-
-    .labels {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 6px;
-      color: var(--muted);
-      font-size: 12px;
-    }
-
-    .labels span:last-child {
-      text-align: right;
-    }
-
-    #relay-host {
-      display: block;
-      font: 11px var(--mono);
-      opacity: .85;
-    }
-
-    /* Dashed wire while the worker is trying. The dashes march toward the relay. */
-    [data-state="connecting"] .wire::before,
-    [data-state="unreachable"] .wire::before {
-      background: repeating-linear-gradient(90deg, var(--dash) 0 6px, transparent 6px 12px);
-      animation: march .6s linear infinite;
-    }
-
-    [data-state="connecting"] .wire {
-      --dash: var(--accent);
-    }
-
-    [data-state="unreachable"] .wire {
-      --dash: var(--warn);
-    }
-
-    /* The gradient starts and ends on the same colour and is twice the line's width, so shifting
-       it by -200% (one full image width) loops without a seam. */
-    [data-state="connected"] .wire::before {
-      background: linear-gradient(90deg, var(--accent), var(--ok), var(--accent)) 0 0 / 200% 100%;
-      animation: flow 4s linear infinite;
-    }
-
-    [data-state="connected"] #relay-node {
-      border-color: var(--ok);
-      background: var(--ok);
-      color: var(--bg);
-      box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent);
-    }
-
-    [data-state="unauthorized"] .wire::before,
-    [data-state="replaced"] .wire::before {
-      background: var(--bad);
-      mask: linear-gradient(90deg, #000 0 40%, transparent 40% 60%, #000 60%);
-    }
-
-    [data-state="unauthorized"] .break,
-    [data-state="replaced"] .break {
-      display: block;
-    }
-
-    [data-state="unauthorized"] #relay-node,
-    [data-state="replaced"] #relay-node {
-      border-color: var(--bad);
-      color: var(--bad);
-    }
-
-    @keyframes march {
-      to {
-        background-position-x: 12px;
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14181f;
+          --surface: #1d232d;
+          --fg: #e7ebf2;
+          --muted: #98a2b3;
+          --border: #2e3644;
+          --accent: #6d8dff;
+          --accent-hover: #87a1ff;
+          --accent-fg: #0d1220;
+          --ok: #3ccf8e;
+          --warn: #e5a23a;
+          --bad: #ff6b6f;
+          --idle: #4a5363;
+        }
       }
-    }
 
-    @keyframes flow {
-      to {
-        background-position-x: -200%;
+      * {
+        box-sizing: border-box;
       }
-    }
 
-    @media (prefers-reduced-motion: reduce) {
+      body {
+        width: 320px;
+        margin: 0;
+        padding: 14px 16px 16px;
+        font:
+          13px/1.45 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+
+      #version {
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      /* ── Link diagram: browser node, wire, relay node ─────────────────── */
+
+      .link {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        column-gap: 10px;
+      }
+
+      .node {
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 2px solid var(--idle);
+        color: var(--muted);
+        background: var(--bg);
+        transition:
+          border-color 0.3s,
+          background-color 0.3s,
+          color 0.3s,
+          box-shadow 0.3s;
+      }
+
+      .node svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      #browser-node {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .wire {
+        position: relative;
+        height: 3px;
+      }
+
+      /* The line is painted here, not on .wire, so the broken-state mask doesn't hide the ✕. */
       .wire::before {
-        animation: none !important;
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 2px;
+        background: var(--idle);
+        transition: background-color 0.3s;
       }
-    }
 
-    /* ── Status ───────────────────────────────────────────────────────── */
+      .break {
+        position: absolute;
+        top: 50%;
+        display: none;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: var(--bad);
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1;
+      }
 
-    #status {
-      margin: 16px 0 4px;
-    }
+      .labels {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
 
-    #status-title {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 650;
-      color: var(--muted);
-    }
+      .labels span:last-child {
+        text-align: right;
+      }
 
-    #status-detail {
-      margin: 2px 0 0;
-      color: var(--muted);
-    }
+      #relay-host {
+        display: block;
+        font: 11px var(--mono);
+        opacity: 0.85;
+      }
 
-    [data-state="connected"] #status-title {
-      color: var(--ok);
-    }
+      /* Dashed wire while the worker is trying. The dashes march toward the relay. */
+      [data-state="connecting"] .wire::before,
+      [data-state="unreachable"] .wire::before {
+        background: repeating-linear-gradient(
+          90deg,
+          var(--dash) 0 6px,
+          transparent 6px 12px
+        );
+        animation: march 0.6s linear infinite;
+      }
 
-    [data-state="connecting"] #status-title {
-      color: var(--accent);
-    }
+      [data-state="connecting"] .wire {
+        --dash: var(--accent);
+      }
 
-    [data-state="unreachable"] #status-title {
-      color: var(--warn);
-    }
+      [data-state="unreachable"] .wire {
+        --dash: var(--warn);
+      }
 
-    [data-state="unauthorized"] #status-title,
-    [data-state="replaced"] #status-title,
-    #status-detail.error {
-      color: var(--bad);
-    }
+      /* The gradient starts and ends on the same colour and is twice the line's width, so shifting
+       it by -200% (one full image width) loops without a seam. */
+      [data-state="connected"] .wire::before {
+        background: linear-gradient(
+            90deg,
+            var(--accent),
+            var(--ok),
+            var(--accent)
+          )
+          0 0 / 200% 100%;
+        animation: flow 4s linear infinite;
+      }
 
-    /* ── Copy snippets ────────────────────────────────────────────────── */
+      [data-state="connected"] #relay-node {
+        border-color: var(--ok);
+        background: var(--ok);
+        color: var(--bg);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent);
+      }
 
-    .snippet {
-      margin-top: 14px;
-    }
+      [data-state="unauthorized"] .wire::before,
+      [data-state="replaced"] .wire::before {
+        background: var(--bad);
+        mask: linear-gradient(90deg, #000 0 40%, transparent 40% 60%, #000 60%);
+      }
 
-    .snippet h2 {
-      margin: 0 0 8px;
-      font-size: 13px;
-      font-weight: 650;
-    }
+      [data-state="unauthorized"] .break,
+      [data-state="replaced"] .break {
+        display: block;
+      }
 
-    .command {
-      position: relative;
-      padding: 10px 76px 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--surface);
-    }
+      [data-state="unauthorized"] #relay-node,
+      [data-state="replaced"] #relay-node {
+        border-color: var(--bad);
+        color: var(--bad);
+      }
 
-    .command code {
-      display: block;
-      font: 12px/1.5 var(--mono);
-      word-break: break-all;
-      user-select: all;
-    }
+      @keyframes march {
+        to {
+          background-position-x: 12px;
+        }
+      }
 
-    .copy {
-      position: absolute;
-      top: 7px;
-      right: 7px;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 8px;
-      font: inherit;
-      font-size: 12px;
-      line-height: 1.3;
-      color: var(--fg);
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      cursor: pointer;
-      transition: border-color .15s, color .15s;
-    }
+      @keyframes flow {
+        to {
+          background-position-x: -200%;
+        }
+      }
 
-    .copy:hover {
-      border-color: var(--accent);
-    }
+      @media (prefers-reduced-motion: reduce) {
+        .wire::before {
+          animation: none !important;
+        }
+      }
 
-    .copy svg {
-      width: 12px;
-      height: 12px;
-    }
+      /* ── Status ───────────────────────────────────────────────────────── */
 
-    .copy .done {
-      display: none;
-    }
+      #status {
+        margin: 16px 0 4px;
+      }
 
-    .copy[data-copied] {
-      color: var(--ok);
-      border-color: var(--ok);
-    }
+      #status-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--muted);
+      }
 
-    .copy[data-copied] .idle {
-      display: none;
-    }
+      #status-detail {
+        margin: 2px 0 0;
+        color: var(--muted);
+      }
 
-    .copy[data-copied] .done {
-      display: inline;
-    }
+      [data-state="connected"] #status-title {
+        color: var(--ok);
+      }
 
-    .hint {
-      margin: 6px 0 0;
-      color: var(--muted);
-      font-size: 12px;
-    }
+      [data-state="connecting"] #status-title {
+        color: var(--accent);
+      }
 
-    /* ── Advanced ─────────────────────────────────────────────────────── */
+      [data-state="unreachable"] #status-title {
+        color: var(--warn);
+      }
 
-    details {
-      margin-top: 12px;
-      border-top: 1px solid var(--border);
-      padding-top: 10px;
-    }
+      [data-state="unauthorized"] #status-title,
+      [data-state="replaced"] #status-title,
+      #status-detail.error {
+        color: var(--bad);
+      }
 
-    summary {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      width: fit-content;
-      color: var(--muted);
-      cursor: pointer;
-      list-style: none;
-      border-radius: 4px;
-    }
+      /* ── Copy snippets ────────────────────────────────────────────────── */
 
-    summary::-webkit-details-marker {
-      display: none;
-    }
+      .snippet {
+        margin-top: 14px;
+      }
 
-    summary:hover {
-      color: var(--fg);
-    }
+      .snippet h2 {
+        margin: 0 0 8px;
+        font-size: 13px;
+        font-weight: 650;
+      }
 
-    summary svg {
-      width: 12px;
-      height: 12px;
-      transition: transform .2s;
-    }
+      .command {
+        position: relative;
+        padding: 10px 76px 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+      }
 
-    details[open] summary svg {
-      transform: rotate(90deg);
-    }
+      .command code {
+        display: block;
+        font: 12px/1.5 var(--mono);
+        word-break: break-all;
+        user-select: all;
+      }
 
-    .advanced-body {
-      padding-top: 10px;
-    }
+      .copy {
+        position: absolute;
+        top: 7px;
+        right: 7px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        font: inherit;
+        font-size: 12px;
+        line-height: 1.3;
+        color: var(--fg);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+        transition:
+          border-color 0.15s,
+          color 0.15s;
+      }
 
-    label,
-    .label {
-      display: block;
-      color: var(--muted);
-      margin: 0 0 4px;
-    }
+      .copy:hover {
+        border-color: var(--accent);
+      }
 
-    #url,
-    textarea {
-      width: 100%;
-      padding: 7px 9px;
-      font: 12px var(--mono);
-      color: inherit;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-    }
+      .copy svg {
+        width: 12px;
+        height: 12px;
+      }
 
-    textarea {
-      resize: vertical;
-    }
+      .copy .done {
+        display: none;
+      }
 
-    #site-access textarea {
-      margin-bottom: 8px;
-    }
+      .copy[data-copied] {
+        color: var(--ok);
+        border-color: var(--ok);
+      }
 
-    /* State shown on the collapsed row, so a closed section still says what is active. */
-    .summary-note {
-      font-size: 12px;
-      opacity: .75;
-    }
+      .copy[data-copied] .idle {
+        display: none;
+      }
 
-    #sites-warning {
-      margin-left: 0;
-    }
+      .copy[data-copied] .done {
+        display: inline;
+      }
 
-    #url:focus,
-    textarea:focus {
-      outline: 2px solid var(--accent);
-      outline-offset: -1px;
-    }
+      .hint {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
 
-    fieldset {
-      margin: 14px 0 0;
-      padding: 0;
-      border: 0;
-    }
+      /* ── Advanced ─────────────────────────────────────────────────────── */
 
-    legend {
-      padding: 0;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
+      details {
+        margin-top: 12px;
+        border-top: 1px solid var(--border);
+        padding-top: 10px;
+      }
 
-    .choice {
-      display: flex;
-      gap: 8px;
-      align-items: flex-start;
-      color: var(--fg);
-      margin: 0 0 6px;
-      cursor: pointer;
-    }
+      summary {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: fit-content;
+        color: var(--muted);
+        cursor: pointer;
+        list-style: none;
+        border-radius: 4px;
+      }
 
-    .choice input {
-      width: auto;
-      margin: 2px 0 0;
-      accent-color: var(--accent);
-    }
+      summary::-webkit-details-marker {
+        display: none;
+      }
 
-    .choice small {
-      display: block;
-      color: var(--muted);
-      font-size: 12px;
-    }
+      summary:hover {
+        color: var(--fg);
+      }
 
-    .warning {
-      margin: -2px 0 8px 24px;
-      color: var(--bad);
-      font-size: 12px;
-    }
+      summary svg {
+        width: 12px;
+        height: 12px;
+        transition: transform 0.2s;
+      }
 
-    /* ── Main button ──────────────────────────────────────────────────── */
+      details[open] summary svg {
+        transform: rotate(90deg);
+      }
 
-    #connect {
-      width: 100%;
-      margin-top: 16px;
-      padding: 9px;
-      font: inherit;
-      font-weight: 600;
-      color: var(--accent-fg);
-      background: var(--accent);
-      border: 1px solid var(--accent);
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background-color .15s, border-color .15s, color .15s;
-    }
+      .advanced-body {
+        padding-top: 10px;
+      }
 
-    #connect:hover:not(:disabled) {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
-    }
+      label {
+        display: block;
+        color: var(--muted);
+        margin: 0 0 4px;
+      }
 
-    /* Stopping is the lesser action, so it gets the quieter style. */
-    #connect[data-kind="secondary"] {
-      color: var(--fg);
-      background: transparent;
-      border-color: var(--border);
-    }
+      #url,
+      textarea {
+        width: 100%;
+        padding: 7px 9px;
+        font: 12px var(--mono);
+        color: inherit;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
 
-    #connect[data-kind="secondary"]:hover {
-      color: var(--bad);
-      background: transparent;
-      border-color: var(--bad);
-    }
+      textarea {
+        resize: vertical;
+      }
 
-    #connect:disabled {
-      opacity: .5;
-      cursor: not-allowed;
-    }
-  </style>
-</head>
+      #site-access textarea {
+        margin-bottom: 8px;
+      }
 
-<body data-state="disconnected">
-  <header>
-    <h1>Browser Bridge</h1>
-    <span id="version"></span>
-  </header>
+      /* State shown on the collapsed row, so a closed section still says what is active. */
+      .summary-note {
+        font-size: 12px;
+        opacity: 0.75;
+      }
 
-  <div class="link" aria-hidden="true">
-    <span class="node" id="browser-node">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-        <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
-        <path d="M1.5 6h13M4 4.25h.01M6 4.25h.01" />
-      </svg>
-    </span>
-    <span class="wire"><span class="break">✕</span></span>
-    <span class="node" id="relay-node">
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-        <rect x="2" y="2.5" width="12" height="4.5" rx="1.2" />
-        <rect x="2" y="9" width="12" height="4.5" rx="1.2" />
-        <path d="M4.5 4.75h.01M4.5 11.25h.01" />
-      </svg>
-    </span>
-  </div>
-  <div class="labels" aria-hidden="true">
-    <span>This browser</span>
-    <span>Relay<span id="relay-host"></span></span>
-  </div>
+      #sites-warning {
+        margin-left: 0;
+      }
 
-  <div id="status" role="status" aria-live="polite">
-    <p id="status-title"></p>
-    <p id="status-detail"></p>
-  </div>
+      #url:focus,
+      textarea:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: -1px;
+      }
 
-  <details id="startup">
-    <summary>
-      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-        stroke-linejoin="round">
-        <path d="M4.5 2.5L8 6l-3.5 3.5" />
-      </svg>
-      Start-up
-    </summary>
-  <section class="snippet">
-    <h2>Start the relay</h2>
-    <div class="command">
-      <code id="command"></code>
-      <button class="copy" type="button" data-copy="command">
-        <svg class="idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
-          <rect x="5" y="5" width="9" height="9" rx="1.5" />
-          <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" />
+      fieldset {
+        margin: 14px 0 0;
+        padding: 0;
+        border: 0;
+      }
+
+      legend {
+        padding: 0;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      .choice {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        color: var(--fg);
+        margin: 0 0 6px;
+        cursor: pointer;
+      }
+
+      .choice input {
+        width: auto;
+        margin: 2px 0 0;
+        accent-color: var(--accent);
+      }
+
+      .choice small {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .warning {
+        margin: -2px 0 8px 24px;
+        color: var(--bad);
+        font-size: 12px;
+      }
+
+      /* ── Main button ──────────────────────────────────────────────────── */
+
+      #connect {
+        width: 100%;
+        margin-top: 16px;
+        padding: 9px;
+        font: inherit;
+        font-weight: 600;
+        color: var(--accent-fg);
+        background: var(--accent);
+        border: 1px solid var(--accent);
+        border-radius: 8px;
+        cursor: pointer;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s,
+          color 0.15s;
+      }
+
+      #connect:hover:not(:disabled) {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+
+      /* Stopping is the lesser action, so it gets the quieter style. */
+      #connect[data-kind="secondary"] {
+        color: var(--fg);
+        background: transparent;
+        border-color: var(--border);
+      }
+
+      #connect[data-kind="secondary"]:hover {
+        color: var(--bad);
+        background: transparent;
+        border-color: var(--bad);
+      }
+
+      #connect:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+
+  <body data-state="disconnected">
+    <header>
+      <h1>Browser Bridge</h1>
+      <span id="version"></span>
+    </header>
+
+    <div class="link" aria-hidden="true">
+      <span class="node" id="browser-node">
+        <svg
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        >
+          <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
+          <path d="M1.5 6h13M4 4.25h.01M6 4.25h.01" />
         </svg>
-        <svg class="done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <path d="M3 8.5l3.2 3L13 4.5" />
+      </span>
+      <span class="wire"><span class="break">✕</span></span>
+      <span class="node" id="relay-node">
+        <svg
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        >
+          <rect x="2" y="2.5" width="12" height="4.5" rx="1.2" />
+          <rect x="2" y="9" width="12" height="4.5" rx="1.2" />
+          <path d="M4.5 4.75h.01M4.5 11.25h.01" />
         </svg>
-        <span class="copy-label">Copy</span>
-      </button>
+      </span>
     </div>
-    <p class="hint">Run in any terminal.</p>
-  </section>
-
-  <section class="snippet">
-    <h2>Add it to Claude Code</h2>
-    <div class="command">
-      <code id="client-command"></code>
-      <button class="copy" type="button" data-copy="client-command">
-        <svg class="idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
-          <rect x="5" y="5" width="9" height="9" rx="1.5" />
-          <path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" />
-        </svg>
-        <svg class="done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <path d="M3 8.5l3.2 3L13 4.5" />
-        </svg>
-        <span class="copy-label">Copy</span>
-      </button>
+    <div class="labels" aria-hidden="true">
+      <span>This browser</span>
+      <span>Relay<span id="relay-host"></span></span>
     </div>
-    <p class="hint">User scope: available in every project. Run in any terminal.</p>
-  </section>
-  </details>
 
-  <details id="site-access">
-    <summary>
-      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-        stroke-linejoin="round">
-        <path d="M4.5 2.5L8 6l-3.5 3.5" />
-      </svg>
-      Site access
-      <span id="site-summary" class="summary-note"></span>
-    </summary>
-    <div class="advanced-body">
-      <label for="blocked-sites">Blocked sites</label>
-      <textarea id="blocked-sites" rows="2" spellcheck="false" placeholder="mybank.com"></textarea>
-      <label for="allowed-sites">Allowed sites (empty = every site)</label>
-      <textarea id="allowed-sites" rows="2" spellcheck="false" placeholder="example.com"></textarea>
-      <p id="sites-warning" class="warning" hidden></p>
-      <label class="choice">
-        <input id="allow-file-urls" type="checkbox">
-        <span>Allow file:// URLs</span>
-      </label>
-      <p class="hint">One site per line, subdomains included. Saved when you leave a field.</p>
+    <div id="status" role="status" aria-live="polite">
+      <p id="status-title"></p>
+      <p id="status-detail"></p>
     </div>
-  </details>
 
-  <details id="advanced">
-    <summary>
-      <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-        stroke-linejoin="round">
-        <path d="M4.5 2.5L8 6l-3.5 3.5" />
-      </svg>
-      Advanced
-    </summary>
-    <div class="advanced-body">
-      <label for="url">Relay URL</label>
-      <input id="url" type="url" spellcheck="false" autocomplete="off">
-      <fieldset id="tab-window">
-        <legend>Open agent tabs in</legend>
-        <label class="choice">
-          <input type="radio" name="tabWindow" value="current">
-          <span>My main window<small>The window you used last, next to your own tabs</small></span>
-        </label>
-        <label class="choice">
-          <input type="radio" name="tabWindow" value="separate">
-          <span>Separate window<small>A window of its own, uses your logins</small></span>
-        </label>
-        <label class="choice">
-          <input type="radio" name="tabWindow" value="incognito">
-          <span>Incognito window<small>Clean session: none of your logins or cookies</small></span>
-        </label>
-        <p id="incognito-warning" class="warning" hidden>
-          Needs "Allow in Incognito": chrome://extensions › this extension › Details.
+    <details id="startup">
+      <summary>
+        <svg
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4.5 2.5L8 6l-3.5 3.5" />
+        </svg>
+        Start-up
+      </summary>
+      <section class="snippet">
+        <h2>Start the relay</h2>
+        <div class="command">
+          <code id="command"></code>
+          <button class="copy" type="button" data-copy="command">
+            <svg
+              class="idle"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <rect x="5" y="5" width="9" height="9" rx="1.5" />
+              <path
+                d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"
+              />
+            </svg>
+            <svg
+              class="done"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <path d="M3 8.5l3.2 3L13 4.5" />
+            </svg>
+            <span class="copy-label">Copy</span>
+          </button>
+        </div>
+        <p class="hint">Run in any terminal.</p>
+      </section>
+
+      <section class="snippet">
+        <h2>Add it to Claude Code</h2>
+        <div class="command">
+          <code id="client-command"></code>
+          <button class="copy" type="button" data-copy="client-command">
+            <svg
+              class="idle"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+            >
+              <rect x="5" y="5" width="9" height="9" rx="1.5" />
+              <path
+                d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"
+              />
+            </svg>
+            <svg
+              class="done"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <path d="M3 8.5l3.2 3L13 4.5" />
+            </svg>
+            <span class="copy-label">Copy</span>
+          </button>
+        </div>
+        <p class="hint">
+          User scope: available in every project. Run in any terminal.
         </p>
-        <p class="hint">After changing this, press Connect again. While the MCP Browser tab group is open,
-          new agent tabs still join it where it is. Close the group for the change to take full effect.</p>
-      </fieldset>
-    </div>
-  </details>
+      </section>
+    </details>
 
-  <button id="connect" type="button">Connect</button>
-  <script type="module" src="../dist/popup/popup.js"></script>
-</body>
+    <details id="site-access">
+      <summary>
+        <svg
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4.5 2.5L8 6l-3.5 3.5" />
+        </svg>
+        Site access
+        <span id="site-summary" class="summary-note"></span>
+      </summary>
+      <div class="advanced-body">
+        <label for="blocked-sites">Blocked sites</label>
+        <textarea
+          id="blocked-sites"
+          rows="2"
+          spellcheck="false"
+          placeholder="mybank.com"
+        ></textarea>
+        <label for="allowed-sites">Allowed sites (empty = every site)</label>
+        <textarea
+          id="allowed-sites"
+          rows="2"
+          spellcheck="false"
+          placeholder="example.com"
+        ></textarea>
+        <p id="sites-warning" class="warning" hidden></p>
+        <label class="choice">
+          <input id="allow-file-urls" type="checkbox" />
+          <span>Allow file:// URLs</span>
+        </label>
+        <p class="hint">
+          One site per line, subdomains included. Saved when you leave a field.
+        </p>
+      </div>
+    </details>
 
+    <details id="advanced">
+      <summary>
+        <svg
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4.5 2.5L8 6l-3.5 3.5" />
+        </svg>
+        Advanced
+      </summary>
+      <div class="advanced-body">
+        <label for="url">Relay URL</label>
+        <input id="url" type="url" spellcheck="false" autocomplete="off" />
+        <fieldset id="tab-window">
+          <legend>Open agent tabs in</legend>
+          <label class="choice">
+            <input type="radio" name="tabWindow" value="current" />
+            <span
+              >My main window<small
+                >The window you used last, next to your own tabs</small
+              ></span
+            >
+          </label>
+          <label class="choice">
+            <input type="radio" name="tabWindow" value="separate" />
+            <span
+              >Separate window<small
+                >A window of its own, uses your logins</small
+              ></span
+            >
+          </label>
+          <label class="choice">
+            <input type="radio" name="tabWindow" value="incognito" />
+            <span
+              >Incognito window<small
+                >Clean session: none of your logins or cookies</small
+              ></span
+            >
+          </label>
+          <p id="incognito-warning" class="warning" hidden>
+            Needs "Allow in Incognito": chrome://extensions › this extension ›
+            Details.
+          </p>
+          <p class="hint">
+            After changing this, press Connect again. While the MCP Browser tab
+            group is open, new agent tabs still join it where it is. Close the
+            group for the change to take full effect.
+          </p>
+        </fieldset>
+      </div>
+    </details>
+
+    <button id="connect" type="button">Connect</button>
+    <script type="module" src="../dist/popup/popup.js"></script>
+  </body>
 </html>
