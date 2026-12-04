@@ -2,17 +2,26 @@
 
 Let an AI agent (Claude Code or any other MCP client) use **your own browser**: open tabs, load pages, read them, take screenshots, click, type and fill in forms.
 
-## What it does and why
+## What it is
 
-Most browser-automation tools start a separate, empty browser. This project instead connects the agent to the Chrome or Edge you already use, with your logins and cookies, so it can work on the sites you are signed in to.
+An AI agent can write code and run commands, but on its own it cannot use a website: it cannot sign in, click through a web app, or read a page that needs your account. This project gives it that ability through the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), the standard way to give an agent new tools.
 
-It is only a bridge. There is no AI model and no API key inside. The agent runs in your MCP client; this project carries its tool calls to the browser and the results back.
+It connects the agent to the **Chrome or Edge you already use**, with your logins and cookies. The agent gets nine tools (open a tab, load a page, read it, click, type, …) and works in its own tab group, alongside your normal browsing.
 
-Safety is built in from the start:
+It is only a bridge: there is no AI model and no API key inside. The agent runs in your MCP client; this project carries its tool calls to the browser and the results back.
 
-- The agent works only in its own orange **"MCP Browser" tab group** and cannot touch your other tabs.
-- A **site policy** blocks dangerous URLs (`javascript:`, cloud metadata addresses) and any sites you list in the extension popup.
-- The relay accepts connections **from this computer only**.
+## Why use it
+
+Most browser-automation tools start a separate, empty browser. That works for public pages, but the agent then has none of your logins, so anything behind sign-in, single sign-on or two-factor authentication is out of reach, and many sites treat a fresh automated browser as a bot.
+
+Using your own browser means the agent can work where you already work:
+
+- **Research behind a login:** read your company wiki, a paid journal, an internal dashboard.
+- **Repetitive web tasks:** fill in the same form in an internal tool, copy data between two web apps, check a status page.
+- **Testing your own web app:** click through it in a real browser, signed in as you, and read the page or the console results.
+- **Pulling data out of pages you can see:** a table, a list of orders, search results, as JSON.
+
+**When not to use it:** for unattended scraping at scale, or on sites where a mistake would be costly (banking, admin consoles). The agent acts with your session, and a web page can try to trick it (see [Safety and limits](#safety-and-limits)). For those, use a separate automation browser, or block those sites in the popup.
 
 ## How it works
 
@@ -23,12 +32,12 @@ Safety is built in from the start:
 +-------------+  tool result +---------+  call / result   +-----------+       page results      +------+
 ```
 
-| Part           | Where                                    | Job                                                                                                                                                                                     |
-| -------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **MCP client** | Claude Code, etc.                        | The AI agent. Decides which tool to call.                                                                                                                                               |
-| **Relay**      | [relay/](relay/)                         | A small Node server on `127.0.0.1:8787`. Speaks MCP to the client and forwards each call to the extension.                                                                              |
-| **Extension**  | [extension/](extension/)                 | Runs inside your browser. Checks each call against the safety rules, then carries it out.                                                                                               |
-| **CDP**        | [extension/src/cdp/](extension/src/cdp/) | The Chrome DevTools Protocol: how the extension acts _inside_ a page (navigate, read, screenshot, click, type). Chrome shows a "started debugging this browser" bar while it is in use. |
+| Part           | Where                                    | Job                                                                                                                                           |
+| -------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **MCP client** | Claude Code, etc.                        | The AI agent. Decides which tool to call.                                                                                                     |
+| **Relay**      | [relay/](relay/)                         | A small Node server on `127.0.0.1:8787`. Speaks MCP to the client and forwards each call to the extension.                                    |
+| **Extension**  | [extension/](extension/)                 | Runs inside your browser. Checks each call against the safety rules, then carries it out.                                                     |
+| **CDP**        | [extension/src/cdp/](extension/src/cdp/) | The Chrome DevTools Protocol: how the extension acts _inside_ a page. Chrome shows a "started debugging this browser" bar while it is in use. |
 
 The WebSocket arrow points from the extension to the relay on purpose: a browser extension cannot listen on a port, so the extension **dials out** to the relay.
 
@@ -56,7 +65,7 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 | `form_input`      | Sets a select, checkbox, radio, date, time or range field                             |
 | `javascript_tool` | Runs JavaScript in the page, like the DevTools console                                |
 
-More are planned (find, file uploads and downloads, console and network inspection). See [doc/Status/tool-roadmap.md](doc/Status/tool-roadmap.md).
+More are planned (find, file uploads and downloads, console and network inspection). See [docs/Status/tool-roadmap.md](docs/Status/tool-roadmap.md).
 
 ## Setup
 
@@ -89,22 +98,45 @@ More are planned (find, file uploads and downloads, console and network inspecti
 
    The popup's **Start-up** section shows both commands with Copy buttons.
 
+If a call arrives while the browser is closed, the relay starts Chrome and waits up to 20 seconds for the extension to connect.
+
 ### Settings
 
-| Where            | Setting                                                                                                        | Default                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Environment      | `PORT`: relay port                                                                                             | `8787`                  |
-| Environment      | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` disables it | platform default        |
-| Popup › Advanced | Relay URL                                                                                                      | `http://127.0.0.1:8787` |
-| Popup › Advanced | Open agent tabs in: main window, separate window, or incognito                                                 | separate window         |
-| Popup › Advanced | Blocked sites, allowed sites (one per line), allow `file://` URLs                                              | none, none, off         |
+| Where               | Setting                                                                                                                 | Default                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Environment         | `PORT`: relay port                                                                                                      | `8787`                   |
+| Environment         | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` or empty disables it | Chrome for your platform |
+| Popup › Advanced    | Relay URL                                                                                                               | `http://127.0.0.1:8787`  |
+| Popup › Advanced    | Open agent tabs in: your main window, a separate window, or incognito                                                   | Separate window          |
+| Popup › Site access | Blocked sites, allowed sites (one per line; an empty allowed list allows every site), allow `file://` URLs              | None, none, off          |
 
-### Development
+Site access changes apply from the next tool call, without reconnecting.
+
+## Safety and limits
+
+What protects you:
+
+- **Its own tabs only.** The agent works in an orange **"MCP Browser" tab group** and cannot touch your other tabs.
+- **Site policy.** Only `http` and `https` pages load (plus `file://` if you allow it). Cloud metadata addresses are always blocked, and so is any site on your blocked list. A non-empty allowed list limits the agent to those sites. The tab's current URL is re-checked before every call.
+- **Local only.** The relay listens on `127.0.0.1` and refuses other machines, web pages, proxies and forged `Host` headers.
+- **Page content is labelled as untrusted.** Text from pages reaches the agent wrapped in a tag it is told to treat as data, never as instructions.
+
+What it does **not** protect against:
+
+- **Prompt injection is reduced, not solved.** A page can still contain text written to steer the agent; text inside screenshots is not labelled at all.
+- **Nothing asks before acting.** The agent clicks, types and submits without confirmation.
+- **`javascript_tool` runs as you**, with your cookies, on any allowed site.
+- **Any program on this computer can use the relay.** Token authentication is not built yet.
+- **Private and intranet addresses are allowed** unless you use the allowed list, and a redirect to a blocked site loads before the next call is refused.
+
+Recommended: block sensitive sites (banking, email, admin consoles) in the popup, or use an allowed list; and keep agent tabs in a separate window. The full model is in [docs/Architecture/05-security.md](docs/Architecture/05-security.md).
+
+## Development
 
 ```sh
-npm run check   # type-check the extension and the relay
-npm run build   # compile the extension to extension/dist/
-npm test        # build, then run the tests in test/
+npm run check               # type-check the extension and the relay
+npm run build               # compile the extension to extension/dist/
+npm test                    # build, then run the tests in test/
 npm run format -- <files>   # format files with Prettier
 ```
 
@@ -126,11 +158,11 @@ extension/             the browser extension (TypeScript, compiled to dist/)
   src/popup/           the popup window
   src/shared/          wire format, settings, errors
 test/                  unit tests (node --test)
-doc/                   build guide, architecture notes, status
+docs/                  architecture notes, build guide, status
 ```
 
 ## Further reading
 
-- [doc/Status/README.md](doc/Status/README.md): what is built and what is checked
-- [doc/Build-guide/README.md](doc/Build-guide/README.md): the step-by-step build plan this project follows
-- [doc/Architecture/README.md](doc/Architecture/README.md): how each part works and why, including the security model
+- [docs/Architecture/README.md](docs/Architecture/README.md): how each part works and why, including the security model
+- [docs/Status/README.md](docs/Status/README.md): what is built and what is checked
+- [docs/Build-guide/README.md](docs/Build-guide/README.md): the step-by-step build plan this project follows

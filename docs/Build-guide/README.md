@@ -2,7 +2,7 @@
 
 The step-by-step plan this project is built from: an empty folder to a browser bridge that lets an AI agent drive your own logged-in Chrome or Edge through the Model Context Protocol (MCP). Each step adds one capability and ends with checks that prove it works.
 
-It is written for two readers: a developer working by hand, and a coding agent doing one step per session. Every step says **what** to build, **why** it is built that way, and **how to check** it. File and function names match this repository, so a step can be read side by side with the code. How the finished parts fit together is in [doc/Architecture](../Architecture/README.md); what is built and checked is in [doc/Status](../Status/README.md).
+It is written for two readers: a developer working by hand, and a coding agent doing one step per session. Every step says **what** to build, **why** it is built that way, and **how to check** it. File and function names match this repository, so a step can be read side by side with the code. How the finished parts fit together is in [docs/Architecture](../Architecture/README.md); what is built and checked is in [docs/Status](../Status/README.md).
 
 ## What you are building
 

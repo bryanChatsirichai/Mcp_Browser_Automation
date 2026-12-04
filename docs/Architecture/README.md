@@ -29,8 +29,8 @@ Start with 1 and 2; read 3 to 5 when you work on that part.
 
 ## Related documents
 
-| Document                                                | Purpose                                                                                                                 |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [doc/Status/README.md](../Status/README.md)             | What is built and how it was checked                                                                                    |
-| [doc/Status/tool-roadmap.md](../Status/tool-roadmap.md) | Which tools exist and which are planned                                                                                 |
-| [doc/Build-guide/README.md](../Build-guide/README.md)   | The step-by-step plan this project follows, including features not built yet (files, inspect, recording, remote access) |
+| Document                                                 | Purpose                                                                                                                 |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [docs/Status/README.md](../Status/README.md)             | What is built and how it was checked                                                                                    |
+| [docs/Status/tool-roadmap.md](../Status/tool-roadmap.md) | Which tools exist and which are planned                                                                                 |
+| [docs/Build-guide/README.md](../Build-guide/README.md)   | The step-by-step plan this project follows, including features not built yet (files, inspect, recording, remote access) |

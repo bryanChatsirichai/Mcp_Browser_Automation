@@ -49,7 +49,7 @@ This covers the whole relay without a browser, and an agent can run it.
 | `javascript_tool`              | Always available                   | Off by default, or ask before each run                                                                                     |
 | Parallelism                    | One global queue                   | A queue per tab                                                                                                            |
 
-**14.7 Keep the README honest.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list: prompt injection is reduced, not solved; screenshots are not fenced; nothing asks before acting; a redirect to a blocked site loads before the next call is stopped; requests a page makes itself are not checked. [doc/Architecture/05-security.md](../Architecture/05-security.md) keeps the full list.
+**14.7 Keep the README honest.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list: prompt injection is reduced, not solved; screenshots are not fenced; nothing asks before acting; a redirect to a blocked site loads before the next call is stopped; requests a page makes itself are not checked. [docs/Architecture/05-security.md](../Architecture/05-security.md) keeps the full list.
 
 ## Release checklist
 
