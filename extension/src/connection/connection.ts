@@ -131,7 +131,8 @@ function onRelayMessage(
   lastHeardAt = Date.now();
   // The relay can send anything, but only the known messages are handled. Unknown messages are ignored.
   const message = parseToExtension(data);
-  console.log("Received message from relay:", message);
+  // Debug only: logs call args in full (typed text can be a password) and bypasses LOG_ENABLED.
+  // console.log("Received message from relay:", message);
   if (message?.type === "ready") {
     onReady(settings);
   } else if (message?.type === "call") {

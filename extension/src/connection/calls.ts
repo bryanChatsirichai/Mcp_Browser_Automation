@@ -43,7 +43,9 @@ async function runCall(
     `[runCall:] ${tag}: ${result.ok ? "ok" : result.error.code} in ${elapsed}ms`,
   );
   const message: ToRelay = result;
-  log(`[flow] extension -> relay: call ${shortId(call.id)} ${result.ok ? "ok" : result.error.code}`);
+  log(
+    `[flow] extension -> relay: call ${shortId(call.id)} ${result.ok ? "ok" : result.error.code}`,
+  );
   webSocket.send(JSON.stringify(message));
 }
 
@@ -64,8 +66,13 @@ async function resultOf(call: Call, receivedAt: number): Promise<Result> {
     const work = runTool(call.tool, call.args);
     // A call that loses the race may still fail later; that failure must not go unhandled.
     work.catch(() => undefined);
-    const data = await Promise.race([work, timeoutAfter(timeLeft)]);
-    return { type: "result", id: call.id, ok: true, data };
+    const timeout = timeoutAfter(timeLeft);
+    try {
+      const data = await Promise.race([work, timeout.promise]);
+      return { type: "result", id: call.id, ok: true, data };
+    } finally {
+      timeout.cancel();
+    }
   } catch (error) {
     return {
       type: "result",
@@ -76,10 +83,17 @@ async function resultOf(call: Call, receivedAt: number): Promise<Result> {
   }
 }
 
-/** Rejects with a TIMEOUT ToolError after `ms`. */
-function timeoutAfter(ms: number): Promise<never> {
-  return new Promise((_, reject) =>
-    setTimeout(
+/**
+ * A promise that rejects with a TIMEOUT ToolError after `ms`. Call cancel() once the race is
+ * decided, so a call that finished in time leaves no timer behind.
+ */
+function timeoutAfter(ms: number): {
+  promise: Promise<never>;
+  cancel: () => void;
+} {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<never>((_, reject) => {
+    timer = setTimeout(
       () =>
         reject(
           new ToolError(
@@ -88,6 +102,7 @@ function timeoutAfter(ms: number): Promise<never> {
           ),
         ),
       ms,
-    ),
-  );
+    );
+  });
+  return { promise, cancel: () => clearTimeout(timer) };
 }

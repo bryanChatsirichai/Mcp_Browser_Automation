@@ -21,7 +21,7 @@ export const STATUS_COPY: Record<
   unreachable: {
     title: "Relay not responding",
     detail:
-      "No relay answers at this URL. Start it below, the extension keeps retrying.",
+      "No relay answers at this URL. Start it below; the extension keeps retrying.",
   },
   unauthorized: {
     title: "Refused",
@@ -29,7 +29,8 @@ export const STATUS_COPY: Record<
   },
   replaced: {
     title: "Taken over",
-    detail: "Another browser took over the relay. Press Reconnect to take it back.",
+    detail:
+      "Another browser took over the relay. Press Reconnect to take it back.",
   },
 };
 

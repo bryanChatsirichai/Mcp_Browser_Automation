@@ -1,9 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addScheme, checkUrl, parseSites } from "../extension/dist/policy/policy.js";
+import {
+  addScheme,
+  checkUrl,
+  parseSites,
+} from "../extension/dist/policy/policy.js";
 import type { SitePolicy } from "../extension/dist/policy/policy.js";
 
-const OPEN: SitePolicy = { blockedSites: [], allowedSites: [], allowFileUrls: false };
+const OPEN: SitePolicy = {
+  blockedSites: [],
+  allowedSites: [],
+  allowFileUrls: false,
+};
 
 function blocked(url: string, policy = OPEN): boolean {
   try {
@@ -16,13 +24,23 @@ function blocked(url: string, policy = OPEN): boolean {
 }
 
 test("checkUrl: web pages, localhost and about:blank are allowed by default", () => {
-  for (const url of ["https://example.com/", "http://localhost:3000/", "about:blank", ""]) {
+  for (const url of [
+    "https://example.com/",
+    "http://localhost:3000/",
+    "about:blank",
+    "",
+  ]) {
     assert.equal(blocked(url), false, url);
   }
 });
 
 test("checkUrl: non-web schemes are always blocked", () => {
-  for (const url of ["javascript:alert(1)", "data:text/html,hi", "chrome://settings", "ftp://x.com"]) {
+  for (const url of [
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "chrome://settings",
+    "ftp://x.com",
+  ]) {
     assert.equal(blocked(url), true, url);
   }
   // addScheme turns these into invalid URLs, which are blocked too.
@@ -44,7 +62,10 @@ test("checkUrl: cloud metadata is blocked, including disguised forms", () => {
 
 test("checkUrl: file:// follows the setting", () => {
   assert.equal(blocked("file:///C:/notes.txt"), true);
-  assert.equal(blocked("file:///C:/notes.txt", { ...OPEN, allowFileUrls: true }), false);
+  assert.equal(
+    blocked("file:///C:/notes.txt", { ...OPEN, allowFileUrls: true }),
+    false,
+  );
 });
 
 test("checkUrl: blocked sites cover subdomains but not look-alikes", () => {
@@ -59,7 +80,10 @@ test("checkUrl: a non-empty allowed list allows only its sites; blocked wins", (
   assert.equal(blocked("https://docs.example.com/", policy), false);
   assert.equal(blocked("https://wikipedia.org/", policy), true);
   assert.equal(
-    blocked("https://example.com/", { ...policy, blockedSites: ["example.com"] }),
+    blocked("https://example.com/", {
+      ...policy,
+      blockedSites: ["example.com"],
+    }),
     true,
   );
 });
@@ -73,7 +97,12 @@ test("addScheme: https by default, http for local hosts", () => {
 
 test("parseSites: loose entries become host names; non-sites are reported", () => {
   assert.deepEqual(
-    parseSites("https://www.Example.com/page\n\n *.bank.com \nlocalhost:3000\nnot a site\nfile:///x"),
-    { sites: ["www.example.com", "bank.com", "localhost"], bad: ["not a site", "file:///x"] },
+    parseSites(
+      "https://www.Example.com/page\n\n *.bank.com \nlocalhost:3000\nnot a site\nfile:///x",
+    ),
+    {
+      sites: ["www.example.com", "bank.com", "localhost"],
+      bad: ["not a site", "file:///x"],
+    },
   );
 });

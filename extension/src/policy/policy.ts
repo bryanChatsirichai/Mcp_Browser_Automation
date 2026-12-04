@@ -28,7 +28,10 @@ const ALWAYS_BLOCKED_HOSTS = [
   "[fd00:ec2::254]", // AWS, over IPv6
 ];
 
-export type SitePolicy = Pick<Settings, "blockedSites" | "allowedSites" | "allowFileUrls">;
+export type SitePolicy = Pick<
+  Settings,
+  "blockedSites" | "allowedSites" | "allowFileUrls"
+>;
 
 /**
  * Throws BLOCKED unless the policy allows the URL. Empty and about:blank are always allowed.
@@ -62,7 +65,10 @@ export function checkUrl(url: string, policy: SitePolicy): void {
   if (policy.blockedSites.some((site) => covers(site, host))) {
     return block(url, "on the blocked sites list");
   }
-  if (policy.allowedSites.length > 0 && !policy.allowedSites.some((site) => covers(site, host))) {
+  if (
+    policy.allowedSites.length > 0 &&
+    !policy.allowedSites.some((site) => covers(site, host))
+  ) {
     return block(url, "not on the allowed sites list");
   }
 }
@@ -86,7 +92,10 @@ export function addScheme(url: string): string {
 export function parseSites(text: string): { sites: string[]; bad: string[] } {
   const sites: string[] = [];
   const bad: string[] = [];
-  for (const entry of text.split("\n").map((line) => line.trim()).filter(Boolean)) {
+  for (const entry of text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)) {
     let host = "";
     try {
       host = hostOf(new URL(addScheme(entry.replace(/^\*\./, ""))));
