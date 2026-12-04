@@ -22,13 +22,22 @@ const ALLOWED_SCHEMES = [
 /** Hosts that are always blocked, subdomains not included. Comment out a line to allow it. */
 const ALWAYS_BLOCKED_HOSTS = [
   // Cloud metadata: on a cloud server it hands out the server's credentials.
+  // Limit: only these exact hosts are checked. A domain name that resolves to one of them
+  // (such as 169.254.169.254.nip.io) is not caught, because the URL check never sees the IP.
   "169.254.169.254", // AWS, Azure, Google Cloud and others
   "[::ffff:a9fe:a9fe]", // the same address written as IPv6
+  "[64:ff9b::a9fe:a9fe]", // the same address in NAT64 form
   "metadata.google.internal", // Google Cloud, by name
+  "metadata", // Google Cloud, short name
   "[fd00:ec2::254]", // AWS, over IPv6
+  "169.254.170.2", // AWS containers (ECS) credentials
+  "100.100.100.200", // Alibaba Cloud
 ];
 
-export type SitePolicy = Pick<Settings, "blockedSites" | "allowedSites" | "allowFileUrls">;
+export type SitePolicy = Pick<
+  Settings,
+  "blockedSites" | "allowedSites" | "allowFileUrls"
+>;
 
 /**
  * Throws BLOCKED unless the policy allows the URL. Empty and about:blank are always allowed.
@@ -62,7 +71,10 @@ export function checkUrl(url: string, policy: SitePolicy): void {
   if (policy.blockedSites.some((site) => covers(site, host))) {
     return block(url, "on the blocked sites list");
   }
-  if (policy.allowedSites.length > 0 && !policy.allowedSites.some((site) => covers(site, host))) {
+  if (
+    policy.allowedSites.length > 0 &&
+    !policy.allowedSites.some((site) => covers(site, host))
+  ) {
     return block(url, "not on the allowed sites list");
   }
 }
@@ -86,7 +98,10 @@ export function addScheme(url: string): string {
 export function parseSites(text: string): { sites: string[]; bad: string[] } {
   const sites: string[] = [];
   const bad: string[] = [];
-  for (const entry of text.split("\n").map((line) => line.trim()).filter(Boolean)) {
+  for (const entry of text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)) {
     let host = "";
     try {
       host = hostOf(new URL(addScheme(entry.replace(/^\*\./, ""))));

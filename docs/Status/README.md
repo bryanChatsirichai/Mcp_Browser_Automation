@@ -1,0 +1,85 @@
+# Build status
+
+Where this project stands against the [Build guide](../Build-guide/README.md), and how each part was checked. Updated 2026-12-04. Checks marked **not run** still need a person (or a browser-capable agent) in Chrome.
+
+| Document                                 | What it covers                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------ |
+| This file                                | Which steps are built, and what was checked                        |
+| [tool-roadmap.md](tool-roadmap.md)       | Every tool, built or planned, with difficulty and notes            |
+| [read-page-refs.md](read-page-refs.md)   | How `read_page` makes refs and how other tools use them            |
+| [javascript-tool.md](javascript-tool.md) | How `javascript_tool` runs code, its limits and its browser checks |
+
+## Summary
+
+Steps 0 to 3 are built. Steps 4 to 8 have their core built: an agent can open tabs, load pages, read their text and accessibility tree, take screenshots, click, type, scroll, fill in forms and run JavaScript. Of the later steps, only browser auto-start (step 12) and argument validation (step 14) exist.
+
+```text
+ FOUNDATION        0  Project skeleton                  BUILT
+                   1  Relay speaks MCP                  BUILT
+                   2  Extension connects                BUILT
+                   3  Round trip, first tools           BUILT
+ DRIVING A PAGE    4  Debugger, navigate, checks        PARTLY   (no "other tabs", no CDP hooks)
+                   5  Screenshots                       PARTLY   (no zoom)
+                   6  Mouse and keyboard                PARTLY   (no drag, no settle)
+                   7  Reading the page                  PARTLY   (no find)
+                   8  JavaScript and forms              PARTLY   (no browser_batch)
+ AROUND THE PAGE   9  Files                             planned
+                  10  Inspect                           planned
+                  11  Iframes                           planned
+                  12  Remote access                     PARTLY   (auto-start only; no token)
+                  13  Recording, overlay                planned
+ FINISH           14  Hardening                         PARTLY   (argument validation, unit tests)
+```
+
+Each step file ends with a **Not built yet** list giving the details.
+
+## Tools
+
+Nine tools are built: `tabs_list`, `tab_open`, `tab_close`, `navigate`, `get_page_text`, `read_page`, `computer` (screenshot, wait, four clicks, hover, type_text, press_key, scroll), `form_input` and `javascript_tool`. [tool-roadmap.md](tool-roadmap.md) has each one's notes and the planned tools.
+
+## Verification
+
+### Automated, run 2026-12-04
+
+| Check                                                         | Result                                                                                                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `npm run check`                                               | Pass                                                                                                          |
+| `npm run build`                                               | Pass; writes `extension/dist/` and `install.json`                                                             |
+| `npm test`                                                    | 48 pass, 0 fail (`axtree` 6, `errors` 2, `frame` 5, `policy` 9, `popup-view` 4, `relay-lib` 17, `settings` 5) |
+| `npm run format:check` on `relay/`, `extension/src/`, `test/` | Pass                                                                                                          |
+| `initialize`                                                  | Returns `browser-bridge` 0.1.0                                                                                |
+| `tools/list` without `initialize`                             | Lists all 9 tools                                                                                             |
+| `tools/call` with no extension                                | `isError`, "No browser connected", at once                                                                    |
+| Unknown tool                                                  | JSON-RPC error `-32602` ("Tool … not found")                                                                  |
+| Argument of the wrong type                                    | `isError`, "Input validation error" naming the field                                                          |
+| Forged `Host`, web `Origin`, `X-Forwarded-For`                | 403, 403, 403                                                                                                 |
+| `GET /mcp`, `GET /nope`, one `Accept` type                    | 405, 404, 406                                                                                                 |
+
+The relay checks ran against a separate relay with `BROWSER_LAUNCH=off`.
+
+### In Chrome
+
+| Date       | What                                                                           | Result                                                                                    |
+| ---------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| 2026-11-18 | `tab_open` through Claude Code                                                 | Opens a tab in the group; after the group was closed, a new group with a new id           |
+| 2026-11-22 | `navigate` to Wikipedia's "Nvidia" article, then `get_page_text`               | All 130,835 characters in 3 calls (offset 0, 50,000, 100,000), nothing lost or repeated   |
+| 2026-11-30 | `read_page`, `form_input` on [test_form.html](../../test/pages/test_form.html) | Pass; see [tool-roadmap.md](tool-roadmap.md) for the known gaps                           |
+| 2026-12-01 | `computer` by `ref` on [test_ref.html](../../test/pages/test_ref.html)         | All four clicks, `hover` and `scroll`, `STALE_REF`, `NOT_VISIBLE`, `BAD_ARGS` as expected |
+| 2026-12-01 | `javascript_tool`, 13 cases                                                    | All pass; see [javascript-tool.md](javascript-tool.md#7-browser-checks)                   |
+
+### Not run
+
+No recorded run for these. Each is a "Done when" item from the step named.
+
+- **Step 2:** relay stop and restart reconnects with no click; a terminated worker restarts within 30 s; a second profile shows "Taken over" and Reconnect takes the relay back; a browser restart reconnects.
+- **Step 3:** `tab_close` with a group tab removes it, and with one of your own tabs returns `NOT_IN_GROUP`; `tabs_list {"createIfEmpty": true}` opens a new window; Disconnect during a slow call returns "Browser disconnected mid-call"; two calls at once run in order.
+- **Step 4:** `navigate` shows the debugging bar; a blocked site returns `BLOCKED`; an unknown domain returns `NAVIGATE_FAILED`; back and forward; Disconnect removes the bar. `navigate` without `tabId` when no group exists returns the site's URL (the fix described in [tool-roadmap.md](tool-roadmap.md)).
+- **Step 5:** screenshot size on a HiDPI display, and of a background tab.
+- **Step 6:** clicks at screenshot coordinates, typing with `submitKey`, `ctrl+a`, the zoom refusal, all on a background tab.
+- **Popup:** changing "Open agent tabs in" disconnects; editing a site list and then clicking "Allow file://" straight away keeps both changes.
+
+## Next
+
+1. Run the **Not run** checks, starting with the `navigate` fix.
+2. Decide the open questions: tool names ([tool-roadmap.md](tool-roadmap.md)) and the safety switches for `javascript_tool` ([javascript-tool.md](javascript-tool.md#6-security)).
+3. Continue with the planned tools in [tool-roadmap.md](tool-roadmap.md), or step 12's token if remote access is needed.

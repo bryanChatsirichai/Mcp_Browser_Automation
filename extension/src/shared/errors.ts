@@ -4,24 +4,18 @@ import type { ErrorBody } from "./protocol.js";
 export class ToolError extends Error {
   // Declared fields, not constructor parameter properties: the latter are not erasable syntax.
   code: string;
-  extra: Record<string, unknown>;
 
-  constructor(
-    code: string,
-    message: string,
-    extra: Record<string, unknown> = {},
-  ) {
+  constructor(code: string, message: string) {
     super(message);
     this.name = "ToolError";
     this.code = code;
-    this.extra = extra;
   }
 }
 
 /** Any thrown value as a wire error body. Unexpected errors keep their message under code ERROR. */
 export function toErrorBody(error: unknown): ErrorBody {
   if (error instanceof ToolError) {
-    return { ...error.extra, code: error.code, message: error.message };
+    return { code: error.code, message: error.message };
   }
   return {
     code: "ERROR",

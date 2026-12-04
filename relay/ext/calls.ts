@@ -14,8 +14,8 @@ import type {
 } from "../../extension/src/shared/protocol.ts";
 import { log, shortId } from "../log.ts";
 
-/** Longer than the extension's own 85 s budget, so its more specific timeout message wins. */
-const CALL_TIMEOUT_MS = 90_000;
+/** Longer than the extension's own 120 s budget, so its more specific timeout message wins. */
+const CALL_TIMEOUT_MS = 180_000;
 
 export class ExtensionError extends Error {
   /** Short upper-case id such as NO_EXTENSION or TIMEOUT, shown to the model as `Error <code>`. */
@@ -31,8 +31,7 @@ export class ExtensionError extends Error {
 }
 
 type CallOutcome =
-  | { ok: true; data: unknown }
-  | { ok: false; error: ExtensionError };
+  { ok: true; data: unknown } | { ok: false; error: ExtensionError };
 
 interface PendingCall {
   /** The socket the call went to; only it may answer, and its closing fails the call. */
@@ -46,8 +45,10 @@ interface PendingCall {
 /** Calls waiting for a result, keyed by call id. */
 const pendingCalls = new Map<string, PendingCall>();
 
-/** Sends one call on `socket`; resolves with its data, or rejects with an ExtensionError. */
-// return promise resolves when the call is answered, or rejects when it times out or the socket closes.
+/**
+ * Sends one call on `socket`. Resolves with its data when the extension answers; rejects with an
+ * ExtensionError when the extension reports an error, the call times out, or the socket closes.
+ */
 export function sendCall(
   socket: WebSocket,
   id: string,
@@ -80,7 +81,9 @@ export function sendCall(
  * already finished (for example after a timeout), is unknown, or was sent on another socket.
  */
 export function finishCallWithResult(socket: WebSocket, result: Result): void {
-  log(`[finishCallWithResult:] call ${shortId(result.id)}: result received from socket`);
+  log(
+    `[finishCallWithResult:] call ${shortId(result.id)}: result received from socket`,
+  );
   if (pendingCalls.get(result.id)?.socket !== socket) {
     log(
       `[finishCallWithResult:] call ${shortId(result.id)}: result ignored (already finished, unknown id, or from another socket)`,

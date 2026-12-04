@@ -8,11 +8,19 @@ import {
 
 test("siteAccessSummary: describes the defaults and an active policy", () => {
   assert.equal(
-    siteAccessSummary({ blockedSites: [], allowedSites: [], allowFileUrls: false }),
+    siteAccessSummary({
+      blockedSites: [],
+      allowedSites: [],
+      allowFileUrls: false,
+    }),
     "none blocked · all sites",
   );
   assert.equal(
-    siteAccessSummary({ blockedSites: ["a.com", "b.com"], allowedSites: ["c.com"], allowFileUrls: true }),
+    siteAccessSummary({
+      blockedSites: ["a.com", "b.com"],
+      allowedSites: ["c.com"],
+      allowFileUrls: true,
+    }),
     "2 blocked · only 1 allowed · file:// on",
   );
 });

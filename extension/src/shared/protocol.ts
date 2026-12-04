@@ -5,12 +5,21 @@
 // Message sequence on one socket:
 //   extension → hello            relay → ready        (handshake; relay closes 4401 if no hello in 5 s)
 //   extension → ping             relay → pong         (keep-alive; only the extension pings)
+//   relay     → call {id,tool}   extension → result {id, ok, data | error}   (one result per call id)
 //
 // ping/pong are JSON messages, not WebSocket control frames: the browser WebSocket API cannot send those.
-//   relay     → call {id,tool}   extension → result {id, ok, data | error}   (one result per call id)
 
 /** Every tool the extension implements. Adding a name here without a handler is a compile error. */
-export type ToolName = "tabs_list" | "tab_open" | "tab_close" | "navigate" | "get_page_text";
+export type ToolName =
+  | "tabs_list"
+  | "tab_open"
+  | "tab_close"
+  | "navigate"
+  | "get_page_text"
+  | "read_page"
+  | "computer"
+  | "form_input"
+  | "javascript_tool";
 
 export interface Hello {
   type: "hello";
@@ -38,7 +47,6 @@ export interface Call {
 export interface ErrorBody {
   code: string;
   message: string;
-  [extra: string]: unknown;
 }
 
 export type Result =
@@ -74,4 +82,75 @@ export interface NavigateArgs {
 export interface GetPageTextArgs {
   tabId: number;
   offset?: number;
+}
+
+export interface ReadPageArgs {
+  tabId: number;
+  filter?: "all" | "interactive";
+  /** Deepest printed level, 1 to 50, default 15 (the relay rejects other values). */
+  depth?: number;
+  /** A ref from an earlier read_page: print only that element and what is inside it. */
+  refId?: string;
+  /** Output limit, default 50,000 characters. */
+  maxChars?: number;
+}
+
+export interface ComputerArgs {
+  action:
+    | "screenshot"
+    | "wait"
+    | "left_click"
+    | "right_click"
+    | "double_click"
+    | "triple_click"
+    | "hover"
+    | "type_text"
+    | "press_key"
+    | "scroll";
+  tabId: number;
+  /**
+   * Shrinks the screenshot to save tokens. 0.1 to 1, default 1 (the relay rejects other values).
+   * Clicks always use full-size positions, so the model must scale them up by 1/scale before sending them to the relay.
+   */
+  scale?: number;
+  /** wait: seconds to pause, 0 to 10 (the relay rejects other values). */
+  duration?: number;
+  /** Clicks, hover and scroll: [x, y] in the full frame, whatever scale the screenshot was taken at. */
+  coordinate?: [number, number];
+  /** Clicks, hover and scroll: an element's ref from read_page, in place of coordinate. */
+  ref?: string;
+  /** type_text: text to type into the focused element. */
+  text?: string;
+  /** type_text: keys to press after the text, in press_key's format, such as "Enter". */
+  submitKey?: string;
+  /** press_key: space-separated keys or chords, such as "Enter", "ctrl+a" or "Tab Tab Enter". */
+  keys?: string;
+  /** scroll: direction to turn the mouse wheel at coordinate. */
+  scrollDirection?: "up" | "down" | "left" | "right";
+  /** scroll: ticks to scroll, 1 to 10 (the relay rejects other values). Defaults to 3. */
+  scrollAmount?: number;
+}
+
+export interface FormInputArgs {
+  tabId: number;
+  /** A ref from read_page naming a select, checkbox, radio, date, time or range input. */
+  ref: string;
+  /** Checkbox and radio: a boolean. Select: an option's value or text, an array for a multi-select. Others: the value string. */
+  value: string | number | boolean | string[];
+}
+
+export interface JavascriptToolArgs {
+  action: "javascript_exec";
+  tabId: number;
+  /** The JavaScript code to run. */
+  text: string;
+}
+
+/**
+ * An image file carried as text, since JSON, the WebSocket and MCP results carry only text.
+ * In a result's `image` field, the relay sends it to the model as an image part instead of JSON text.
+ */
+export interface ToolImage {
+  data: string;
+  mimeType: string;
 }

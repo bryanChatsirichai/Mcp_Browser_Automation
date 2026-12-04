@@ -2,3 +2,5 @@ node_modules/
 extension/dist/
 files/
 .env
+/graphify-out
+.impeccable/

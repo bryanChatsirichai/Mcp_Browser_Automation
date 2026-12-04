@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Test form</title>
+    <style>
+      body {
+        font:
+          15px/1.4 system-ui,
+          sans-serif;
+        margin: 0;
+        padding: 16px;
+        background: #fff;
+        color: #222;
+      }
+      main {
+        max-width: 640px;
+      }
+      fieldset {
+        margin: 0 0 16px;
+        padding: 12px;
+        border: 1px solid #bbb;
+        border-radius: 6px;
+      }
+      legend {
+        font-weight: 600;
+        padding: 0 4px;
+      }
+      label {
+        display: block;
+        margin: 6px 0;
+      }
+      input[type="text"],
+      input[type="email"],
+      input[type="password"],
+      input[type="number"],
+      input[type="date"],
+      textarea,
+      select {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 4px;
+        font: inherit;
+      }
+      .inline label {
+        display: inline-block;
+        margin-right: 16px;
+      }
+      .editable {
+        border: 1px solid #bbb;
+        padding: 6px;
+        min-height: 2em;
+      }
+      #spacer {
+        height: 1200px;
+        border-left: 4px dashed #ddd;
+        margin: 16px 0;
+        padding-left: 8px;
+        color: #888;
+      }
+      #state,
+      #log {
+        background: #f4f4f4;
+        padding: 8px;
+        white-space: pre-wrap;
+        font:
+          13px ui-monospace,
+          monospace;
+      }
+      #log {
+        max-height: 240px;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Test form</h1>
+      <p>
+        A test page for the <code>form_input</code> tool.
+        <b>Current state</b> shows what the page's scripts saw, not only the DOM
+        value.
+      </p>
+
+      <form
+        id="form"
+        onsubmit="
+          event.preventDefault();
+          log('form', 'submit');
+        "
+      >
+        <fieldset>
+          <legend>Text</legend>
+          <label
+            >Full name
+            <input type="text" name="fullName" placeholder="Jane Doe"
+          /></label>
+          <label>Email <input type="email" name="email" /></label>
+          <label>Password <input type="password" name="password" /></label>
+          <label
+            >Age <input type="number" name="age" min="0" max="130"
+          /></label>
+          <label>Birthday <input type="date" name="birthday" /></label>
+          <label>Comments <textarea name="comments" rows="3"></textarea></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Selects</legend>
+          <!-- Option value and visible text differ, so value-vs-text matching can be tested. -->
+          <label
+            >Country
+            <select name="country">
+              <option value="">Choose a country</option>
+              <option value="th">Thailand</option>
+              <option value="jp">Japan</option>
+              <option value="us">United States</option>
+              <option value="gb" disabled>United Kingdom (disabled)</option>
+            </select>
+          </label>
+          <label
+            >Size (value equals text)
+            <select name="size">
+              <option>Small</option>
+              <option selected>Medium</option>
+              <option>Large</option>
+            </select>
+          </label>
+          <label
+            >Toppings (multiple)
+            <select name="toppings" multiple size="4">
+              <option value="cheese">Cheese</option>
+              <option value="ham">Ham</option>
+              <option value="olive">Olive</option>
+              <option value="pepper">Pepper</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Checkboxes and radios</legend>
+          <label
+            ><input type="checkbox" name="newsletter" /> Subscribe to
+            newsletter</label
+          >
+          <label
+            ><input type="checkbox" name="terms" checked /> Accept terms (starts
+            checked)</label
+          >
+          <label
+            ><input type="checkbox" name="locked" disabled /> Locked option
+            (disabled)</label
+          >
+          <div class="inline">
+            <span>Plan:</span>
+            <label
+              ><input type="radio" name="plan" value="free" checked />
+              Free</label
+            >
+            <label><input type="radio" name="plan" value="pro" /> Pro</label>
+            <label><input type="radio" name="plan" value="team" /> Team</label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Other inputs</legend>
+          <label
+            >Volume
+            <input type="range" name="volume" min="0" max="10" value="5"
+          /></label>
+          <label
+            >Read-only code
+            <input type="text" name="readonlyCode" value="ABC-123" readonly
+          /></label>
+          <label
+            >Disabled field
+            <input
+              type="text"
+              name="disabledField"
+              value="cannot change"
+              disabled
+          /></label>
+          <label>Attachment <input type="file" name="attachment" /></label>
+          <div>Rich text (contenteditable)</div>
+          <div
+            class="editable"
+            contenteditable="true"
+            role="textbox"
+            aria-label="Rich text"
+            id="richText"
+          ></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Framework-style controlled input</legend>
+          <p>
+            Works like React: setting <code>input.value</code> directly is
+            ignored. The value only counts when the page's value tracker sees an
+            <code>input</code> event with a new value, so a tool has to use the
+            native value setter.
+          </p>
+          <label
+            >Controlled username
+            <input type="text" name="controlled" id="controlled"
+          /></label>
+          <div>Framework state: <b id="controlledState">""</b></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Hidden and off-screen</legend>
+          <details>
+            <summary>More options (collapsed)</summary>
+            <label
+              >Shipping
+              <select name="shipping">
+                <option value="std">Standard</option>
+                <option value="exp">Express</option>
+              </select>
+            </label>
+          </details>
+          <div id="spacer">Spacer: the next field is far below the fold.</div>
+          <label>Far-away field <input type="text" name="farAway" /></label>
+          <label
+            >Far-away checkbox <input type="checkbox" name="farAwayCheck"
+          /></label>
+        </fieldset>
+
+        <button type="submit">Submit</button>
+        <button type="reset">Reset</button>
+      </form>
+
+      <h2>Current state</h2>
+      <div id="state" aria-live="polite"></div>
+
+      <h2>Event log</h2>
+      <button
+        type="button"
+        onclick="document.getElementById('log').textContent = ''"
+      >
+        Clear log
+      </button>
+      <div id="log"></div>
+    </main>
+
+    <script>
+      const form = document.getElementById("form");
+
+      function log(name, type) {
+        const el = document.getElementById("log");
+        el.textContent =
+          `${new Date().toLocaleTimeString()}  ${type.padEnd(6)} ${name}\n` +
+          el.textContent;
+      }
+
+      function renderState() {
+        const state = {};
+        for (const el of form.elements) {
+          if (!el.name || el.type === "submit" || el.type === "reset") continue;
+          if (el.type === "checkbox") state[el.name] = el.checked;
+          else if (el.type === "radio") {
+            if (el.checked) state[el.name] = el.value;
+          } else if (el.type === "file")
+            state[el.name] = [...el.files].map((f) => f.name);
+          else if (el.multiple)
+            state[el.name] = [...el.selectedOptions].map((o) => o.value);
+          else if (el.id === "controlled") state[el.name] = controlledValue;
+          else state[el.name] = el.value;
+        }
+        state.richText = document.getElementById("richText").textContent;
+        document.getElementById("state").textContent = JSON.stringify(
+          state,
+          null,
+          2,
+        );
+      }
+
+      // Only real events update the panel, so a value set without events stays invisible here.
+      for (const type of ["input", "change"]) {
+        form.addEventListener(type, (e) => {
+          log(e.target.name || e.target.id || e.target.tagName, type);
+          renderState();
+        });
+      }
+      form.addEventListener("reset", () => setTimeout(renderState));
+
+      // Mimics React's value tracker: an instance-level `value` setter records the value, and an
+      // `input` event only counts when the DOM value differs from the recorded one. Assigning
+      // `el.value = x` goes through this setter, so the event that follows is ignored; calling
+      // HTMLInputElement.prototype's setter skips the tracker, so the event counts.
+      const controlled = document.getElementById("controlled");
+      const nativeValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      );
+      let trackedValue = "";
+      let controlledValue = "";
+      Object.defineProperty(controlled, "value", {
+        configurable: true,
+        get() {
+          return nativeValue.get.call(this);
+        },
+        set(v) {
+          trackedValue = String(v);
+          nativeValue.set.call(this, v);
+        },
+      });
+      controlled.addEventListener("input", () => {
+        const current = nativeValue.get.call(controlled);
+        if (current === trackedValue) return;
+        trackedValue = current;
+        controlledValue = current;
+        document.getElementById("controlledState").textContent =
+          JSON.stringify(current);
+      });
+
+      renderState();
+    </script>
+  </body>
+</html>

@@ -21,11 +21,11 @@ import { claudeCodeCommand, siteAccessSummary, STATUS_COPY } from "./view.js";
 
 const urlInput = document.querySelector<HTMLInputElement>("#url")!;
 const connectButton = document.querySelector<HTMLButtonElement>("#connect")!;
-const statusTitle = document.querySelector<HTMLParagraphElement>("#status-title")!;
+const statusTitle =
+  document.querySelector<HTMLParagraphElement>("#status-title")!;
 const statusDetail =
   document.querySelector<HTMLParagraphElement>("#status-detail")!;
 const relayHost = document.querySelector<HTMLSpanElement>("#relay-host")!;
-const startup = document.querySelector<HTMLDetailsElement>("#startup")!;
 const commandText = document.querySelector<HTMLElement>("#command")!;
 const clientCommandText =
   document.querySelector<HTMLElement>("#client-command")!;
@@ -39,10 +39,14 @@ const tabWindowInputs = [
 const incognitoWarning =
   document.querySelector<HTMLParagraphElement>("#incognito-warning")!;
 const TAB_WINDOWS: readonly TabWindow[] = ["current", "separate", "incognito"];
-const blockedSitesInput = document.querySelector<HTMLTextAreaElement>("#blocked-sites")!;
-const allowedSitesInput = document.querySelector<HTMLTextAreaElement>("#allowed-sites")!;
-const sitesWarning = document.querySelector<HTMLParagraphElement>("#sites-warning")!;
-const allowFileUrlsInput = document.querySelector<HTMLInputElement>("#allow-file-urls")!;
+const blockedSitesInput =
+  document.querySelector<HTMLTextAreaElement>("#blocked-sites")!;
+const allowedSitesInput =
+  document.querySelector<HTMLTextAreaElement>("#allowed-sites")!;
+const sitesWarning =
+  document.querySelector<HTMLParagraphElement>("#sites-warning")!;
+const allowFileUrlsInput =
+  document.querySelector<HTMLInputElement>("#allow-file-urls")!;
 const siteSummary = document.querySelector<HTMLSpanElement>("#site-summary")!;
 
 /** The settings as last saved; the URL field may hold an unsaved draft. */
@@ -62,8 +66,9 @@ for (const input of [blockedSitesInput, allowedSitesInput]) {
   input.addEventListener("change", () => void onSitesChange());
 }
 // Site policy changes never disconnect: checkToolCall reads them on every tool call.
-allowFileUrlsInput.addEventListener("change", () =>
-  void saveSettings({ ...savedSettings, allowFileUrls: allowFileUrlsInput.checked }),
+allowFileUrlsInput.addEventListener(
+  "change",
+  () => void saveChange({ allowFileUrls: allowFileUrlsInput.checked }),
 );
 connectButton.addEventListener("click", () => void onConnectClick());
 urlInput.addEventListener("input", render);
@@ -85,8 +90,6 @@ async function start(): Promise<void> {
   commandText.textContent = command;
   document.querySelector("#version")!.textContent =
     `v${chrome.runtime.getManifest().version}`;
-  // Set once per open, not in render(), so a status change never folds it under the user.
-  startup.open = workerStatus.state !== "connected";
   render();
 }
 
@@ -145,19 +148,21 @@ function buttonActionFor(draftUrl: string): ButtonAction {
 }
 
 /**
- * Saved at once, apart from the Connect button. Any setting change also disconnects
- * (enabled: false), so the user presses Connect again to resume with the new setting.
+ * Saved at once, without waiting for the Connect button. Unlike the site settings, a tab-window
+ * change also disconnects (enabled: false), so the user presses Connect again to resume with it.
  */
 function onTabWindowChange(input: HTMLInputElement): void {
   const tabWindow = TAB_WINDOWS.find((value) => value === input.value);
   if (input.checked && tabWindow) {
-    void saveSettings({ ...savedSettings, tabWindow, enabled: false });
+    void saveChange({ tabWindow, enabled: false });
   }
 }
 
 /**
  * Saves both site lists, or neither while any entry is not a site. Dropping a bad entry instead
  * could leave the allowed list empty, and an empty list allows every site.
+ * Unlike tabWindow, this does not disconnect: checkToolCall (tools.ts) reads the lists on every
+ * call, so a change applies from the next tool call, to tabs already open too.
  */
 async function onSitesChange(): Promise<void> {
   const blocked = parseSites(blockedSitesInput.value);
@@ -168,8 +173,7 @@ async function onSitesChange(): Promise<void> {
   if (bad.length > 0) {
     return;
   }
-  await saveSettings({
-    ...savedSettings,
+  await saveChange({
     blockedSites: blocked.sites,
     allowedSites: allowed.sites,
   });
@@ -199,12 +203,21 @@ async function onCopyClick(button: HTMLButtonElement): Promise<void> {
 async function onConnectClick(): Promise<void> {
   const action = buttonActionFor(urlInput.value.trim());
   const enabled = action === "Connect" || action === "Reconnect";
-  await saveSettings({
-    ...savedSettings,
+  await saveChange({
     url: enabled ? urlInput.value.trim() : savedSettings.url,
     enabled,
     connectNonce: savedSettings.connectNonce + 1,
   });
+}
+
+/**
+ * Saves a change and makes it part of savedSettings at once. onStorageChanged updates
+ * savedSettings too, but later: a second change made before then (for example leaving a site
+ * list by clicking the file:// box) would otherwise start from the old settings and undo the first.
+ */
+function saveChange(change: Partial<Settings>): Promise<void> {
+  savedSettings = { ...savedSettings, ...change };
+  return saveSettings(savedSettings);
 }
 
 function onStorageChanged(

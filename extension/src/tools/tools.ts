@@ -1,27 +1,57 @@
 // The extension half of each tool. relay/mcp/tools.ts holds the name, description and argument
 // schema, and validates the arguments before they reach these handlers.
+//
+// Files in tools/:
+//   tools.ts          the handler for each tool name, and checkToolCall, run before every handler
+//   tabs/tabs.ts      the "MCP Browser" tab group: open, close and navigate its tabs
+//   page/page.ts      reading a page: its text, accessibility tree, ref positions and screenshots
+//   page/axtree.ts    the accessibility tree printed as text with refs
+//   input/input.ts    mouse and keyboard input
+//   input/frame.ts    screenshot pixels to CSS pixels, for screenshots and clicks
+// axtree.ts and frame.ts make no `chrome` calls, so the tests can load them; keep it that way.
 
 import { addScheme, checkUrl } from "../policy/policy.js";
 import { ToolError } from "../shared/errors.js";
 import { log } from "../shared/log.js";
 import type {
+  ComputerArgs,
+  FormInputArgs,
   GetPageTextArgs,
+  JavascriptToolArgs,
   NavigateArgs,
+  ReadPageArgs,
   TabCloseArgs,
   TabsListArgs,
   ToolName,
 } from "../shared/protocol.js";
 import { loadSettings } from "../shared/settings.js";
-import { getPageText } from "./page.js";
+import {
+  click,
+  cssPointOf,
+  hover,
+  pressKeys,
+  scroll,
+  typeText,
+} from "./input/input.js";
+import type { CssPoint } from "./input/input.js";
+import {
+  captureViewport,
+  getPageText,
+  readPage,
+  refPoint,
+  runJavaScript,
+  setFormValue,
+} from "./page/page.js";
 import {
   checkInGroup,
   closeTab,
   ensureGroup,
+  goThroughHistory,
   groupTabs,
   navigateTab,
   openTab,
   tabContext,
-} from "./tabs.js";
+} from "./tabs/tabs.js";
 
 /** Returns plain data; the relay turns it into JSON text for the model. */
 type Handler = (args: Record<string, unknown>) => Promise<object>;
@@ -45,9 +75,18 @@ const handlers: Record<ToolName, Handler> = {
 
   async navigate(args) {
     const { url, tabId } = args as unknown as NavigateArgs;
+    const historyStep = isHistoryStep(url);
+    if (historyStep && tabId === undefined) {
+      throw new ToolError(
+        "BAD_ARGS",
+        `navigate "${url}" needs tabId: the tab whose history to use.`,
+      );
+    }
     // Defaults to the group's first tab; the returned tabId tells the model which one.
     const id = tabId ?? (await ensureGroup())[0].id!;
-    const { tab, stillLoading } = await navigateTab(id, addScheme(url));
+    const { tab, stillLoading } = historyStep
+      ? await goThroughHistory(id, url)
+      : await navigateTab(id, addScheme(url));
     return {
       tabId: id,
       url: tab.url ?? tab.pendingUrl ?? "",
@@ -60,18 +99,143 @@ const handlers: Record<ToolName, Handler> = {
     const { tabId, offset } = args as unknown as GetPageTextArgs;
     return { tabId, ...(await getPageText(tabId, offset)) };
   },
+
+  async read_page(args) {
+    const { tabId, ...options } = args as unknown as ReadPageArgs;
+    return { tabId, tree: await readPage(tabId, options) };
+  },
+
+  async computer(args) {
+    const {
+      action,
+      tabId,
+      scale,
+      duration,
+      coordinate,
+      text,
+      submitKey,
+      keys,
+      scrollDirection,
+      scrollAmount,
+      ref,
+    } = args as unknown as ComputerArgs;
+    // The relay's schema cannot make an argument required for one action alone, so the
+    // per-action arguments are checked here.
+    if (
+      action === "left_click" ||
+      action === "right_click" ||
+      action === "double_click" ||
+      action === "triple_click"
+    ) {
+      await click(
+        tabId,
+        await targetOf(tabId, action, coordinate, ref),
+        action,
+      );
+      return { tabId };
+    }
+    if (action === "hover") {
+      await hover(tabId, await targetOf(tabId, action, coordinate, ref));
+      return { tabId };
+    }
+    if (action === "wait") {
+      if (duration === undefined) {
+        throw new ToolError(
+          "BAD_ARGS",
+          "wait needs duration: the seconds to pause, up to 10.",
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, duration * 1000));
+      return { tabId };
+    }
+    if (action === "type_text") {
+      if (text === undefined) {
+        throw new ToolError(
+          "BAD_ARGS",
+          "type_text needs text: the text to type where the cursor is.",
+        );
+      }
+      await typeText(tabId, text, submitKey);
+      return { tabId };
+    }
+    if (action === "press_key") {
+      if (keys === undefined) {
+        throw new ToolError(
+          "BAD_ARGS",
+          'press_key needs keys, such as "Enter" or "ctrl+a".',
+        );
+      }
+      await pressKeys(tabId, keys);
+      return { tabId };
+    }
+    if (action === "scroll") {
+      if (scrollDirection === undefined) {
+        throw new ToolError(
+          "BAD_ARGS",
+          'scroll needs scrollDirection: "up", "down", "left" or "right".',
+        );
+      }
+      const point = await targetOf(tabId, action, coordinate, ref);
+      await scroll(tabId, point, scrollDirection, scrollAmount ?? 3);
+      return { tabId };
+    }
+    if (action === "screenshot") {
+      return { tabId, ...(await captureViewport(tabId, scale)) };
+    }
+    // Every action is handled above. One added to ComputerArgs without a branch makes this a
+    // compile error, and a call the relay let through anyway is refused instead of guessed at.
+    const unhandled: never = action;
+    throw new ToolError(
+      "BAD_ARGS",
+      `Unknown computer action "${String(unhandled)}".`,
+    );
+  },
+
+  async form_input(args) {
+    const { tabId, ref, value } = args as unknown as FormInputArgs;
+    return { tabId, ref, value: await setFormValue(tabId, ref, value) };
+  },
+
+  async javascript_tool(args) {
+    const { tabId, text } = args as unknown as JavascriptToolArgs;
+    return { tabId, result: await runJavaScript(tabId, text) };
+  },
 };
+
+/** The point a click, hover or scroll acts on: from coordinate or from ref, exactly one. */
+async function targetOf(
+  tabId: number,
+  action: string,
+  coordinate: [number, number] | undefined,
+  ref: string | undefined,
+): Promise<CssPoint> {
+  if (coordinate !== undefined && ref === undefined) {
+    return cssPointOf(tabId, coordinate);
+  }
+  if (ref !== undefined && coordinate === undefined) {
+    return refPoint(tabId, ref);
+  }
+  const problem = coordinate === undefined ? "got neither" : "got both";
+  throw new ToolError(
+    "BAD_ARGS",
+    `${action} needs exactly one of coordinate: [x, y] in the full frame, or ref from read_page; ${problem}.`,
+  );
+}
 
 /**
  * The per-call guard run before every handler: refuses a tab outside the
  * group (NOT_IN_GROUP) and a URL the site policy blocks (BLOCKED), either the URL navigate
  * loads or the page the tab is on now.
  */
-async function checkToolCall(tool: ToolName, args: Record<string, unknown>): Promise<void> {
+async function checkToolCall(
+  tool: ToolName,
+  args: Record<string, unknown>,
+): Promise<void> {
   const settings = await loadSettings();
 
   // navigate: check where the tab is going. It names the URL, so it can be checked before loading.
-  if (tool === "navigate") {
+  // Back and forward are checked in goThroughHistory, once the history entry's URL is known.
+  if (tool === "navigate" && !isHistoryStep(args.url)) {
     checkUrl(addScheme(String(args.url)), settings);
   }
 
@@ -85,6 +249,10 @@ async function checkToolCall(tool: ToolName, args: Record<string, unknown>): Pro
   if (tool !== "navigate" && tool !== "tab_close") {
     checkUrl(tab.url ?? tab.pendingUrl ?? "", settings);
   }
+}
+
+function isHistoryStep(url: unknown): url is "back" | "forward" {
+  return url === "back" || url === "forward";
 }
 
 /** Runs the handler whose name matches `tool`, after checkToolCall, and returns its data. */

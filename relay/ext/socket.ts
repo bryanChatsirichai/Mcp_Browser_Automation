@@ -13,7 +13,10 @@ import {
   CLOSE_REPLACED,
   CLOSE_UNAUTHORIZED,
 } from "../../extension/src/shared/protocol.ts";
-import type { Hello, ToExtension } from "../../extension/src/shared/protocol.ts";
+import type {
+  Hello,
+  ToExtension,
+} from "../../extension/src/shared/protocol.ts";
 import {
   BROWSER_LAUNCH,
   LAUNCH_WAIT_MS,
@@ -48,11 +51,15 @@ let userPressedDisconnect = false;
 export async function requireExtension(): Promise<WebSocket> {
   log("[requireExtension:] checking for a connected extension");
   if (!connectedExtension) {
-    log("[requireExtension:] no extension connected, starting the browser if allowed");
+    log(
+      "[requireExtension:] no extension connected, starting the browser if allowed",
+    );
     await startBrowserIfAllowed();
   }
   if (!connectedExtension) {
-    log("[requireExtension:] still no extension connected; throwing NO_EXTENSION");
+    log(
+      "[requireExtension:] still no extension connected; throwing NO_EXTENSION",
+    );
     throw new ExtensionError("NO_EXTENSION", whyNoExtension(), false);
   }
   log("[requireExtension:] returning the connected extension");
@@ -98,7 +105,7 @@ export function acceptExtension(webSocket: WebSocket): void {
     if (message.type === "ping") {
       send(webSocket, { type: "pong" });
     } else if (message.type === "result") {
-      finishCallWithResult(webSocket  , message);
+      finishCallWithResult(webSocket, message);
     }
   }
 
@@ -139,7 +146,7 @@ export function acceptExtension(webSocket: WebSocket): void {
 
 /** Makes `webSocket` the connected extension, replacing any older one, and ends a launch wait. */
 function onHello(webSocket: WebSocket, hello: Hello): void {
-  if (connectedExtension && connectedExtension !== webSocket  ) {
+  if (connectedExtension && connectedExtension !== webSocket) {
     log(
       "[onHello:] extension replaced: a newer browser connected; closing the old socket",
     );
@@ -161,7 +168,9 @@ async function startBrowserIfAllowed(): Promise<void> {
     );
     return;
   }
-  log("[startBrowserIfAllowed:] starting the browser and waiting for its extension");
+  log(
+    "[startBrowserIfAllowed:] starting the browser and waiting for its extension",
+  );
   await launchBrowserAndWait();
 }
 

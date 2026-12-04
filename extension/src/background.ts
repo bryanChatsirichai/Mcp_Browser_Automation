@@ -6,17 +6,23 @@
 //   connection/connection.ts  the WebSocket to the relay: connect, hello/ready, ping, retry
 //   connection/calls.ts       runs each call from the relay, one at a time, and sends one result back
 //   tools/tools.ts            the handler for each tool name
-//   tools/tabs.ts             the Chrome work: the "MCP Browser" tab group and its tabs
-//   tools/page.ts             reading a page's content
+//   tools/tabs/tabs.ts        the Chrome work: the "MCP Browser" tab group and its tabs
+//   tools/page/page.ts        reading a page's content
+//   tools/input/input.ts      mouse and keyboard input
 //   policy/policy.ts          which URLs the agent may use (checked before every tool)
 //   cdp/cdp.ts                the DevTools Protocol link to each tab (chrome.debugger)
 // Logs: chrome://extensions › Browser Bridge › Inspect views: service worker. Lines about a call
 // carry the same short call id as the relay log.
 
 import { detachCdpFromAllTabs } from "./cdp/cdp.js";
-import { reconnectIfAllowed, restartWithNewSettings } from "./connection/connection.js";
+import {
+  reconnectIfAllowed,
+  restartWithNewSettings,
+} from "./connection/connection.js";
 import { connectionChanged } from "./shared/settings.js";
 import type { Settings } from "./shared/settings.js";
+
+const RECONNECT_ALARM = "reconnect";
 
 main();
 
@@ -29,8 +35,11 @@ function main(): void {
   // The change event also wakes a stopped worker.
   chrome.storage.onChanged.addListener(onStorageChanged);
   // The alarm wakes a worker that Chrome stopped and retries a lost connection.
-  chrome.alarms.create("reconnect", { periodInMinutes: 0.5 });
   chrome.alarms.onAlarm.addListener(onAlarm);
+  void ensureReconnectAlarm();
+  // The onStartup listener is what makes Chrome run the worker when the browser starts. The
+  // top-level call covers every other start (install, reload, a wake by storage or the alarm).
+  // When both run, connect() makes sure only one socket opens.
   chrome.runtime.onStartup.addListener(() => void reconnectIfAllowed());
   void reconnectIfAllowed();
 }
@@ -47,7 +56,7 @@ function onStorageChanged(
   const after = changes.settings.newValue as Partial<Settings> | undefined;
   if (connectionChanged(before, after)) {
     void restartWithNewSettings();
-    // Disconnecting releases every tab, thus "debugging this browser" bar goes away.
+    // Disconnecting releases every tab, so Chrome's "started debugging this browser" bar goes away.
     if (!after?.enabled) {
       void detachCdpFromAllTabs();
     }
@@ -55,7 +64,17 @@ function onStorageChanged(
 }
 
 function onAlarm(alarm: chrome.alarms.Alarm): void {
-  if (alarm.name === "reconnect") {
+  if (alarm.name === RECONNECT_ALARM) {
     void reconnectIfAllowed();
+  }
+}
+
+/**
+ * Creates the reconnect alarm only when it is missing. create() replaces an alarm of the same name
+ * and restarts its countdown, so calling it on every wake would keep pushing the next retry back.
+ */
+async function ensureReconnectAlarm(): Promise<void> {
+  if (!(await chrome.alarms.get(RECONNECT_ALARM))) {
+    await chrome.alarms.create(RECONNECT_ALARM, { periodInMinutes: 0.5 });
   }
 }

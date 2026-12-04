@@ -10,7 +10,9 @@
     "relay": "node relay/relay.ts",
     "build": "tsc -p extension && node stamp.ts",
     "check": "tsc -p extension && tsc -p .",
-    "test": "tsc -p extension && node --test \"test/*.test.ts\""
+    "test": "tsc -p extension && node --test \"test/*.test.ts\"",
+    "format": "prettier --write",
+    "format:check": "prettier --check"
   },
   "dependencies": {
     "@modelcontextprotocol/node": "^2.1.2",
@@ -23,6 +25,7 @@
     "@types/node": "^24.19.2",
     "@types/ws": "^8.18.2",
     "devtools-protocol": "^0.0.1747637",
+    "prettier": "3.10.2",
     "typescript": "^7.0.2"
   }
 }
