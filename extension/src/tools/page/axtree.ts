@@ -84,13 +84,21 @@ export function printTree(
     const name = clean(node.name?.value);
     const indent = filter === "all" ? " ".repeat(level) : "";
     if (role === "StaticText") {
-      if (!node.ignored && name && !parentName.includes(name) && filter === "all" && level <= depth) {
+      if (
+        !node.ignored &&
+        name &&
+        !parentName.includes(name) &&
+        filter === "all" &&
+        level <= depth
+      ) {
         lines.push(`${indent}text ${quote(name, 300)}`);
       }
       return;
     }
     const shown =
-      !node.ignored && !SKIPPED.has(role) && (name !== "" || INTERACTIVE.has(role) || STRUCTURAL.has(role));
+      !node.ignored &&
+      !SKIPPED.has(role) &&
+      (name !== "" || INTERACTIVE.has(role) || STRUCTURAL.has(role));
     if (shown) {
       if (level > depth) {
         return;
@@ -98,7 +106,10 @@ export function printTree(
       if (filter === "all" || INTERACTIVE.has(role)) {
         // A row's name only repeats its cells.
         const label = name && role !== "row" ? ` ${quote(name, 120)}` : "";
-        const ref = node.backendDOMNodeId === undefined ? "" : ` [${refFor(node.backendDOMNodeId)}]`;
+        const ref =
+          node.backendDOMNodeId === undefined
+            ? ""
+            : ` [${refFor(node.backendDOMNodeId)}]`;
         lines.push(`${indent}${role}${label}${ref}${stateOf(node)}`);
       }
     }
@@ -136,7 +147,17 @@ function stateOf(node: AXNode): string {
       state += on ? " expanded" : " collapsed";
     } else if (name === "checked" && value.value === "mixed") {
       state += " checked=mixed";
-    } else if (on && ["checked", "pressed", "selected", "disabled", "required", "focused"].includes(name)) {
+    } else if (
+      on &&
+      [
+        "checked",
+        "pressed",
+        "selected",
+        "disabled",
+        "required",
+        "focused",
+      ].includes(name)
+    ) {
       state += ` ${name}`;
     }
   }
@@ -145,7 +166,9 @@ function stateOf(node: AXNode): string {
 
 /** Any AX value as one line of text. */
 function clean(value: unknown): string {
-  return String(value ?? "").replace(/\s+/g, " ").trim();
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Quoted and escaped, cut to `max` characters. */

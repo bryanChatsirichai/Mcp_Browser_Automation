@@ -23,5 +23,7 @@ test("toCss: the frame's centre maps to the viewport's centre", () => {
 });
 
 test("toCss: a point outside the frame throws BAD_ARGS", () => {
-  assert.throws(() => toCss(frameOf(1920, 1080), 1568, 10), { code: "BAD_ARGS" });
+  assert.throws(() => toCss(frameOf(1920, 1080), 1568, 10), {
+    code: "BAD_ARGS",
+  });
 });

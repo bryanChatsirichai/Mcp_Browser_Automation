@@ -8,6 +8,7 @@
 //   checkInGroup  refuses any tab outside the group with NOT_IN_GROUP (used by checkToolCall)
 //   closeTab      closes a tab
 //   navigateTab   loads a URL through CDP and waits for the load
+//   goThroughHistory  moves back or forward one entry, policy-checking the target first
 //   tabContext    the tab list returned to the model
 // Creating a group: createGroup → createFirstGroupTab (where, per tabWindow) → group and title it
 
@@ -199,7 +200,10 @@ export async function navigateTab(
     }
   };
   chrome.tabs.onUpdated.addListener(onUpdated);
-  const sameDocument = setTimeout(() => started || finish(true), SAME_DOCUMENT_MS);
+  const sameDocument = setTimeout(
+    () => started || finish(true),
+    SAME_DOCUMENT_MS,
+  );
   const timeout = setTimeout(() => finish(false), LOAD_TIMEOUT_MS);
 
   try {
@@ -227,7 +231,10 @@ async function startNavigation(tabId: number, url: string): Promise<void> {
   }
   // net::ERR_ABORTED comes from downloads and same-page jumps, which are not failures.
   if (errorText && errorText !== "net::ERR_ABORTED") {
-    throw new ToolError("NAVIGATE_FAILED", `Could not load ${url}: ${errorText}.`);
+    throw new ToolError(
+      "NAVIGATE_FAILED",
+      `Could not load ${url}: ${errorText}.`,
+    );
   }
 }
 
@@ -240,21 +247,31 @@ export async function goThroughHistory(
   tabId: number,
   direction: "back" | "forward",
 ): Promise<{ tab: chrome.tabs.Tab; stillLoading: boolean }> {
-  const { currentIndex, entries } = await sendCdpCommand(tabId, "Page.getNavigationHistory");
+  const { currentIndex, entries } = await sendCdpCommand(
+    tabId,
+    "Page.getNavigationHistory",
+  );
   const entry = entries[currentIndex + (direction === "back" ? -1 : 1)];
   if (!entry) {
-    throw new ToolError("NAVIGATE_FAILED", `Tab ${tabId} has no page to go ${direction} to.`);
+    throw new ToolError(
+      "NAVIGATE_FAILED",
+      `Tab ${tabId} has no page to go ${direction} to.`,
+    );
   }
   checkUrl(entry.url, await loadSettings());
-  await sendCdpCommand(tabId, "Page.navigateToHistoryEntry", { entryId: entry.id });
-  // navigateToHistoryEntry returns before the tab moves. Done once the entry is current and the tab
-  // is not loading, an in-page entry never loads, so it is done as soon as it is current.
+  await sendCdpCommand(tabId, "Page.navigateToHistoryEntry", {
+    entryId: entry.id,
+  });
+  // navigateToHistoryEntry returns before the tab moves, so poll: done once the entry is current
+  // and the tab has finished loading. An in-page entry never loads, so it is done once current.
   const deadline = Date.now() + LOAD_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const history = await sendCdpCommand(tabId, "Page.getNavigationHistory");
-    // ask Chrome for the tab status
     const tab = await chrome.tabs.get(tabId);
-    if (history.entries[history.currentIndex]?.id === entry.id && tab.status === "complete") {
+    if (
+      history.entries[history.currentIndex]?.id === entry.id &&
+      tab.status === "complete"
+    ) {
       return { tab, stillLoading: false };
     }
     await new Promise((resolve) => setTimeout(resolve, HISTORY_POLL_MS));

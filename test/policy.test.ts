@@ -55,6 +55,11 @@ test("checkUrl: cloud metadata is blocked, including disguised forms", () => {
     "http://[::ffff:169.254.169.254]/",
     "http://metadata.google.internal/",
     "http://[fd00:ec2::254]/",
+    "http://[64:ff9b::a9fe:a9fe]/",
+    "http://[64:ff9b::169.254.169.254]/",
+    "http://metadata/computeMetadata/v1/",
+    "http://169.254.170.2/v2/credentials",
+    "http://100.100.100.200/latest/meta-data/",
   ]) {
     assert.equal(blocked(url), true, url);
   }

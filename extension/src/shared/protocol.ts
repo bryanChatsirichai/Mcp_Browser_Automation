@@ -5,9 +5,9 @@
 // Message sequence on one socket:
 //   extension → hello            relay → ready        (handshake; relay closes 4401 if no hello in 5 s)
 //   extension → ping             relay → pong         (keep-alive; only the extension pings)
+//   relay     → call {id,tool}   extension → result {id, ok, data | error}   (one result per call id)
 //
 // ping/pong are JSON messages, not WebSocket control frames: the browser WebSocket API cannot send those.
-//   relay     → call {id,tool}   extension → result {id, ok, data | error}   (one result per call id)
 
 /** Every tool the extension implements. Adding a name here without a handler is a compile error. */
 export type ToolName =

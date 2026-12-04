@@ -37,17 +37,29 @@ export interface PageText {
  * Up to MAX_TEXT characters of the page's readable text, starting at `offset`, with runs of
  * blank lines collapsed. Each call reads the page again. Throws SCRIPT_ERROR if the script fails.
  */
-export async function getPageText(tabId: number, offset = 0): Promise<PageText> {
-  const { result, exceptionDetails } = await sendCdpCommand(tabId, "Runtime.evaluate", {
-    expression: PAGE_TEXT_SCRIPT,
-    returnByValue: true,
-  });
+export async function getPageText(
+  tabId: number,
+  offset = 0,
+): Promise<PageText> {
+  const { result, exceptionDetails } = await sendCdpCommand(
+    tabId,
+    "Runtime.evaluate",
+    {
+      expression: PAGE_TEXT_SCRIPT,
+      returnByValue: true,
+    },
+  );
   if (exceptionDetails) {
-    throw new ToolError("SCRIPT_ERROR", `Could not read the page text: ${exceptionDetails.text}`);
+    throw new ToolError(
+      "SCRIPT_ERROR",
+      `Could not read the page text: ${exceptionDetails.text}`,
+    );
   }
   // The page can tamper with what the script returns, so coerce every field to a string.
   const page = (result.value ?? {}) as Record<string, unknown>;
-  const text = String(page.text ?? "").replace(/\n{3,}/g, "\n\n").trim();
+  const text = String(page.text ?? "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
   const end = offset + MAX_TEXT;
   return {
     url: String(page.url ?? ""),
@@ -79,25 +91,40 @@ let nextRefNumber = 1;
  */
 export async function readPage(
   tabId: number,
-  { refId, filter = "all", depth = 15, maxChars = 50_000 }: Partial<TreeOptions> & { refId?: string },
+  {
+    refId,
+    filter = "all",
+    depth = 15,
+    maxChars = 50_000,
+  }: Partial<TreeOptions> & { refId?: string },
 ): Promise<string> {
   const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
   let refs = refsByTab[tabId];
   if (refs?.loaderId !== frameTree.frame.loaderId) {
-    refs = { loaderId: frameTree.frame.loaderId, backendNodeIdByRef: {}, refByBackendNodeId: {} };
+    refs = {
+      loaderId: frameTree.frame.loaderId,
+      backendNodeIdByRef: {},
+      refByBackendNodeId: {},
+    };
     refsByTab[tabId] = refs;
   }
   const { nodes } = await sendCdpCommand(tabId, "Accessibility.getFullAXTree");
   let root = nodes.find((node) => node.parentId === undefined);
   if (refId !== undefined) {
     const backendNodeId = refs.backendNodeIdByRef[refId];
-    root = backendNodeId === undefined ? undefined : nodes.find((node) => node.backendDOMNodeId === backendNodeId);
+    root =
+      backendNodeId === undefined
+        ? undefined
+        : nodes.find((node) => node.backendDOMNodeId === backendNodeId);
     if (!root) {
       throw staleRef(refId);
     }
   }
   if (!root) {
-    throw new ToolError("CDP_ERROR", "Chrome returned no accessibility tree for the page.");
+    throw new ToolError(
+      "CDP_ERROR",
+      "Chrome returned no accessibility tree for the page.",
+    );
   }
   const refFor = (backendNodeId: number): string => {
     let ref = refs.refByBackendNodeId[backendNodeId];
@@ -109,7 +136,10 @@ export async function readPage(
     return ref;
   };
   const tree = printTree(nodes, root, refFor, { filter, depth, maxChars });
-  const { cssVisualViewport: view } = await sendCdpCommand(tabId, "Page.getLayoutMetrics");
+  const { cssVisualViewport: view } = await sendCdpCommand(
+    tabId,
+    "Page.getLayoutMetrics",
+  );
   return `${tree}\nViewport: ${view.clientWidth}x${view.clientHeight}`;
 }
 
@@ -119,7 +149,9 @@ export async function readPage(
  */
 export async function refPoint(tabId: number, ref: string): Promise<CssPoint> {
   return withRef(tabId, ref, async (objectId) => {
-    const quad = await sendCdpCommand(tabId, "DOM.scrollIntoViewIfNeeded", { objectId })
+    const quad = await sendCdpCommand(tabId, "DOM.scrollIntoViewIfNeeded", {
+      objectId,
+    })
       .then(() => sendCdpCommand(tabId, "DOM.getContentQuads", { objectId }))
       .then(({ quads }) => quads[0])
       .catch(() => undefined);
@@ -211,41 +243,62 @@ const SET_FORM_VALUE = `function (value) {
  * returns the field's value afterwards. Throws WRONG_ELEMENT, NO_OPTION or BAD_VALUE as
  * SET_FORM_VALUE reports them, and STALE_REF when the element is gone.
  */
-export async function setFormValue(tabId: number, ref: string, value: unknown): Promise<unknown> {
+export async function setFormValue(
+  tabId: number,
+  ref: string,
+  value: unknown,
+): Promise<unknown> {
   return withRef(tabId, ref, async (objectId) => {
-    // run this function on this element, which is the field, so it can be a select, checkbox, radio, date, time or range input.
-    const { result, exceptionDetails } = await sendCdpCommand(tabId, "Runtime.callFunctionOn", {
-      objectId,
-      functionDeclaration: SET_FORM_VALUE,
-      arguments: [{ value }],
-      returnByValue: true,
-    });
+    const { result, exceptionDetails } = await sendCdpCommand(
+      tabId,
+      "Runtime.callFunctionOn",
+      {
+        objectId,
+        functionDeclaration: SET_FORM_VALUE,
+        arguments: [{ value }],
+        returnByValue: true,
+      },
+    );
     if (exceptionDetails) {
-      throw new ToolError("SCRIPT_ERROR", `Could not set ${ref}: ${exceptionDetails.text}`);
+      throw new ToolError(
+        "SCRIPT_ERROR",
+        `Could not set ${ref}: ${exceptionDetails.text}`,
+      );
     }
     // The page can tamper with what the script returns, so coerce the error fields to strings.
     const outcome = (result.value ?? {}) as Record<string, unknown>;
     if (outcome.error !== undefined) {
-      throw new ToolError(String(outcome.error), `${ref} ${String(outcome.message)}`);
+      throw new ToolError(
+        String(outcome.error),
+        `${ref} ${String(outcome.message)}`,
+      );
     }
     return outcome.value;
   });
 }
 
 /**
- * LOOK-UP
  * Runs `use` with a handle on the live element `ref` names, and releases the handle after.
  * Throws STALE_REF when the ref is unknown, from before a navigation, or its element is gone.
  */
-async function withRef<T>(tabId: number, ref: string, use: (objectId: string) => Promise<T>): Promise<T> {
+async function withRef<T>(
+  tabId: number,
+  ref: string,
+  use: (objectId: string) => Promise<T>,
+): Promise<T> {
   const refs = refsByTab[tabId];
   const backendNodeId = refs?.backendNodeIdByRef[ref];
   const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
-  if (backendNodeId === undefined || refs.loaderId !== frameTree.frame.loaderId) {
+  if (
+    backendNodeId === undefined ||
+    refs.loaderId !== frameTree.frame.loaderId
+  ) {
     throw staleRef(ref);
   }
   // Fails once the element has been garbage-collected.
-  const { object } = await sendCdpCommand(tabId, "DOM.resolveNode", { backendNodeId }).catch(() => {
+  const { object } = await sendCdpCommand(tabId, "DOM.resolveNode", {
+    backendNodeId,
+  }).catch(() => {
     throw staleRef(ref);
   });
   const objectId = object.objectId!;
@@ -261,7 +314,9 @@ async function withRef<T>(tabId: number, ref: string, use: (objectId: string) =>
     }
     return await use(objectId);
   } finally {
-    await sendCdpCommand(tabId, "Runtime.releaseObject", { objectId }).catch(() => undefined);
+    await sendCdpCommand(tabId, "Runtime.releaseObject", { objectId }).catch(
+      () => undefined,
+    );
   }
 }
 
@@ -271,6 +326,10 @@ function staleRef(ref: string): ToolError {
     `${ref} is not on the page; it changed or navigated. Get fresh refs with read_page.`,
   );
 }
+
+/** devicePixelRatio is the screen's scale times the zoom level (25% to 500% in Chrome). */
+const MIN_DEVICE_PIXEL_RATIO = 0.25;
+const MAX_DEVICE_PIXEL_RATIO = 10;
 
 export interface Screenshot {
   /** Sent to the model as an image part, not as JSON text. */
@@ -287,14 +346,25 @@ export interface Screenshot {
  * A JPEG of the visible part of the page (not the browser window or the screen), at the frame's
  * size times `scale`. Measured fresh each call: scrolling and resizing change it.
  */
-export async function captureViewport(tabId: number, scale = 1): Promise<Screenshot> {
+export async function captureViewport(
+  tabId: number,
+  scale = 1,
+): Promise<Screenshot> {
   // The visible area in CSS px, and where the page is scrolled to.
-  const { cssVisualViewport: view } = await sendCdpCommand(tabId, "Page.getLayoutMetrics");
+  const { cssVisualViewport: view } = await sendCdpCommand(
+    tabId,
+    "Page.getLayoutMetrics",
+  );
   const { result } = await sendCdpCommand(tabId, "Runtime.evaluate", {
     expression: "devicePixelRatio",
     returnByValue: true,
   });
-  const devicePixelRatio = Number(result.value) || 1;
+  // The page can overwrite window.devicePixelRatio, and a tiny value would make Chrome render a
+  // huge image (the clip scale divides by it). Clamped to what real screens and zoom levels give.
+  const devicePixelRatio = Math.min(
+    Math.max(Number(result.value) || 1, MIN_DEVICE_PIXEL_RATIO),
+    MAX_DEVICE_PIXEL_RATIO,
+  );
   // The size the model sees and clicks in: the visible area shrunk to fit MAX_FRAME_EDGE.
   const frame = frameOf(view.clientWidth, view.clientHeight);
   const { data } = await sendCdpCommand(tabId, "Page.captureScreenshot", {
@@ -335,15 +405,28 @@ const MAX_JS_OUTPUT = 25_000;
  * Runs `code` in the page like the DevTools console: top-level await works and the last
  * expression's value is returned, as text. Throws JS_ERROR when the code throws, TIMEOUT after 45 s.
  */
-export async function runJavaScript(tabId: number, code: string): Promise<string> {
+export async function runJavaScript(
+  tabId: number,
+  code: string,
+): Promise<string> {
   let { result, exceptionDetails } = await evaluate(tabId, code, true);
   // Top-level `return` is a syntax error; run it again inside an async function.
-  if (exceptionDetails && errorText(exceptionDetails).includes("Illegal return")) {
-    ({ result, exceptionDetails } = await evaluate(tabId, `(async () => {\n${code}\n})()`, false));
+  if (
+    exceptionDetails &&
+    errorText(exceptionDetails).includes("Illegal return")
+  ) {
+    ({ result, exceptionDetails } = await evaluate(
+      tabId,
+      `(async () => {\n${code}\n})()`,
+      false,
+    ));
   }
   if (exceptionDetails) {
     // The message plus two stack frames.
-    throw new ToolError("JS_ERROR", errorText(exceptionDetails).split("\n").slice(0, 3).join("\n"));
+    throw new ToolError(
+      "JS_ERROR",
+      errorText(exceptionDetails).split("\n").slice(0, 3).join("\n"),
+    );
   }
   const text =
     result.type === "string"
@@ -376,7 +459,7 @@ async function evaluate(tabId: number, expression: string, replMode: boolean) {
         reject(
           new ToolError(
             "TIMEOUT",
-            "The code ran longer than 45 s. It may still be running in the page: check its effects before " +
+            `The code ran longer than ${JS_TIME_LIMIT_MS / 1000} s. It may still be running in the page: check its effects before ` +
               "running more. For long jobs, start them without await and poll a window variable.",
           ),
         ),
@@ -390,7 +473,13 @@ async function evaluate(tabId: number, expression: string, replMode: boolean) {
   }
 }
 
-function errorText(details: { text: string; exception?: { description?: string; value?: unknown } }): string {
+function errorText(details: {
+  text: string;
+  exception?: { description?: string; value?: unknown };
+}): string {
   // A thrown non-Error, such as throw "oops", has no description, only a value.
-  return details.exception?.description ?? String(details.exception?.value ?? details.text);
+  return (
+    details.exception?.description ??
+    String(details.exception?.value ?? details.text)
+  );
 }

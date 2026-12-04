@@ -8,7 +8,7 @@
 import { ToolError } from "../../shared/errors.js";
 
 /**
- *  Anthropic's docs
+ * Longest frame edge in px, taken from Anthropic's vision docs (resolution and token cost):
  * https://platform.claude.com/docs/en/build-with-claude/vision#resolution-and-token-cost
  */
 export const MAX_FRAME_EDGE = 1568;
@@ -23,14 +23,22 @@ export interface Frame {
 /** The frame for a CSS viewport: scaled so its longer edge is at most MAX_FRAME_EDGE. */
 export function frameOf(cssWidth: number, cssHeight: number): Frame {
   const ratio = Math.min(1, MAX_FRAME_EDGE / Math.max(cssWidth, cssHeight));
-  return { ratio, width: Math.round(cssWidth * ratio), height: Math.round(cssHeight * ratio) };
+  return {
+    ratio,
+    width: Math.round(cssWidth * ratio),
+    height: Math.round(cssHeight * ratio),
+  };
 }
 
 /**
  * A frame point (from the model) as a CSS point (for input events).
  * Throws BAD_ARGS for a point outside the frame, naming the frame's size.
  */
-export function toCss(frame: Frame, x: number, y: number): { x: number; y: number } {
+export function toCss(
+  frame: Frame,
+  x: number,
+  y: number,
+): { x: number; y: number } {
   if (x < 0 || y < 0 || x >= frame.width || y >= frame.height) {
     throw new ToolError(
       "BAD_ARGS",

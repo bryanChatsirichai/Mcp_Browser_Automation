@@ -25,9 +25,23 @@ import type {
   ToolName,
 } from "../shared/protocol.js";
 import { loadSettings } from "../shared/settings.js";
-import { click, cssPointOf, hover, pressKeys, scroll, typeText } from "./input/input.js";
+import {
+  click,
+  cssPointOf,
+  hover,
+  pressKeys,
+  scroll,
+  typeText,
+} from "./input/input.js";
 import type { CssPoint } from "./input/input.js";
-import { captureViewport, getPageText, readPage, refPoint, runJavaScript, setFormValue } from "./page/page.js";
+import {
+  captureViewport,
+  getPageText,
+  readPage,
+  refPoint,
+  runJavaScript,
+  setFormValue,
+} from "./page/page.js";
 import {
   checkInGroup,
   closeTab,
@@ -63,7 +77,10 @@ const handlers: Record<ToolName, Handler> = {
     const { url, tabId } = args as unknown as NavigateArgs;
     const historyStep = isHistoryStep(url);
     if (historyStep && tabId === undefined) {
-      throw new ToolError("BAD_ARGS", `navigate "${url}" needs tabId: the tab whose history to use.`);
+      throw new ToolError(
+        "BAD_ARGS",
+        `navigate "${url}" needs tabId: the tab whose history to use.`,
+      );
     }
     // Defaults to the group's first tab; the returned tabId tells the model which one.
     const id = tabId ?? (await ensureGroup())[0].id!;
@@ -110,7 +127,11 @@ const handlers: Record<ToolName, Handler> = {
       action === "double_click" ||
       action === "triple_click"
     ) {
-      await click(tabId, await targetOf(tabId, action, coordinate, ref), action);
+      await click(
+        tabId,
+        await targetOf(tabId, action, coordinate, ref),
+        action,
+      );
       return { tabId };
     }
     if (action === "hover") {
@@ -158,7 +179,16 @@ const handlers: Record<ToolName, Handler> = {
       await scroll(tabId, point, scrollDirection, scrollAmount ?? 3);
       return { tabId };
     }
-    return { tabId, ...(await captureViewport(tabId, scale)) };
+    if (action === "screenshot") {
+      return { tabId, ...(await captureViewport(tabId, scale)) };
+    }
+    // Every action is handled above. One added to ComputerArgs without a branch makes this a
+    // compile error, and a call the relay let through anyway is refused instead of guessed at.
+    const unhandled: never = action;
+    throw new ToolError(
+      "BAD_ARGS",
+      `Unknown computer action "${String(unhandled)}".`,
+    );
   },
 
   async form_input(args) {
@@ -185,9 +215,10 @@ async function targetOf(
   if (ref !== undefined && coordinate === undefined) {
     return refPoint(tabId, ref);
   }
+  const problem = coordinate === undefined ? "got neither" : "got both";
   throw new ToolError(
     "BAD_ARGS",
-    `${action} needs either coordinate: [x, y] in the full frame, or ref from read_page, not both.`,
+    `${action} needs exactly one of coordinate: [x, y] in the full frame, or ref from read_page; ${problem}.`,
   );
 }
 
@@ -240,7 +271,6 @@ export async function runTool(
   }
   await checkToolCall(tool as ToolName, args);
   log(`[flow] extension -> browser: ${tool}`);
-  // Runs the tool found above
   const data = await handler(args);
   log(`[flow] browser -> extension: ${tool} done`);
   return data;

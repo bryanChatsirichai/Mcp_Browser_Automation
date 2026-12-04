@@ -22,10 +22,16 @@ const ALLOWED_SCHEMES = [
 /** Hosts that are always blocked, subdomains not included. Comment out a line to allow it. */
 const ALWAYS_BLOCKED_HOSTS = [
   // Cloud metadata: on a cloud server it hands out the server's credentials.
+  // Limit: only these exact hosts are checked. A domain name that resolves to one of them
+  // (such as 169.254.169.254.nip.io) is not caught, because the URL check never sees the IP.
   "169.254.169.254", // AWS, Azure, Google Cloud and others
   "[::ffff:a9fe:a9fe]", // the same address written as IPv6
+  "[64:ff9b::a9fe:a9fe]", // the same address in NAT64 form
   "metadata.google.internal", // Google Cloud, by name
+  "metadata", // Google Cloud, short name
   "[fd00:ec2::254]", // AWS, over IPv6
+  "169.254.170.2", // AWS containers (ECS) credentials
+  "100.100.100.200", // Alibaba Cloud
 ];
 
 export type SitePolicy = Pick<

@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "test/pages/test_form.html"
+        ],
+        "createdAt": "2026-12-04T12:43:48.264Z",
+        "reason": "Claude triage: test fixture page for browser-tool tests; #spacer only pushes a field below the fold, not user-facing UI"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "test/pages/test_form.html"
+        ],
+        "createdAt": "2026-12-04T12:43:48.323Z",
+        "reason": "Claude triage: test fixture page for browser-tool tests, not user-facing UI"
+      }
+    ]
+  }
+}

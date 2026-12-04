@@ -49,7 +49,8 @@ const MODIFIERS: Record<string, number> = {
 
 /**
  * Types text into the focused element, key by key like a real keyboard, so pages listening for
- * keydown see it. Characters a US keyboard has no key for (emoji, Thai, accents) are inserted (drop directly) instead.
+ * keydown see it. Characters a US keyboard has no key for (emoji, Thai, accents) are inserted
+ * as text instead, with no key events.
  */
 export async function typeText(
   tabId: number,

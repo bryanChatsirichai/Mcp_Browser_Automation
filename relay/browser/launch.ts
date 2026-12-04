@@ -99,9 +99,17 @@ function startBrowser(): void {
     stdio: "ignore",
     windowsHide: true,
   });
+  // With shell: true the shell itself almost always starts, so "error" fires only if it cannot.
+  // A command that fails inside the shell (a typo in BROWSER_LAUNCH, browser not installed)
+  // shows up only as a non-zero exit code.
   child.on("error", (error) =>
     log(`[startBrowser:] launch command failed: ${error.message}`),
   );
+  child.on("exit", (code) => {
+    if (code !== 0) {
+      log(`[startBrowser:] launch command exited with code ${code}`);
+    }
+  });
   child.unref(); // the relay must not wait for the browser to exit
 }
 
