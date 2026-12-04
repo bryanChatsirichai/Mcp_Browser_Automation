@@ -47,7 +47,6 @@ export interface Call {
 export interface ErrorBody {
   code: string;
   message: string;
-  [extra: string]: unknown;
 }
 
 export type Result =
