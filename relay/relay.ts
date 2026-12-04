@@ -18,9 +18,9 @@
 
 // main() starts
 //   → log "starting"
-//   → build the server, register the 3 server rules
-//   → ask Windows to open the port (doesn't wait)
-//   → register the Ctrl+C rule
+//   → build the server, register its 3 handlers (request, upgrade, error)
+//   → ask the OS to open the port (doesn't wait)
+//   → register the Ctrl+C / SIGTERM handler
 // main() ends
 //   → port opens  → log "listening" and "browser auto-start"
 //   → relay waits
@@ -100,8 +100,8 @@ function handleRequest(req: IncomingMessage, res: ServerResponse): void {
 
 /**
  * Runs when a client asks to switch the connection to WebSocket (the extension, on /ext).
- * Only the extension gets here. Node sends a request with an `Upgrade`
- * header to this 'upgrade' event instead of to handleRequest, so it never reaches route().
+ * Node sends a request with an `Upgrade` header to this 'upgrade' event instead of to
+ * handleRequest, so it never reaches route() and must run the local-only gate itself.
  */
 function handleUpgrade(
   req: IncomingMessage,
@@ -129,8 +129,10 @@ function handleServerError(error: NodeJS.ErrnoException): void {
   process.exit(1);
 }
 
-// The route() function is the only one that runs for every HTTP request.
-// It is called by handleRequest()
+/**
+ * Answers one HTTP request: the local-only gate, then POST /mcp goes to handleMcp; anything else
+ * gets 403, 404 or 405. Called by handleRequest, which turns a throw into a 500.
+ */
 async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   // Every route passes the gate first.
   if (!isLocal(req)) {
@@ -141,8 +143,6 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     });
     return;
   }
-  // local-only gate passed: route the request to the right handler.
-  // The only valid path is /mcp.
   const path = pathOf(req);
   if (path !== "/mcp") {
     json(res, 404, { error: `Not found: ${path}` });

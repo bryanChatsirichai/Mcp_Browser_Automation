@@ -11,7 +11,8 @@ import type { ToRelay } from "../extension/src/shared/protocol.ts";
 // Local-only gate
 
 const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-const LOCAL_HOSTNAMES = new Set(["127.0.0.1", "localhost"]);
+// URL keeps the brackets on an IPv6 hostname, so ::1 appears as "[::1]".
+const LOCAL_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /** Minimal request shape, so tests can pass a plain object. */
 export type RequestLike = Pick<IncomingMessage, "headers"> & {
@@ -62,7 +63,7 @@ function hostnameOf(host: string): string {
 
 /** Every message the extension may send. `satisfies` keeps it in step with ToRelay in protocol.ts. */
 const ToRelaySchema = z.union([
-  // Short limits: these strings end up in the relay's log.
+  // browser and version are kept short because onHello (ext/socket.ts) writes them to the log.
   z.object({
     type: z.literal("hello"),
     token: z.string().max(512),

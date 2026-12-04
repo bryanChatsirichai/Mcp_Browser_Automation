@@ -24,6 +24,11 @@ test("isLocal accepts a plain local request", () => {
   );
 });
 
+test("isLocal accepts the IPv6 loopback literal as Host", () => {
+  assert.equal(isLocal(request({ host: "[::1]:8787" }, "::1")), true);
+  assert.equal(isLocal(request({ host: "[::1]" }, "::1")), true);
+});
+
 test("isLocal accepts a chrome-extension origin", () => {
   assert.equal(
     isLocal(

@@ -30,7 +30,9 @@ export const TOOLS: ToolDefinition[] = [
       createIfEmpty: z
         .boolean()
         .optional()
-        .describe("When there is no group, create one with a blank tab instead of returning an empty list."),
+        .describe(
+          "When there is no group, create one with a blank tab instead of returning an empty list.",
+        ),
     }),
   },
   {
@@ -50,7 +52,10 @@ export const TOOLS: ToolDefinition[] = [
       "Fails with NOT_IN_GROUP for any tab outside the group, including the user's own tabs and tabs already closed. " +
       "Closing the last tab removes the group; tab_open creates a new one.",
     inputSchema: z.object({
-      tabId: z.number().int().describe("Id of the tab to close, from availableTabs."),
+      tabId: z
+        .number()
+        .int()
+        .describe("Id of the tab to close, from availableTabs."),
     }),
   },
   {
@@ -69,12 +74,16 @@ export const TOOLS: ToolDefinition[] = [
       url: z
         .string()
         .min(1)
-        .describe('The URL to load, such as https://example.com or example.com, or "back" or "forward".'),
+        .describe(
+          'The URL to load, such as https://example.com or example.com, or "back" or "forward".',
+        ),
       tabId: z
         .number()
         .int()
         .optional()
-        .describe("Id of the tab to navigate, from availableTabs. Defaults to the group's first tab."),
+        .describe(
+          "Id of the tab to navigate, from availableTabs. Defaults to the group's first tab.",
+        ),
     }),
   },
   {
@@ -89,13 +98,18 @@ export const TOOLS: ToolDefinition[] = [
       "or NOT_IN_GROUP for any tab outside the group. " +
       BLOCKED,
     inputSchema: z.object({
-      tabId: z.number().int().describe("Id of the tab to read, from availableTabs."),
+      tabId: z
+        .number()
+        .int()
+        .describe("Id of the tab to read, from availableTabs."),
       offset: z
         .number()
         .int()
         .min(0)
         .optional()
-        .describe("Character to start from: the nextOffset of the previous call. Defaults to 0."),
+        .describe(
+          "Character to start from: the nextOffset of the previous call. Defaults to 0.",
+        ),
     }),
   },
   {
@@ -111,22 +125,37 @@ export const TOOLS: ToolDefinition[] = [
       "or NOT_IN_GROUP for any tab outside the group. " +
       BLOCKED,
     inputSchema: z.object({
-      tabId: z.number().int().describe("Id of the tab to read, from availableTabs."),
+      tabId: z
+        .number()
+        .int()
+        .describe("Id of the tab to read, from availableTabs."),
       filter: z
         .enum(["all", "interactive"])
         .optional()
-        .describe('"interactive": only buttons, links, inputs and other controls, without nesting. Defaults to "all".'),
-      depth: z.number().int().min(1).max(50).optional().describe("Deepest level of nesting to list. Defaults to 15."),
+        .describe(
+          '"interactive": only buttons, links, inputs and other controls, without nesting. Defaults to "all".',
+        ),
+      depth: z
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .optional()
+        .describe("Deepest level of nesting to list. Defaults to 15."),
       refId: z
         .string()
         .optional()
-        .describe("A ref from an earlier read_page, such as ref_3: list only that element and what is inside it."),
+        .describe(
+          "A ref from an earlier read_page, such as ref_3: list only that element and what is inside it.",
+        ),
       maxChars: z
         .number()
         .int()
         .min(1000)
         .optional()
-        .describe("Longer output is cut at a line, with a note. Defaults to 50,000."),
+        .describe(
+          "Longer output is cut at a line, with a note. Defaults to 50,000.",
+        ),
     }),
   },
   {
@@ -182,7 +211,9 @@ export const TOOLS: ToolDefinition[] = [
         .min(0.1)
         .max(1)
         .optional()
-        .describe("screenshot: shrink the image by this factor to save tokens. Defaults to 1."),
+        .describe(
+          "screenshot: shrink the image by this factor to save tokens. Defaults to 1.",
+        ),
       duration: z
         .number()
         .min(0)
@@ -199,7 +230,9 @@ export const TOOLS: ToolDefinition[] = [
       ref: z
         .string()
         .optional()
-        .describe("Clicks, hover and scroll: an element's ref from read_page, such as ref_6, in place of coordinate."),
+        .describe(
+          "Clicks, hover and scroll: an element's ref from read_page, such as ref_6, in place of coordinate.",
+        ),
       text: z
         .string()
         .optional()
@@ -207,7 +240,9 @@ export const TOOLS: ToolDefinition[] = [
       submitKey: z
         .string()
         .optional()
-        .describe('type_text: keys to press after typing, in press_key\'s format, such as "Enter".'),
+        .describe(
+          'type_text: keys to press after typing, in press_key\'s format, such as "Enter".',
+        ),
       keys: z
         .string()
         .optional()
@@ -247,10 +282,14 @@ export const TOOLS: ToolDefinition[] = [
       BLOCKED,
     inputSchema: z.object({
       tabId: z.number().int().describe("Id of the tab, from availableTabs."),
-      ref: z.string().describe("The field's ref from read_page, such as ref_6."),
+      ref: z
+        .string()
+        .describe("The field's ref from read_page, such as ref_6."),
       value: z
         .union([z.string(), z.number(), z.boolean(), z.array(z.string())])
-        .describe("The value to set: see the tool description for each kind of field."),
+        .describe(
+          "The value to set: see the tool description for each kind of field.",
+        ),
     }),
   },
   {
@@ -272,7 +311,9 @@ export const TOOLS: ToolDefinition[] = [
       text: z
         .string()
         .min(1)
-        .describe("The JavaScript code to run, such as document.title or await fetch('/api').then(r => r.json())."),
+        .describe(
+          "The JavaScript code to run, such as document.title or await fetch('/api').then(r => r.json()).",
+        ),
       tabId: z.number().int().describe("Id of the tab, from availableTabs."),
     }),
   },
