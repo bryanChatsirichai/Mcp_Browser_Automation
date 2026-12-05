@@ -44,17 +44,19 @@ The split of knowledge explains the code layout. Each check lives on the side th
    +---------------------------------+     +----------------------------------+
 ```
 
+The one exception is `browser_batch`: the relay checks its list and sends each step to the extension as an ordinary call ([03-relay.md](03-relay.md#browser_batch-mcpbatchts)).
+
 ## Why this shape
 
-| Decision                                         | Reason                                                                                                                                                                              | Cost                                                                   |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **The extension dials out; the relay listens**   | A Manifest V3 service worker can open a WebSocket but cannot accept connections, so the part that can listen (Node) sits in the middle.                                             | Two processes to run.                                                  |
-| **`chrome.debugger` (CDP), not content scripts** | One mechanism gives trusted input events, screenshots, the accessibility tree and script evaluation, on any site and in background tabs, with no host permissions.                  | Chrome shows a "started debugging this browser" bar while attached.    |
-| **The relay is a thin pipe**                     | Tool logic lives in one place, the extension. The relay adds only what a browser cannot do: listen on a port and label output before it reaches the model.                          | Every tool needs a schema in the relay and a handler in the extension. |
-| **Stateless MCP**                                | Each `POST /mcp` builds a fresh MCP server, answers, and discards it. No sessions to track or expire. This works because the real state lives in the browser, addressed by `tabId`. | A server object per request (cheap).                                   |
-| **One shared wire format**                       | `extension/src/shared/protocol.ts` is imported by both halves, so a change to a message fails the type check on both sides.                                                         | That file must stay free of non-erasable syntax (see below).           |
-| **One tool call at a time**                      | Mouse and key sequences from parallel calls would interleave, and two calls could each create a tab group.                                                                          | A slow call delays the ones behind it.                                 |
-| **Errors written for the model**                 | Every error has a short code and a message that says what to do next ("Get fresh refs with read_page"), because the reader is a model that acts on the text.                        | Messages must be kept accurate as behaviour changes.                   |
+| Decision                                         | Reason                                                                                                                                                                                                                                         | Cost                                                                   |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **The extension dials out; the relay listens**   | A Manifest V3 service worker can open a WebSocket but cannot accept connections, so the part that can listen (Node) sits in the middle.                                                                                                        | Two processes to run.                                                  |
+| **`chrome.debugger` (CDP), not content scripts** | One mechanism gives trusted input events, screenshots, the accessibility tree and script evaluation, on any site and in background tabs, with no host permissions.                                                                             | Chrome shows a "started debugging this browser" bar while attached.    |
+| **The relay is a thin pipe**                     | Tool logic lives in one place, the extension. The relay adds only what a browser cannot do: listen on a port and label output before it reaches the model. `browser_batch` is the one tool the relay runs itself, as a list of ordinary calls. | Every tool needs a schema in the relay and a handler in the extension. |
+| **Stateless MCP**                                | Each `POST /mcp` builds a fresh MCP server, answers, and discards it. No sessions to track or expire. This works because the real state lives in the browser, addressed by `tabId`.                                                            | A server object per request (cheap).                                   |
+| **One shared wire format**                       | `extension/src/shared/protocol.ts` is imported by both halves, so a change to a message fails the type check on both sides.                                                                                                                    | That file must stay free of non-erasable syntax (see below).           |
+| **One tool call at a time**                      | Mouse and key sequences from parallel calls would interleave, and two calls could each create a tab group.                                                                                                                                     | A slow call delays the ones behind it.                                 |
+| **Errors written for the model**                 | Every error has a short code and a message that says what to do next ("Get fresh refs with read_page"), because the reader is a model that acts on the text.                                                                                   | Messages must be kept accurate as behaviour changes.                   |
 
 ## Code map
 
@@ -65,6 +67,7 @@ relay/                          Node, run directly with no build step
   log.ts                        timestamped log lines, shortId
   mcp/server.ts                 the MCP endpoint: one server per request, runToolCall
   mcp/tools.ts                  tool names, descriptions and Zod argument schemas
+  mcp/batch.ts                  browser_batch: checks the list, runs each step through runToolCall
   ext/socket.ts                 the extension's WebSocket: hello, ping, replace, requireExtension
   ext/calls.ts                  calls waiting for a result: sendCall, timeouts, ExtensionError
   browser/launch.ts             starts the browser when a call arrives and none is connected
@@ -81,7 +84,8 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/tools/page/axtree.ts      prints the accessibility tree as text (pure)
   src/tools/input/input.ts      mouse and keyboard through CDP
   src/tools/input/frame.ts      screenshot pixels to CSS pixels (pure)
-  src/cdp/cdp.ts                the only caller of chrome.debugger: attach, send, detach
+  src/cdp/cdp.ts                the only caller of chrome.debugger: attach, send, detach, dialog events
+  src/cdp/dialogs.ts            open dialogs per tab, raceDialog, checkNoDialog (pure)
   src/policy/policy.ts          site policy: which URLs may be used (pure)
   src/popup/popup.ts, view.ts   popup logic and its text
   src/shared/                   protocol.ts (wire format), settings.ts, errors.ts, log.ts
@@ -158,5 +162,7 @@ Two `tsconfig.json` files exist because the halves target different worlds: the 
 | `computer`        | Screenshot, wait, clicks, hover, typing, keys and scrolling      |
 | `form_input`      | Sets a select, checkbox, radio, date, time or range field by ref |
 | `javascript_tool` | Runs JavaScript in the page, like the DevTools console           |
+| `handle_dialog`   | Answers an alert, confirm, prompt or leave-page dialog           |
+| `browser_batch`   | Runs up to 20 of the tools above in one call, in order           |
 
-Descriptions and argument schemas: `relay/mcp/tools.ts`. Handlers: `extension/src/tools/tools.ts`.
+Descriptions and argument schemas: `relay/mcp/tools.ts`. Handlers: `extension/src/tools/tools.ts`. `browser_batch` is defined and run in `relay/mcp/batch.ts`.

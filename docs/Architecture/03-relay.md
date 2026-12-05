@@ -1,6 +1,6 @@
 # 3. The relay
 
-A small Node server, run directly from TypeScript, that speaks MCP to the client and forwards each call to the extension. It never knows what a tool does.
+A small Node server, run directly from TypeScript, that speaks MCP to the client and forwards each call to the extension. Apart from `browser_batch`, which it splits into ordinary calls, it never knows what a tool does.
 
 ## Files
 
@@ -11,7 +11,8 @@ relay/relay.ts           entry point; nothing else starts a server
    |-- log.ts            log(), shortId()
    |
    |-- mcp/server.ts     handleMcp, buildServer, runToolCall
-   |     `-- mcp/tools.ts        TOOLS: name, description, Zod schema per tool
+   |     |-- mcp/tools.ts        TOOLS: name, description, Zod schema per tool
+   |     `-- mcp/batch.ts        BATCH_TOOL, runBatch                                  (tested)
    |
    |-- ext/socket.ts     acceptExtension, requireExtension
    |     `-- ext/calls.ts        sendCall, finishCallWithResult, failCallsOnSocket
@@ -67,6 +68,26 @@ Limit: a raw TCP forward can forge `Host` and omit `Origin`, and is not detected
 ```
 
 `runToolCall` never throws: every failure becomes an `isError` result with `Error <code>: <message>`. Browser messages are fenced; the relay's own are not. How the fence works is in [05-security.md](05-security.md).
+
+## browser_batch (`mcp/batch.ts`)
+
+Registered in `buildServer` apart from `TOOLS`, because the relay runs it instead of forwarding it.
+
+```text
+ actions: [{ name, input }, ...]   1 to 20, outer shape checked by the SDK
+        |
+        |  checkActions: trim mcp__x__ prefixes, refuse browser_batch and javascript_tool,
+        |  parse each input with its tool's own schema, require tabId for navigate
+        v
+ any problem?  -- yes -->  one isError result listing every problem; nothing runs
+        | no
+        v
+ for each step:  "Step N: tool" text part, then runToolCall(tool, args)'s parts
+                 stop at the first isError with "Stopped at step N: M of T steps were not run."
+                 (or "Stopped at step N, the last step.")
+```
+
+Each step is an ordinary `runToolCall`, so it gets the extension's guard, fencing, its own image part and its own time limit. Details: [browser-batch.md](../Status/browser-batch.md).
 
 ## The extension link (`ext/`)
 

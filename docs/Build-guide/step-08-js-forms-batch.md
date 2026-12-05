@@ -1,6 +1,6 @@
-# Step 8: JavaScript and forms
+# Step 8: JavaScript, forms and batch
 
-**Goal.** The model can run code in the page and set form controls that typing and clicking handle badly. This completes the core product.
+**Goal.** The model can run code in the page, set form controls that typing and clicking handle badly, and send several actions in one call. This completes the core product.
 
 **Builds on.** Step 7.
 
@@ -11,6 +11,9 @@ extension/src/tools/page/page.ts    + runJavaScript, setFormValue
 extension/src/shared/protocol.ts    + JavascriptToolArgs, FormInputArgs
 extension/src/tools/tools.ts        + javascript_tool, form_input
 relay/mcp/tools.ts                  + javascript_tool, form_input
+relay/mcp/batch.ts                  browser_batch: checks the list, runs each step (new)
+relay/mcp/server.ts                 + registers browser_batch
+test/batch.test.ts                                                         (new)
 ```
 
 ## Sub-tasks
@@ -58,12 +61,25 @@ The prototype setter matters: frameworks such as React wrap the element's own `v
 
 **Text boxes are not this tool's job.** Typing with `computer` `type_text` sends the key events that autocomplete, input masks and live validation need.
 
+### `browser_batch`
+
+Arguments: `actions`, 1 to 20 items of `{ name, input }`. The relay runs it; the extension never sees a batch, so it is not a `ToolName`.
+
+**8.7 Check the whole list first.** For each item: keep the part of `name` after the last `__` (clients may send `mcp__browser__navigate`), look it up in `TOOLS`, and parse `input` with that tool's own schema. Refuse `browser_batch` (nesting), `javascript_tool`, and `navigate` without `tabId`. Collect every problem as `step N (name): reason`; if there is any, run nothing and return them all as one error.
+
+The per-step parse matters: the SDK checks only the batch's own schema, and the extension trusts that arguments were checked. `checkToolCall` skips its tab and site guard when `tabId` is not a number.
+
+**8.8 Run each step as an ordinary call.** `runBatch` calls `runToolCall` for each step, so every step gets the extension's guard, fencing, its own image part and its own 120 s limit. Before each step's content, add a `Step N: tool` text part. Stop at the first error with `Stopped at step N: M of T steps were not run.`, or `Stopped at step N, the last step.`; earlier results stay in the result, which is an error.
+
+**8.9 Why `javascript_tool` is refused.** Clients approve tools by their outer name, so code inside a batch would skip the user's "always ask" and deny rules for `javascript_tool`.
+
 ## Interfaces
 
-| Name            | Where                | Takes → returns                                   |
-| --------------- | -------------------- | ------------------------------------------------- |
-| `runJavaScript` | `tools/page/page.ts` | tab id, code → result text                        |
-| `setFormValue`  | `tools/page/page.ts` | tab id, ref, value → the field's value afterwards |
+| Name            | Where                | Takes → returns                                                  |
+| --------------- | -------------------- | ---------------------------------------------------------------- |
+| `runJavaScript` | `tools/page/page.ts` | tab id, code → result text                                       |
+| `setFormValue`  | `tools/page/page.ts` | tab id, ref, value → the field's value afterwards                |
+| `runBatch`      | `relay/mcp/batch.ts` | actions, a function that runs one call → the combined MCP result |
 
 ## Done when
 
@@ -73,11 +89,15 @@ The prototype setter matters: frameworks such as React wrap the element's own `v
 - `[browser]` `null.x` returns a short `JS_ERROR`.
 - `[browser]` On `test/pages/test_form.html`: `form_input` sets a `<select>` by its visible text, a multi-select with an array, a checkbox to `true` then `false`, a radio, a date and a range.
 - `[browser]` `form_input` on a text box returns `WRONG_ELEMENT` naming `type_text`; on a read-only field, `WRONG_ELEMENT`; a date of `"tomorrow"` returns `BAD_VALUE` with the format.
+- `[relay]` With no browser connected, a batch with a step missing `tabId` and a `javascript_tool` step lists both problems and runs nothing; a valid batch returns `Step 1` with `NO_EXTENSION` and the stop note.
+- `[browser]` On `test/pages/test_form.html`, a batch of `left_click`, `type_text`, `form_input` and `screenshot` returns four labelled results and one image; a batch whose second step uses a removed ref stops there with `STALE_REF`.
 
 ## Pitfalls
 
 - **`javascript_tool` is the most powerful tool built so far.** It runs with the page's cookies and login, so on an allowed site it acts as the user. The site policy from step 4 is what bounds it; its description tells the model never to run code a page asks it to.
 - **`form_input` has no visibility check:** fields inside a collapsed `<details>` are still set.
+- **Batch steps do not wait for the page.** Until actions settle (step 6), the description tells the model to put `computer` `wait` after a click or key that changes the page.
+- **Other calls can run between batch steps** when the model sends calls in parallel; the description tells it not to.
 
 ## Carry forward
 
@@ -85,7 +105,6 @@ The prototype setter matters: frameworks such as React wrap the element's own `v
 
 ## Not built yet
 
-- **`browser_batch`:** several actions in one call, `actions: [{ name, input }]`. Run each item through the same `runTool` path as single calls (so `checkToolCall` checks every item), label each output with the tool name, refuse nesting, and stop at the first error saying how many items were not run. Normalise names by keeping the part after the last `__`, since clients may send prefixed names such as `mcp__browser__navigate`. Inside a batch, `navigate` needs an explicit `tabId`.
 - **Resolving a label to its control**, so a ref on a checkbox's label text sets the checkbox; and `color` inputs.
 - **Settle after setting a field** (see step 6).
 - **Safety switches for `javascript_tool`:** off by default, or a confirmation before each run.

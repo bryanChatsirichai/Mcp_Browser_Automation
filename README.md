@@ -6,7 +6,7 @@ Let an AI agent (Claude Code or any other MCP client) use **your own browser**: 
 
 An AI agent can write code and run commands, but on its own it cannot use a website: it cannot sign in, click through a web app, or read a page that needs your account. This project gives it that ability through the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), the standard way to give an agent new tools.
 
-It connects the agent to the **Chrome or Edge you already use**, with your logins and cookies. The agent gets nine tools (open a tab, load a page, read it, click, type, …) and works in its own tab group, alongside your normal browsing.
+It connects the agent to the **Chrome or Edge you already use**, with your logins and cookies. The agent gets eleven tools (open a tab, load a page, read it, click, type, …) and works in its own tab group, alongside your normal browsing.
 
 It is only a bridge: there is no AI model and no API key inside. The agent runs in your MCP client; this project carries its tool calls to the browser and the results back.
 
