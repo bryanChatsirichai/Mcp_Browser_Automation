@@ -5,9 +5,12 @@
 // Only this file calls chrome.debugger:
 //   sendCdpCommand        runs one CDP command on a tab, attaching first
 //   detachCdpFromAllTabs  detaches from every tab, so the debugging bar goes away
+// It also passes each tab's dialog events to dialogs.ts.
 
+import type { Protocol } from "devtools-protocol/types/protocol.js";
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping.js";
 import { ToolError } from "../shared/errors.js";
+import { dialogClosed, dialogOpened } from "./dialogs.js";
 
 type Commands = ProtocolMapping.Commands;
 
@@ -22,6 +25,27 @@ const attaching = new Map<number, Promise<void>>();
 chrome.debugger.onDetach.addListener((source) => {
   if (source.tabId !== undefined) {
     attached.delete(source.tabId);
+    // No more dialog events arrive for this tab, so a record kept now could only go stale.
+    dialogClosed(source.tabId);
+  }
+});
+
+// Dialog events, sent because attachCdpNow enables the Page domain. Registered at the top level
+// so Chrome delivers them to a service worker that it restarted.
+chrome.debugger.onEvent.addListener((source, method, params) => {
+  if (source.tabId === undefined) {
+    return;
+  }
+  if (method === "Page.javascriptDialogOpening") {
+    const { type, message, defaultPrompt } =
+      params as unknown as Protocol.Page.JavascriptDialogOpeningEvent;
+    // Chrome sends defaultPrompt, often "", for every type; it means something only for a prompt.
+    dialogOpened(
+      source.tabId,
+      type === "prompt" ? { type, message, defaultPrompt } : { type, message },
+    );
+  } else if (method === "Page.javascriptDialogClosed") {
+    dialogClosed(source.tabId);
   }
 });
 
@@ -109,6 +133,11 @@ async function attachCdpNow(tabId: number): Promise<void> {
     .sendCommand({ tabId }, "Emulation.setFocusEmulationEnabled", {
       enabled: true,
     })
+    .catch(() => undefined);
+  // Page events include the dialog events dialogs.ts needs. Without them an alert() still opens,
+  // but the tool that triggered it waits for the page until its time limit.
+  await chrome.debugger
+    .sendCommand({ tabId }, "Page.enable")
     .catch(() => undefined);
   attached.add(tabId);
 }

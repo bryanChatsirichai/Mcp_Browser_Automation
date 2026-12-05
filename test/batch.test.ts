@@ -89,3 +89,11 @@ test("runBatch stops at the first failing step", async () => {
     "Stopped at step 2: 1 of 3 steps were not run.",
   );
 });
+
+test("runBatch notes when the failing step was the last one", async () => {
+  const { runStep } = fakeRunStep(2);
+  const step: BatchAction = { name: "tabs_list", input: {} };
+  const result = await runBatch([step, step], runStep);
+  assert.equal(result.isError, true);
+  assert.equal(texts(result).at(-1), "Stopped at step 2, the last step.");
+});

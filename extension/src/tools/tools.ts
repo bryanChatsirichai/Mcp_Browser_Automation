@@ -9,7 +9,16 @@
 //   input/input.ts    mouse and keyboard input
 //   input/frame.ts    screenshot pixels to CSS pixels, for screenshots and clicks
 // axtree.ts and frame.ts make no `chrome` calls, so the tests can load them; keep it that way.
+// Native dialogs (../cdp/dialogs.ts): checkToolCall refuses a tab paused on one, runTool races
+// each tool against one opening, and handle_dialog answers it.
 
+import { sendCdpCommand } from "../cdp/cdp.js";
+import {
+  checkNoDialog,
+  dialogClosed,
+  openDialog,
+  raceDialog,
+} from "../cdp/dialogs.js";
 import { addScheme, checkUrl } from "../policy/policy.js";
 import { ToolError } from "../shared/errors.js";
 import { log } from "../shared/log.js";
@@ -17,6 +26,7 @@ import type {
   ComputerArgs,
   FormInputArgs,
   GetPageTextArgs,
+  HandleDialogArgs,
   JavascriptToolArgs,
   NavigateArgs,
   ReadPageArgs,
@@ -200,6 +210,19 @@ const handlers: Record<ToolName, Handler> = {
     const { tabId, text } = args as unknown as JavascriptToolArgs;
     return { tabId, result: await runJavaScript(tabId, text) };
   },
+
+  async handle_dialog(args) {
+    const { tabId, accept, promptText } = args as unknown as HandleDialogArgs;
+    const dialog = openDialog(tabId);
+    // Sent even with no record: after a service worker restart the record is lost while the
+    // dialog stays open. With no dialog, Chrome refuses the command and it fails as CDP_ERROR.
+    await sendCdpCommand(tabId, "Page.handleJavaScriptDialog", {
+      accept,
+      promptText,
+    });
+    dialogClosed(tabId);
+    return { tabId, accepted: accept, dialog };
+  },
 };
 
 /** The point a click, hover or scroll acts on: from coordinate or from ref, exactly one. */
@@ -244,6 +267,12 @@ async function checkToolCall(
   }
   const tab = await checkInGroup(args.tabId);
 
+  // A paused page would make the tool hang. handle_dialog answers the dialog, and tab_close
+  // stays available as a way out.
+  if (tool !== "handle_dialog" && tool !== "tab_close") {
+    checkNoDialog(args.tabId);
+  }
+
   // Every other tool: check where the tab is now. Pages redirect and links get clicked, so the
   // live URL is re-checked on every call. tab_close skips it, so the agent can always close its tab.
   if (tool !== "navigate" && tool !== "tab_close") {
@@ -271,7 +300,13 @@ export async function runTool(
   }
   await checkToolCall(tool as ToolName, args);
   log(`[flow] extension -> browser: ${tool}`);
-  const data = await handler(args);
+  // The action that opens a dialog waits for the paused page, so return the dialog instead.
+  // handle_dialog is not raced: a dialog opening right after it is reported by the next call.
+  const { tabId } = args;
+  const data =
+    typeof tabId === "number" && tool !== "handle_dialog"
+      ? await raceDialog(tabId, () => handler(args))
+      : await handler(args);
   log(`[flow] browser -> extension: ${tool} done`);
   return data;
 }

@@ -115,9 +115,13 @@ export async function runBatch(
     if (result.isError) {
       log(`[runBatch:] batch ${id}: stopped at step ${n}`);
       // Earlier replies stay in content, so the model still sees what already happened.
+      const notRun = steps.length - n;
       content.push({
         type: "text",
-        text: `Stopped at step ${n}: ${steps.length - n} of ${steps.length} steps were not run.`,
+        text:
+          notRun > 0
+            ? `Stopped at step ${n}: ${notRun} of ${steps.length} steps were not run.`
+            : `Stopped at step ${n}, the last step.`,
       });
       return { isError: true, content };
     }

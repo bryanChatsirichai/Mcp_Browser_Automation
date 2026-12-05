@@ -82,6 +82,11 @@
       <button id="confirmNow">confirm now</button>
       <button id="promptNow">prompt now</button>
       <button id="alertLater">alert in 1 s</button>
+      <p>
+        <label
+          >Alerts when "!" is typed <input id="keyDialog" type="text"
+        /></label>
+      </p>
     </section>
 
     <script>
@@ -140,6 +145,12 @@
       });
       on("confirmNow", () => log(`confirm: ${confirm("Delete this?")}`));
       on("promptNow", () => log(`prompt: ${prompt("Your name?", "default")}`));
+      document.getElementById("keyDialog").addEventListener("keydown", (e) => {
+        if (e.key === "!") {
+          alert("Key alert");
+          log("key alert closed");
+        }
+      });
       on("alertLater", () => {
         log("alert scheduled");
         setTimeout(() => {

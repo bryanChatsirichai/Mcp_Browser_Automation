@@ -317,4 +317,27 @@ export const TOOLS: ToolDefinition[] = [
       tabId: z.number().int().describe("Id of the tab, from availableTabs."),
     }),
   },
+  {
+    name: "handle_dialog",
+    description:
+      `Answer the dialog that paused the page in a tab of ${GROUP}: an alert, confirm, prompt or leave-page ` +
+      "(beforeunload) dialog. When an action opens one, its tool returns { tabId, dialog: { type, message, " +
+      "defaultPrompt }, note } instead of its usual result, and other tools on that tab fail with DIALOG_OPEN " +
+      "until it is answered. accept: true presses OK (Leave on a leave-page dialog), false presses Cancel " +
+      '(Stay); an alert only has OK. Read the message first: OK on a confirm such as "Delete this?" does what ' +
+      "it says, so accept only what the user's task calls for. promptText: the text a prompt receives with " +
+      "accept: true. Returns { tabId, accepted, dialog }. Fails with CDP_ERROR when no dialog is open, " +
+      "BLOCKED, or NOT_IN_GROUP for any tab outside the group. " +
+      BLOCKED,
+    inputSchema: z.object({
+      tabId: z.number().int().describe("Id of the tab, from availableTabs."),
+      accept: z
+        .boolean()
+        .describe("true for OK (or Leave), false for Cancel (or Stay)."),
+      promptText: z
+        .string()
+        .optional()
+        .describe("prompt only: the text to enter before pressing OK."),
+    }),
+  },
 ];
