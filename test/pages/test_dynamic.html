@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>dynamic test page</title>
+    <style>
+      body {
+        font: 16px sans-serif;
+        margin: 16px;
+      }
+      #log {
+        white-space: pre;
+        border: 1px solid #999;
+        padding: 8px;
+        min-height: 4em;
+      }
+      section {
+        border-top: 1px solid #ccc;
+        padding: 4px 0;
+      }
+      .spinner {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border: 3px solid #ccc;
+        border-top-color: #333;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Browser checks for pages that change after an action: delays, popups, dialogs.
+         Each case shows what the tools see right after the action and after a wait. -->
+    <h1>dynamic test page</h1>
+    <p>Event log:</p>
+    <div id="log"></div>
+
+    <section>
+      <h2>1. Spinner, then results (1.5 s)</h2>
+      <button id="load">Load results</button>
+      <div id="results" role="status"></div>
+    </section>
+
+    <section>
+      <h2>2. Button that appears later (1 s)</h2>
+      <button id="reveal">Show extra button</button>
+      <span id="extra"></span>
+    </section>
+
+    <section>
+      <h2>3. Navigation after a delay (1 s)</h2>
+      <button id="go">Go to the form page in 1 s</button>
+    </section>
+
+    <section>
+      <h2>4. In-page modal</h2>
+      <button id="openModal">Delete item</button>
+      <dialog id="modal">
+        <p>Delete this item?</p>
+        <button id="modalYes">Yes, delete</button>
+        <button id="modalNo">Cancel</button>
+      </dialog>
+    </section>
+
+    <section>
+      <h2>5. New tab</h2>
+      <a id="newTabLink" href="test_form.html" target="_blank"
+        >Open the form in a new tab</a
+      >
+      <button id="windowOpen">window.open the form</button>
+    </section>
+
+    <section>
+      <h2>6. Native dialogs (these block the page until answered)</h2>
+      <button id="alertNow">alert now</button>
+      <button id="confirmNow">confirm now</button>
+      <button id="promptNow">prompt now</button>
+      <button id="alertLater">alert in 1 s</button>
+    </section>
+
+    <script>
+      const log = (line) => {
+        document.getElementById("log").textContent += line + "\n";
+      };
+      const on = (id, handler) =>
+        document.getElementById(id).addEventListener("click", handler);
+
+      on("load", () => {
+        const results = document.getElementById("results");
+        results.innerHTML = '<span class="spinner"></span> Loading…';
+        log("load clicked");
+        setTimeout(() => {
+          results.textContent = "Results: 3 items found";
+          log("results shown");
+        }, 1500);
+      });
+
+      on("reveal", () => {
+        log("reveal clicked");
+        setTimeout(() => {
+          const button = document.createElement("button");
+          button.textContent = "Appeared button";
+          button.addEventListener("click", () => log("appeared clicked"));
+          document.getElementById("extra").append(button);
+          log("extra button shown");
+        }, 1000);
+      });
+
+      on("go", () => {
+        log("go clicked");
+        setTimeout(() => (location.href = "test_form.html"), 1000);
+      });
+
+      const modal = document.getElementById("modal");
+      on("openModal", () => modal.showModal());
+      on("modalYes", () => {
+        modal.close();
+        log("modal: deleted");
+      });
+      on("modalNo", () => {
+        modal.close();
+        log("modal: cancelled");
+      });
+
+      on("newTabLink", () => log("new tab link clicked"));
+      on("windowOpen", () => {
+        const opened = window.open("test_form.html");
+        log(`window.open ${opened ? "opened" : "was blocked"}`);
+      });
+
+      on("alertNow", () => {
+        alert("Saved!");
+        log("alert closed");
+      });
+      on("confirmNow", () => log(`confirm: ${confirm("Delete this?")}`));
+      on("promptNow", () => log(`prompt: ${prompt("Your name?", "default")}`));
+      on("alertLater", () => {
+        log("alert scheduled");
+        setTimeout(() => {
+          alert("Later!");
+          log("later alert closed");
+        }, 1000);
+      });
+    </script>
+  </body>
+</html>
