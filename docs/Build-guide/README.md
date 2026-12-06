@@ -56,9 +56,9 @@ Two design choices shape everything that follows:
 | 5    | [step-05-screenshots.md](step-05-screenshots.md)               | Capture and the coordinate frame                           | `computer` `screenshot`, `wait`                                | Partly  |
 | 6    | [step-06-mouse-keyboard.md](step-06-mouse-keyboard.md)         | Trusted input events                                       | `computer` clicks, `hover`, `type_text`, `press_key`, `scroll` | Partly  |
 | 7    | [step-07-read-page.md](step-07-read-page.md)                   | Page text, accessibility tree, element refs                | `get_page_text`, `read_page`                                   | Partly  |
-| 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls                             | `javascript_tool`, `form_input`                                | Partly  |
+| 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls, batches                    | `javascript_tool`, `form_input`, `browser_batch`               | Partly  |
 | 9    | [step-09-files.md](step-09-files.md)                           | File side channel, PDF, downloads, safe uploads            | `files`, `file_upload`                                         | Planned |
-| 10   | [step-10-inspect.md](step-10-inspect.md)                       | Event buffers, dialogs                                     | `inspect`                                                      | Planned |
+| 10   | [step-10-inspect.md](step-10-inspect.md)                       | Event buffers, dialogs                                     | `inspect`, `handle_dialog`                                     | Partly  |
 | 11   | [step-11-iframes.md](step-11-iframes.md)                       | Sessions and frames                                        |                                                                | Planned |
 | 12   | [step-12-remote-access.md](step-12-remote-access.md)           | Token auth, tunnels, browser auto-start                    |                                                                | Partly  |
 | 13   | [step-13-record-overlay.md](step-13-record-overlay.md)         | Video, visual feedback                                     | `record`                                                       | Planned |

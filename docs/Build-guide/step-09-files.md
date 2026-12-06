@@ -96,7 +96,7 @@ Also answer `OPTIONS /upload/...` with 204 and CORS headers (any origin; methods
 
 The last rule keeps `.env`, `.git` and `.ssh` out of reach even under an allowed root.
 
-**9.12 Checking every upload before it reaches the browser.** In `runToolCall`, before `sendCall`, look at each step: the call itself, or each item of a `browser_batch` (normalise names as step 8 describes). For every `file_upload` step:
+**9.12 Checking every upload before it reaches the browser.** In `runToolCall`, before `sendCall`, check every `file_upload` call. Each step of a `browser_batch` also goes through `runToolCall` (step 8), so batch steps are checked the same way. For every `file_upload` call:
 
 1. Resolve each path to its real path. A path that does not exist: refuse with `BLOCKED`.
 2. Check it with 9.11. Not uploadable: `BLOCKED`, naming the roots and saying the user can change them with `UPLOAD_ROOTS`.

@@ -10,6 +10,7 @@
 //   scroll      the mouse wheel at a point, up, down, left or right
 
 import { sendCdpCommand } from "../../cdp/cdp.js";
+import { dialogSince } from "../../cdp/dialogs.js";
 import { ToolError } from "../../shared/errors.js";
 import { frameOf, toCss } from "./frame.js";
 
@@ -57,23 +58,34 @@ export async function typeText(
   text: string,
   submitKey?: string,
 ): Promise<void> {
+  // A key whose handler opens a dialog stops here: the model gets the dialog, and once it is
+  // answered the rest of the text and submitKey are dropped, not typed into the page.
+  const interrupted = dialogSince(tabId);
   // One Input.insertText for the whole text would be simpler and faster, but autocomplete and
   // one-time-code boxes often react only to key presses. " " to "~" is what a US keyboard types.
   for (const char of text) {
+    if (interrupted()) {
+      return;
+    }
     if (char >= " " && char <= "~") {
       await dispatchKey(tabId, keyOf(char), 0);
     } else {
       await sendCdpCommand(tabId, "Input.insertText", { text: char });
     }
   }
-  if (submitKey !== undefined) {
+  if (submitKey !== undefined && !interrupted()) {
     await pressKeys(tabId, submitKey);
   }
 }
 
 /** Presses space-separated keys or chords in order: "Enter", "ctrl+a", "Tab Tab Enter". Throws BAD_ARGS for an unknown key. */
 export async function pressKeys(tabId: number, keys: string): Promise<void> {
+  // As in typeText: after a dialog opens, the chords left over are dropped.
+  const interrupted = dialogSince(tabId);
   for (const chord of keys.trim().split(/\s+/)) {
+    if (interrupted()) {
+      return;
+    }
     const names = chord.split("+");
     const key = keyOf(names.pop()!);
     let modifiers = 0;

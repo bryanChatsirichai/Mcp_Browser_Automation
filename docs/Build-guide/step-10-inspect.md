@@ -4,12 +4,15 @@
 
 **Builds on.** Step 8. Independent of step 9. Needs the CDP hooks from step 4's "Not built yet" list; add them first (10.1).
 
+**Built so far: dialogs (10.5)**, described in [dialogs.md](../Status/dialogs.md). `cdp.ts` enables `Page` on attach and has one `chrome.debugger.onEvent` listener for the two dialog events; when 10.1 is built, that listener becomes one of its `onEvent` listeners.
+
 ## Files
 
 ```text
 extension/src/cdp/cdp.ts                  + onAttach and onEvent hooks
+extension/src/cdp/dialogs.ts              open dialogs, raceDialog, checkNoDialog (pure)     (built)
 extension/src/tools/inspect/buffers.ts    ring buffers and their shaping (pure)     (new)
-extension/src/tools/inspect/inspect.ts    event recorder, dialogs, the inspect tool (new)
+extension/src/tools/inspect/inspect.ts    event recorder, the inspect tool          (new)
 extension/src/shared/protocol.ts          + InspectArgs
 extension/src/tools/tools.ts              + inspect
 relay/mcp/tools.ts                        + inspect
@@ -41,7 +44,7 @@ test/buffers.test.ts                                                            
 
 To find the entry to update, search from the **end** for the request id: one id repeats across the hops of a redirect, and the newest hop is the one being updated.
 
-**10.5 Dialogs.** On `Page.javascriptDialogOpening`, answer at once with `Page.handleJavaScriptDialog`: accept it, using a prompt's default text. Then add a console entry with level `dialog` and the message, so the model can see what happened. An open `alert`, `confirm` or `prompt` blocks the page and every later CDP call to it, so this cannot wait for the model.
+**10.5 Dialogs (built).** An open `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. The model decides each one, as in Playwright MCP: `runTool` races every tool with a `tabId` against `Page.javascriptDialogOpening` and returns `{ tabId, dialog, note }` if a dialog opens first; `checkToolCall` refuses other tools on that tab with `DIALOG_OPEN`; and the `handle_dialog` tool answers through `Page.handleJavaScriptDialog`. `type_text` and `press_key` drop their remaining keys once a dialog has opened. Details and browser checks: [dialogs.md](../Status/dialogs.md).
 
 **10.6 The `inspect` tool.** Arguments: `tabId`, `mode`, and optional filters. Returns plain data, which the relay fences as usual.
 
@@ -72,14 +75,13 @@ If the tab was not attached before this call, recording only starts now; add a n
 - `[browser]` `javascript_tool` with `setTimeout(() => { throw new Error('boom') })`, then `inspect errors` shows an exception.
 - `[browser]` Reload a page, then `inspect network` lists its requests with status and size; `status: 404` narrows it; `bodyOf` returns one body.
 - `[browser]` `inspect cookies` and `inspect storage` return data for a site that has some.
-- `[browser]` `javascript_tool` with `alert('x'); 'after'` returns `after` instead of hanging, and `inspect console` shows the accepted dialog.
+- `[browser]` Done for dialogs: on `test_dynamic.html`, an alert, a confirm and a prompt each return the dialog at once, other tools return `DIALOG_OPEN`, and `handle_dialog` answers them ([dialogs.md](../Status/dialogs.md#5-checks)).
 - `[browser]` On a tab never used before, the first `inspect console` includes the "Reload the tab" note.
 
 ## Pitfalls
 
 - **Unbounded buffers** grow until the worker is killed. Cap them.
 - **Returning bodies in the list** floods the model's context. List metadata; fetch one body by id.
-- **Auto-accepting answers every `confirm()` with OK**, including "Delete this?". This is a real trade-off against freezing. State it in the tool description, and consider a setting to dismiss instead.
 - **`cookies` includes `httpOnly` cookies.** Together with `javascript_tool`, this gives a fooled model the user's session on any allowed site. The allowed list is the control.
 
 ## Carry forward

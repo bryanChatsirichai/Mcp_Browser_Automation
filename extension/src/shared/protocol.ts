@@ -19,7 +19,8 @@ export type ToolName =
   | "read_page"
   | "computer"
   | "form_input"
-  | "javascript_tool";
+  | "javascript_tool"
+  | "handle_dialog";
 
 export interface Hello {
   type: "hello";
@@ -144,6 +145,14 @@ export interface JavascriptToolArgs {
   tabId: number;
   /** The JavaScript code to run. */
   text: string;
+}
+
+export interface HandleDialogArgs {
+  tabId: number;
+  /** true presses OK (Leave on a leave-page dialog), false presses Cancel (Stay). */
+  accept: boolean;
+  /** prompt only: the text the page receives when accept is true. */
+  promptText?: string;
 }
 
 /**

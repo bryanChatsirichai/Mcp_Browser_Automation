@@ -1,5 +1,6 @@
 // The MCP side of the relay. Every tool is forwarded unchanged to the extension: the relay
 // validates the arguments (tools.ts) but does not know what any tool does.
+// browser_batch (batch.ts) is the exception: the relay runs it as a list of ordinary calls.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -15,6 +16,7 @@ import { ExtensionError, sendCall } from "../ext/calls.ts";
 import { requireExtension } from "../ext/socket.ts";
 import { fence } from "../relay-lib.ts";
 import { log, shortId } from "../log.ts";
+import { BATCH_TOOL, runBatch } from "./batch.ts";
 import { TOOLS } from "./tools.ts";
 
 export const VERSION: string = JSON.parse(
@@ -59,7 +61,7 @@ export async function handleMcp(
 }
 
 function buildServer(): McpServer {
-  log(`[buildServer:] MCP server v${VERSION} with ${TOOLS.length} tools`);
+  log(`[buildServer:] MCP server v${VERSION} with ${TOOLS.length + 1} tools`);
   const mcpServer = new McpServer(
     { name: "browser-bridge", version: VERSION },
     { instructions: INSTRUCTIONS },
@@ -75,6 +77,17 @@ function buildServer(): McpServer {
       (args) => runToolCall(tool.name, args),
     );
   }
+  // Registered apart from TOOLS: it runs in the relay, and each step is an ordinary runToolCall.
+  // actions is the model's list of steps (BatchAction in batch.ts), its outer shape already
+  // checked by the SDK, e.g. [{ name: "computer", input: { action: "screenshot", tabId: 12 } }].
+  mcpServer.registerTool(
+    BATCH_TOOL.name,
+    {
+      description: BATCH_TOOL.description + PAGE_NOTE,
+      inputSchema: BATCH_TOOL.inputSchema,
+    },
+    ({ actions }) => runBatch(actions, runToolCall),
+  );
   return mcpServer;
 }
 

@@ -25,6 +25,7 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
         +----------+----------+----------------------+
                    |
              cdp/cdp.ts                the only caller of chrome.debugger
+             cdp/dialogs.ts            open dialogs per tab (pure), fed by cdp.ts
 ```
 
 `shared/` sits beside all of these: `protocol.ts` (wire format and argument types), `settings.ts` (storage), `errors.ts` (`ToolError`), `log.ts`.
@@ -61,6 +62,9 @@ The alarm is created only when missing, because `alarms.create` with an existing
  checkInGroup(tabId)  --------- not in group --> NOT_IN_GROUP
         |
         v
+ dialog open on the tab?  ----- yes, and the tool is not handle_dialog or tab_close --> DIALOG_OPEN
+        |
+        v
  tool is navigate or tab_close?  -- yes --> done   (tab_close is always allowed, to escape a blocked page)
         |
         v
@@ -68,6 +72,8 @@ The alarm is created only when missing, because `alarms.create` with an existing
 ```
 
 The current URL is checked on every call because pages redirect and links get clicked between calls.
+
+**Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` except `handle_dialog` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/dialogs.md).
 
 **`computer`** maps each action to a function and checks the arguments only one action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`. The final branch is typed `never`, so an action added to `ComputerArgs` without a branch fails to compile.
 
@@ -81,6 +87,8 @@ Every other file reaches Chrome's debugger through two functions:
 | `detachCdpFromAllTabs()`                | Waits for attaches in progress, then detaches from every tab (on Disconnect)     |
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
+
+**Dialog events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`. One `chrome.debugger.onEvent` listener, registered at the top level, passes them to `dialogs.ts`; `onDetach` clears the tab's record.
 
 ## The tab group (`tools/tabs/tabs.ts`)
 
