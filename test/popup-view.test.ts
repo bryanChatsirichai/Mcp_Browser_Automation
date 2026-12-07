@@ -7,11 +7,11 @@ import {
   STATUS_COPY,
 } from "../extension/dist/popup/view.js";
 
-test("JAVASCRIPT_SUMMARY: names each JavaScript setting on the collapsed row", () => {
+test('JAVASCRIPT_SUMMARY: names each choice on the collapsed "Run code on websites" row', () => {
   assert.deepEqual(JAVASCRIPT_SUMMARY, {
-    off: "off",
-    ask: "ask every time",
-    allow: "runs without asking",
+    off: "never",
+    ask: "asks first",
+    allow: "always allowed",
   });
 });
 

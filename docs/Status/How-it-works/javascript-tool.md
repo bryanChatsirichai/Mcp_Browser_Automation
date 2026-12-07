@@ -165,7 +165,7 @@ Every other tool does what a user could do by hand. This one runs any code the m
 
 ### The JavaScript setting
 
-A setting in the extension popup decides whether the code runs: **Off**, **Ask every time** (the default: a window shows the site and the code, and nothing runs until the user presses **Allow once**) or **Allow without asking**. How it works, and its checks: [javascript-approval.md](javascript-approval.md).
+A setting in the extension popup decides whether the code runs, **Run code on websites**: **Never**, **Ask me first** (the default: a window shows the site and the code, and nothing runs until the user presses **Allow once**) or **Always allow**. How it works, and its checks: [javascript-approval.md](javascript-approval.md).
 
 ### What else limits it
 
@@ -176,8 +176,8 @@ A setting in the extension popup decides whether the code runs: **Off**, **Ask e
 ### What does not limit it
 
 - **Where the code sends the tab.** The URL check runs before each call, so code can navigate to a blocked site (`location.href = ...`); only the _next_ call is refused. A link click with `computer` has the same gap.
-- **What allowed code does.** After an Allow, or under "Allow without asking", the code can do anything the page can on that site. If a page tricks the model, for example with hidden instructions in its text, this tool turns that into real actions. [05-security.md](../../Architecture/05-security.md) says the same.
-- **Other programs on the computer, under "Allow without asking".** The relay does not check who calls it yet (step 12), so any local program that reaches it can run code. Under "Ask every time" the window still asks.
+- **What allowed code does.** After an Allow, or under "Always allow", the code can do anything the page can on that site. If a page tricks the model, for example with hidden instructions in its text, this tool turns that into real actions. [05-security.md](../../Architecture/05-security.md) says the same.
+- **Other programs on the computer, under "Always allow".** The relay does not check who calls it yet (step 12), so any local program that reaches it can run code. Under "Ask me first" the window still asks.
 
 ## 7. Browser checks
 

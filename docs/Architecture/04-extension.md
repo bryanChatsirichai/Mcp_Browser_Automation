@@ -79,7 +79,7 @@ The alarm is created only when missing, because `alarms.create` with an existing
 
 The current URL is checked on every call because pages redirect and links get clicked between calls.
 
-**JavaScript approval.** With the JavaScript setting on "Ask every time", `runTool` calls `askBeforeRunning` between `checkToolCall` and the handler. It opens the approval window (`approval/window.ts`), waits for the user's Allow, then runs `checkToolCall` again and checks the tab is still on the site the user was shown, because the wait can last a minute. The wait ends after 60 s, or earlier when the call's budget would run out; `calls.ts` passes that deadline to `runTool`. Details: [javascript-approval.md](../Status/How-it-works/javascript-approval.md).
+**JavaScript approval.** With the JavaScript setting on "Ask me first", `runTool` calls `askBeforeRunning` between `checkToolCall` and the handler. It opens the approval window (`approval/window.ts`), waits for the user's Allow, then runs `checkToolCall` again and checks the tab is still on the site the user was shown, because the wait can last a minute. The wait ends after 60 s, or earlier when the call's budget would run out; `calls.ts` passes that deadline to `runTool`. Details: [javascript-approval.md](../Status/How-it-works/javascript-approval.md).
 
 **Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` except `handle_dialog` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/How-it-works/dialogs.md).
 
@@ -201,13 +201,13 @@ All input goes through CDP `Input.*` events, which pages treat as trusted, unlik
 
 **`shared/settings.ts`** keeps two stores with different lifetimes: settings in `storage.local` survive a browser restart; the connection status in `storage.session` does not, since the worker writes a fresh one after reconnecting. Stored settings are merged over the defaults, so a setting added later has a value for existing users.
 
-**The popup** (`pages/popup.html`, `src/popup/popup.ts`) runs fresh on every open and never messages the worker. It shows the connection as a small diagram and a status line, the two start-up commands with Copy buttons, the site lists, the JavaScript setting and the window choice. It writes settings, and re-renders when either store changes.
+**The popup** (`pages/popup.html`, `src/popup/popup.ts`) runs fresh on every open and never messages the worker. It shows the connection as a small diagram and a status line, the two start-up commands with Copy buttons, the site lists, the JavaScript setting ("Run code on websites") and the window choice. It writes settings, and re-renders when either store changes.
 
 | Popup action                          | Saved                                           | Effect                                        |
 | ------------------------------------- | ----------------------------------------------- | --------------------------------------------- |
 | Connect, Reconnect, Disconnect        | `enabled`, `url`, `connectNonce + 1`            | The worker reconnects or disconnects          |
 | Change the tab window                 | `tabWindow`, `enabled: false`                   | Disconnects; press Connect to resume with it  |
 | Edit the site lists, toggle `file://` | `blockedSites`, `allowedSites`, `allowFileUrls` | Applies from the next tool call; no reconnect |
-| Choose the JavaScript setting         | `javascriptMode`                                | Applies from the next tool call; no reconnect |
+| Choose "Run code on websites"         | `javascriptMode`                                | Applies from the next tool call; no reconnect |
 
 Each save updates the popup's copy of the settings at once (`saveChange`), so a second change made immediately after builds on the first instead of undoing it. A site list containing an entry that is not a site is not saved at all, because dropping the bad entry could empty the allowed list, and an empty allowed list allows every site.

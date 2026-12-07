@@ -88,12 +88,15 @@ export function deniedError(reason: Refusal): ToolError {
   );
 }
 
-/** JS_OFF: the user turned javascript_tool off in the popup. */
+/**
+ * JS_OFF: the user set javascript_tool to Never in the popup. The model passes the option names
+ * on to the user, so they must match popup.html.
+ */
 export function javascriptOffError(): ToolError {
   return new ToolError(
     "JS_OFF",
-    "The user turned JavaScript off in the Browser Bridge popup, so javascript_tool cannot run. " +
-      'Tell the user: to use it, they choose "Ask every time" or "Allow without asking" under JavaScript in the popup. ' +
+    'The user set "Run code on websites" in the Browser Bridge popup to "Never", so javascript_tool cannot run. ' +
+      'Tell the user: to use it, they choose "Ask me first" or "Always allow" under "Run code on websites" in the popup. ' +
       "Until then, do not work around it with other tools.",
   );
 }

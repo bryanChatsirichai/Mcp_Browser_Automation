@@ -50,11 +50,14 @@ export function siteAccessSummary(
   ].join(" · ");
 }
 
-/** The JavaScript setting as shown on the collapsed "JavaScript" row. */
+/**
+ * The JavaScript setting as shown on the collapsed "Run code on websites" row. The option names
+ * are repeated in the JS_OFF message (approval.ts) and the tool description (relay/mcp/tools.ts).
+ */
 export const JAVASCRIPT_SUMMARY: Record<JavaScriptMode, string> = {
-  off: "off",
-  ask: "ask every time",
-  allow: "runs without asking",
+  off: "never",
+  ask: "asks first",
+  allow: "always allowed",
 };
 
 /** The command that registers the relay's /mcp endpoint with Claude Code, for every project. */

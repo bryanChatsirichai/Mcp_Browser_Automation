@@ -9,6 +9,7 @@ import type { ApprovalMessage, ApprovalRequest } from "./approval.js";
 const ALLOW_DELAY_MS = 1_000;
 
 const id = new URLSearchParams(location.search).get("id") ?? "";
+const titleText = document.querySelector<HTMLElement>("#title")!;
 const siteText = document.querySelector<HTMLElement>("#site")!;
 const urlText = document.querySelector<HTMLElement>("#url")!;
 const codeText = document.querySelector<HTMLElement>("#code")!;
@@ -28,6 +29,7 @@ if (request) {
 
 function show(request: ApprovalRequest): void {
   // textContent, never HTML: the URL comes from the page and the code from the model.
+  titleText.textContent = `Let the agent run code on ${hostOf(request.url)}?`;
   siteText.textContent = originOf(request.url);
   urlText.textContent = request.url || "(blank page)";
   codeText.textContent = request.code;
@@ -73,6 +75,15 @@ function end(message: string): void {
   countdown.textContent = message;
   allowButton.disabled = true;
   denyButton.disabled = true;
+}
+
+/** "example.com" for a page on it, for the title; "this site" when the URL has no host. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || "this site";
+  } catch {
+    return "this site";
+  }
 }
 
 /** "https://example.com" for a page on it; the URL itself when it has no origin. */

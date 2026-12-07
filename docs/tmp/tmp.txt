@@ -41,7 +41,7 @@ NEXT, IN ORDER
 --------------
 #  What                              Why / notes
 1  javascript_tool safety switch     DONE on branch feature/javascript-approval (not committed):
-                                     popup setting Off / Ask every time (default) / Allow without asking;
+                                     popup setting "Run code on websites": Never / Ask me first (default) / Always allow;
                                      approval window in Chrome. Checked in Chrome 2026-12-07.
                                      Doc: docs/Status/How-it-works/javascript-approval.md
 2  Settle (wait for the page)        Today a click returns before the page changes, so the agent needs

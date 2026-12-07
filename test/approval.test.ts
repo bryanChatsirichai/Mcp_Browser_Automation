@@ -70,10 +70,14 @@ test("deniedError says why the code did not run, and not to retry or work around
   }
 });
 
-test("javascriptOffError points the user to the popup setting", () => {
+test("javascriptOffError points the user to the popup setting by its visible names", () => {
   const error = javascriptOffError();
   assert.equal(error.code, "JS_OFF");
-  assert.match(error.message, /Browser Bridge popup/);
+  assert.match(
+    error.message,
+    /"Run code on websites" in the Browser Bridge popup/,
+  );
+  assert.match(error.message, /"Ask me first" or "Always allow"/);
   assert.match(error.message, /do not work around it with other tools/);
 });
 
