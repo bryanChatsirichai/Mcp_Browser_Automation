@@ -124,8 +124,8 @@ What protects you:
 What it does **not** protect against:
 
 - **Prompt injection is reduced, not solved.** A page can still contain text written to steer the agent; text inside screenshots is not labelled at all.
-- **Nothing asks before acting.** The agent clicks, types and submits without confirmation.
-- **`javascript_tool` runs as you**, with your cookies, on any allowed site.
+- **Little asks before acting.** The agent clicks, types and submits without confirmation. Only `javascript_tool` asks: by default a window shows the code, and nothing runs until you press Allow (popup › JavaScript: Off, Ask every time, Allow without asking).
+- **Allowed JavaScript runs as you**, with your cookies, on that site.
 - **Any program on this computer can use the relay.** Token authentication is not built yet.
 - **Private and intranet addresses are allowed** unless you use the allowed list, and a redirect to a blocked site loads before the next call is refused.
 
@@ -154,6 +154,7 @@ extension/             the browser extension (TypeScript, compiled to dist/)
   src/tools/           tool handlers; tabs/ (the tab group), page/ (reading,
                        screenshots, forms, JavaScript), input/ (mouse and keyboard)
   src/policy/          the site policy: which URLs are allowed
+  src/approval/        the window where you allow or deny a javascript_tool run
   src/cdp/             the Chrome DevTools Protocol link to each tab
   src/popup/           the popup window
   src/shared/          wire format, settings, errors

@@ -13,7 +13,8 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
   connection/calls.ts         one call at a time, within a 120 s budget
         |
   tools/tools.ts              one handler per tool; checkToolCall runs before every handler
-        |
+        |                     approval/window.ts: javascript_tool's approval window
+        |                     (approval.ts: waiting requests, pure; page.ts: the window's page)
         +---------------------+----------------------+----------------------+
         |                     |                      |                      |
   tools/tabs/tabs.ts    tools/page/page.ts     tools/input/input.ts   policy/policy.ts
@@ -39,6 +40,8 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
 | Browser start (`runtime.onStartup`) | Connect, unless the last close needs the user (refused or replaced)                             |
 | Alarm `reconnect`, every 30 s       | The same; it also restarts a worker Chrome had stopped                                          |
 | `storage.local` settings change     | Reconnect if a connection field changed; on Disconnect, also detach the debugger from every tab |
+| `runtime.onMessage`                 | The approval window's page fetches its request and sends the user's answer                      |
+| `windows.onRemoved`                 | An approval window closed by the user refuses its run                                           |
 
 The alarm is created only when missing, because `alarms.create` with an existing name restarts its countdown.
 
@@ -53,6 +56,9 @@ The alarm is created only when missing, because `alarms.create` with an existing
 **`checkToolCall`, before every handler:**
 
 ```text
+ javascript_tool, setting Off?  -- yes --> JS_OFF
+        |
+        v
  navigate with a URL?  -------- yes -->  checkUrl(target)          (back/forward: checked later,
         |                                                            once the history entry is known)
         v
@@ -73,7 +79,9 @@ The alarm is created only when missing, because `alarms.create` with an existing
 
 The current URL is checked on every call because pages redirect and links get clicked between calls.
 
-**Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` except `handle_dialog` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/dialogs.md).
+**JavaScript approval.** With the JavaScript setting on "Ask every time", `runTool` calls `askBeforeRunning` between `checkToolCall` and the handler. It opens the approval window (`approval/window.ts`), waits for the user's Allow, then runs `checkToolCall` again and checks the tab is still on the site the user was shown, because the wait can last a minute. The wait ends after 60 s, or earlier when the call's budget would run out; `calls.ts` passes that deadline to `runTool`. Details: [javascript-approval.md](../Status/How-it-works/javascript-approval.md).
+
+**Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` except `handle_dialog` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/How-it-works/dialogs.md).
 
 **`computer`** maps each action to a function and checks the arguments only one action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`. The final branch is typed `never`, so an action added to `ComputerArgs` without a branch fails to compile.
 
@@ -193,12 +201,13 @@ All input goes through CDP `Input.*` events, which pages treat as trusted, unlik
 
 **`shared/settings.ts`** keeps two stores with different lifetimes: settings in `storage.local` survive a browser restart; the connection status in `storage.session` does not, since the worker writes a fresh one after reconnecting. Stored settings are merged over the defaults, so a setting added later has a value for existing users.
 
-**The popup** (`pages/popup.html`, `src/popup/popup.ts`) runs fresh on every open and never messages the worker. It shows the connection as a small diagram and a status line, the two start-up commands with Copy buttons, the site lists and the window choice. It writes settings, and re-renders when either store changes.
+**The popup** (`pages/popup.html`, `src/popup/popup.ts`) runs fresh on every open and never messages the worker. It shows the connection as a small diagram and a status line, the two start-up commands with Copy buttons, the site lists, the JavaScript setting and the window choice. It writes settings, and re-renders when either store changes.
 
 | Popup action                          | Saved                                           | Effect                                        |
 | ------------------------------------- | ----------------------------------------------- | --------------------------------------------- |
 | Connect, Reconnect, Disconnect        | `enabled`, `url`, `connectNonce + 1`            | The worker reconnects or disconnects          |
 | Change the tab window                 | `tabWindow`, `enabled: false`                   | Disconnects; press Connect to resume with it  |
 | Edit the site lists, toggle `file://` | `blockedSites`, `allowedSites`, `allowFileUrls` | Applies from the next tool call; no reconnect |
+| Choose the JavaScript setting         | `javascriptMode`                                | Applies from the next tool call; no reconnect |
 
 Each save updates the popup's copy of the settings at once (`saveChange`), so a second change made immediately after builds on the first instead of undoing it. A site list containing an entry that is not a site is not saved at all, because dropping the bad entry could empty the allowed list, and an empty allowed list allows every site.

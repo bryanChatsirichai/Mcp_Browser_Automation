@@ -45,11 +45,10 @@ This covers the whole relay without a browser, and an agent can run it.
 | Link-local addresses           | Only listed metadata hosts blocked | Block `169.254.0.0/16` and `fe80::/10`                                                                                     |
 | Iframes                        | Not policy-checked (step 11)       | Skip frames whose URL fails `checkUrl` while reading                                                                       |
 | JavaScript dialogs             | Always accepted (step 10)          | A setting to dismiss, or to accept only `alert`                                                                            |
-| Confirmation                   | Never asks                         | A per-site "ask first" mode, or a read-only mode without clicks, typing, `form_input`, `javascript_tool` and `file_upload` |
-| `javascript_tool`              | Always available                   | Off by default, or ask before each run                                                                                     |
+| Confirmation                   | Only `javascript_tool` asks        | A per-site "ask first" mode, or a read-only mode without clicks, typing, `form_input`, `javascript_tool` and `file_upload` |
 | Parallelism                    | One global queue                   | A queue per tab                                                                                                            |
 
-**14.7 Keep the README honest.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list: prompt injection is reduced, not solved; screenshots are not fenced; nothing asks before acting; a redirect to a blocked site loads before the next call is stopped; requests a page makes itself are not checked. [docs/Architecture/05-security.md](../Architecture/05-security.md) keeps the full list.
+**14.7 Keep the README honest.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list: prompt injection is reduced, not solved; screenshots are not fenced; nothing but `javascript_tool` asks before acting; a redirect to a blocked site loads before the next call is stopped; requests a page makes itself are not checked. [docs/Architecture/05-security.md](../Architecture/05-security.md) keeps the full list.
 
 ## Release checklist
 

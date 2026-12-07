@@ -1,17 +1,17 @@
 # javascript_tool: how it works
 
-`javascript_tool` runs JavaScript in one of the agent's tabs and returns the result, like typing into the DevTools console. It follows [step 8 of the build guide](../Build-guide/step-08-js-forms-batch.md).
+`javascript_tool` runs JavaScript in one of the agent's tabs and returns the result, like typing into the DevTools console. It follows [step 8 of the build guide](../../Build-guide/step-08-js-forms-batch.md).
 
-Code: `runJavaScript` in [page.ts](../../extension/src/tools/page/page.ts), the `javascript_tool` handler in [tools.ts](../../extension/src/tools/tools.ts), and the definition the model sees in [relay/mcp/tools.ts](../../relay/mcp/tools.ts).
+Code: `runJavaScript` in [page.ts](../../../extension/src/tools/page/page.ts), the `javascript_tool` handler in [tools.ts](../../../extension/src/tools/tools.ts), and the definition the model sees in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts). Whether the code may run at all, and the window where the user allows it: [javascript-approval.md](javascript-approval.md).
 
-**Status:** done, checked in Chrome on 2026-12-01 ([results](#7-browser-checks)). The safety switches in [Security](#6-security) are not built yet.
+**Status:** done, checked in Chrome on 2026-12-01 ([results](#7-browser-checks)).
 
 ## The idea in four lines
 
 1. **Send code:** the model sends JavaScript as text, with a `tabId`.
 2. **Run it:** the extension runs the code in the page through CDP `Runtime.evaluate`.
 3. **Return the result:** the value of the last expression comes back as text.
-4. **Stay safe:** it is the most powerful tool here, so it needs a time limit and a way to turn it off.
+4. **Stay safe:** it is the most powerful tool here, so it has a time limit, and a setting that turns it off or asks the user before each run.
 
 Contents:
 
@@ -67,11 +67,11 @@ Prefer the other tools when they work: they act like a real user, so the page se
 
 Nothing in this project writes the code or chooses the tool. Three things guide the model:
 
-| What                                                                   | Tells the model                                                                                                                                                  |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The tool description in [relay/mcp/tools.ts](../../relay/mcp/tools.ts) | **When** to use `javascript_tool`: to pull out data or check page state, not to click or type.                                                                   |
-| The model's own knowledge                                              | **How** to write the JavaScript.                                                                                                                                 |
-| What it has already seen of the page                                   | **What** to target: `read_page`, `get_page_text` and screenshots show it the page's buttons, class names and text, so it can aim code at them, such as `.price`. |
+| What                                                                      | Tells the model                                                                                                                                                  |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The tool description in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts) | **When** to use `javascript_tool`: to pull out data or check page state, not to click or type.                                                                   |
+| The model's own knowledge                                                 | **How** to write the JavaScript.                                                                                                                                 |
+| What it has already seen of the page                                      | **What** to target: `read_page`, `get_page_text` and screenshots show it the page's buttons, class names and text, so it can aim code at them, such as `.price`. |
 
 If the code fails or returns the wrong thing, the error or result tells the model what went wrong, and it fixes the code and runs it again. Code written without reading the page first often guesses a selector that does not exist.
 
@@ -95,7 +95,7 @@ model ◄── relay ◄── extension ◄── result ───┘
 | `returnByValue: true` | Returns the value as JSON, not a handle to an object in the page.     |
 | `userGesture: true`   | Lets code do things that need a user action, such as opening a popup. |
 
-`returnByValue` and the `exceptionDetails` check work as in `setFormValue` in [page.ts](../../extension/src/tools/page/page.ts).
+`returnByValue` and the `exceptionDetails` check work as in `setFormValue` in [page.ts](../../../extension/src/tools/page/page.ts).
 
 ### REPL mode
 
@@ -123,11 +123,11 @@ Models often write `return x`, which is a syntax error at the top level. When th
 
 CDP sets no time limit by default. The limit is this project's choice.
 
-| Limit                     | Where                                                                              | Value |
-| ------------------------- | ---------------------------------------------------------------------------------- | ----- |
-| `javascript_tool`         | `JS_TIME_LIMIT_MS` in [page.ts](../../extension/src/tools/page/page.ts)            | 45 s  |
-| One call in the extension | `CALL_BUDGET_MS` in [connection/calls.ts](../../extension/src/connection/calls.ts) | 120 s |
-| One call in the relay     | `CALL_TIMEOUT_MS` in [relay/ext/calls.ts](../../relay/ext/calls.ts)                | 180 s |
+| Limit                     | Where                                                                                 | Value |
+| ------------------------- | ------------------------------------------------------------------------------------- | ----- |
+| `javascript_tool`         | `JS_TIME_LIMIT_MS` in [page.ts](../../../extension/src/tools/page/page.ts)            | 45 s  |
+| One call in the extension | `CALL_BUDGET_MS` in [connection/calls.ts](../../../extension/src/connection/calls.ts) | 120 s |
+| One call in the relay     | `CALL_TIMEOUT_MS` in [relay/ext/calls.ts](../../../relay/ext/calls.ts)                | 180 s |
 
 45 s stays well under the call limits, so the model gets a clear timeout message, not a general `TIMEOUT`.
 
@@ -163,30 +163,25 @@ There is no `offset` input, unlike `get_page_text`: the model writes the code, s
 
 Every other tool does what a user could do by hand. This one runs any code the model writes, **as the user**, on any site the policy allows. It can read anything the user is signed in to and send requests as them.
 
-What already limits it:
+### The JavaScript setting
+
+A setting in the extension popup decides whether the code runs: **Off**, **Ask every time** (the default: a window shows the site and the code, and nothing runs until the user presses **Allow once**) or **Allow without asking**. How it works, and its checks: [javascript-approval.md](javascript-approval.md).
+
+### What else limits it
 
 - `checkToolCall` refuses tabs outside the "MCP Browser" group.
-- The tab's current URL is checked against the site policy before every call.
+- The tab's current URL is checked against the site policy before every call, and again after an Allow.
+- It is refused inside `browser_batch`: Claude Code approves tools by their outer name, so a batched call would skip a Claude Code ask rule for this tool ([javascript-approval.md](javascript-approval.md#claude-codes-own-prompt)).
 
-What does **not** limit it:
+### What does not limit it
 
 - **Where the code sends the tab.** The URL check runs before each call, so code can navigate to a blocked site (`location.href = ...`); only the _next_ call is refused. A link click with `computer` has the same gap.
-- **Anything the code does on an allowed site.**
-
-More on the second point: If a page tricks the model, for example with hidden instructions in its text, this tool turns that into real actions. [05-security.md](../Architecture/05-security.md) says the same.
-
-Two safety switches are planned, **not built**:
-
-| Switch         | What it does                                                                                                                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Always ask     | The relay marks the tool with `_meta: { "anthropic/requiresUserInteraction": true }`, so Claude Code shows the code and asks before every run, even in auto mode. Which Claude Code versions honour this is not checked. |
-| Off by default | A popup checkbox, "Allow the agent to run JavaScript". While it is off, the tool refuses with a message asking the user to turn it on.                                                                                   |
-
-Until they exist, users can add `"ask": ["mcp__<server name>__javascript_tool"]` to `permissions` in their Claude Code settings, where the server name is the one given to `claude mcp add`: `mcp__browser__javascript_tool` for the command in the [README](../../README.md).
+- **What allowed code does.** After an Allow, or under "Allow without asking", the code can do anything the page can on that site. If a page tricks the model, for example with hidden instructions in its text, this tool turns that into real actions. [05-security.md](../../Architecture/05-security.md) says the same.
+- **Other programs on the computer, under "Allow without asking".** The relay does not check who calls it yet (step 12), so any local program that reaches it can run code. Under "Ask every time" the window still asks.
 
 ## 7. Browser checks
 
-Run in Chrome on 2026-12-01 on [test/pages/test_ref.html](../../test/pages/test_ref.html), through the relay.
+Run in Chrome on 2026-12-01 on [test/pages/test_ref.html](../../../test/pages/test_ref.html), through the relay.
 
 | Check                                                | Result                                                                                       |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -203,6 +198,8 @@ Run in Chrome on 2026-12-01 on [test/pages/test_ref.html](../../test/pages/test_
 | `throw "plain string"`                               | ✅ `JS_ERROR: plain string`                                                                  |
 | A DOM element, `new Map(...)`                        | ✅ `{}`, as the description says; `[...map]` returns `[["a",1]]`                             |
 | A tab sent to `metadata.google.internal` by the code | ✅ The next call returns `BLOCKED`                                                           |
+
+The JavaScript setting and the approval window have their own checks: [javascript-approval.md](javascript-approval.md#9-checks).
 
 ## 8. Background: evaluate vs callFunctionOn
 
@@ -230,6 +227,6 @@ Runtime.callFunctionOn({
 }); // → that checkbox is ticked
 ```
 
-**`this` comes from `objectId`.** Our code never sets `this`. Chrome runs the function with `this` set to the element `objectId` names, like JavaScript's `check.call(box)`. Same element, two names: `objectId` outside the page, `this` inside the function. In this project, `withRef` in [page.ts](../../extension/src/tools/page/page.ts) turns a ref from `read_page` into an `objectId`, checks the element is still on the page, and releases the handle afterwards.
+**`this` comes from `objectId`.** Our code never sets `this`. Chrome runs the function with `this` set to the element `objectId` names, like JavaScript's `check.call(box)`. Same element, two names: `objectId` outside the page, `this` inside the function. In this project, `withRef` in [page.ts](../../../extension/src/tools/page/page.ts) turns a ref from `read_page` into an `objectId`, checks the element is still on the page, and releases the handle afterwards.
 
 **Input goes in `arguments`, not the code.** With `evaluate`, a value has to be pasted into the code text, and a value such as `'); doSomethingBad(); ('` can break out and run as code. `callFunctionOn` keeps the two apart, so our own functions always take values through `arguments`.

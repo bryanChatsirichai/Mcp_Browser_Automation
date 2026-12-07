@@ -104,6 +104,7 @@ extension/
     tools/input/input.ts          mouse and keyboard                                         step 6
     tools/page/page.ts            text, tree, refs, forms, screenshots, JavaScript           steps 5, 7, 8
     tools/page/axtree.ts          prints the accessibility tree (pure)                       step 7
+    approval/*.ts                 javascript_tool's approval window                          step 8
     popup/popup.ts, popup/view.ts popup logic and text                                       steps 2, 4
 test/*.test.ts                    node --test                                                every step
 ```

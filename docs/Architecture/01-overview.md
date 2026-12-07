@@ -75,6 +75,7 @@ relay/                          Node, run directly with no build step
 extension/                      Manifest V3 extension, compiled from src/ to dist/
   manifest.json                 permissions, service worker, popup
   pages/popup.html              popup markup and CSS
+  pages/approve.html            javascript_tool's approval window: markup and CSS
   src/background.ts             service worker entry: wires Chrome events to connection.ts
   src/connection/connection.ts  WebSocket to the relay: connect, hello/ready, ping, backoff
   src/connection/calls.ts       runs calls one at a time within a time budget
@@ -87,6 +88,9 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/cdp/cdp.ts                the only caller of chrome.debugger: attach, send, detach, dialog events
   src/cdp/dialogs.ts            open dialogs per tab, raceDialog, checkNoDialog (pure)
   src/policy/policy.ts          site policy: which URLs may be used (pure)
+  src/approval/window.ts        opens javascript_tool's approval window and ties the answer to the run
+  src/approval/approval.ts      waiting requests, refusal messages, same-site check (pure)
+  src/approval/page.ts          the approval window's page: shows the code, sends Allow or Deny
   src/popup/popup.ts, view.ts   popup logic and its text
   src/shared/                   protocol.ts (wire format), settings.ts, errors.ts, log.ts
 

@@ -2,7 +2,7 @@
 
 A page can open a native dialog: `alert`, `confirm`, `prompt`, or the leave-page (`beforeunload`) dialog. It pauses the page's JavaScript until someone answers, and every CDP call that needs the page waits with it. Without handling, the tool that opened the dialog hung until its 120 s limit and every later tool on that tab hung too.
 
-Code: [extension/src/cdp/dialogs.ts](../../extension/src/cdp/dialogs.ts) (pure, tested in [test/dialogs.test.ts](../../test/dialogs.test.ts)), the event listener and `Page.enable` in [cdp.ts](../../extension/src/cdp/cdp.ts), the race, the refusal and the `handle_dialog` handler in [tools.ts](../../extension/src/tools/tools.ts), and the definition in [relay/mcp/tools.ts](../../relay/mcp/tools.ts). Test page: [test_dynamic.html](../../test/pages/test_dynamic.html).
+Code: [extension/src/cdp/dialogs.ts](../../../extension/src/cdp/dialogs.ts) (pure, tested in [test/dialogs.test.ts](../../../test/dialogs.test.ts)), the event listener and `Page.enable` in [cdp.ts](../../../extension/src/cdp/cdp.ts), the race, the refusal and the `handle_dialog` handler in [tools.ts](../../../extension/src/tools/tools.ts), and the definition in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts). Test page: [test_dynamic.html](../../../test/pages/test_dynamic.html).
 
 **Status:** built, checked in Chrome on 2026-12-05 ([results](#5-checks)). This covers step 10.5 of the build guide; the rest of step 10 is not built.
 
@@ -61,7 +61,7 @@ The message is set by the page, so it is untrusted text. It travels inside the n
 
 ## 5. Checks
 
-All on [test_dynamic.html](../../test/pages/test_dynamic.html), in Chrome through Claude Code, 2026-12-05.
+All on [test_dynamic.html](../../../test/pages/test_dynamic.html), in Chrome through Claude Code, 2026-12-05.
 
 | Check                                                            | Result                                                                                                                        |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
