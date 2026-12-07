@@ -1,11 +1,13 @@
 // Service worker entry point (manifest.json "background"). Chrome runs this file when the browser
 // starts, when the extension is loaded or reloaded, and again whenever one of the events below
-// wakes a worker it had stopped. It only wires those events to connection/connection.ts.
+// wakes a worker it had stopped. It only wires those events to connection/connection.ts and
+// approval/window.ts.
 //
 // Files, in the order one tool call passes through them:
 //   connection/connection.ts  the WebSocket to the relay: connect, hello/ready, ping, retry
 //   connection/calls.ts       runs each call from the relay, one at a time, and sends one result back
 //   tools/tools.ts            the handler for each tool name
+//   approval/window.ts        javascript_tool in "ask" mode: the window where the user allows a run
 //   tools/tabs/tabs.ts        the Chrome work: the "MCP Browser" tab group and its tabs
 //   tools/page/page.ts        reading a page's content
 //   tools/input/input.ts      mouse and keyboard input
@@ -14,6 +16,10 @@
 // Logs: chrome://extensions › Browser Bridge › Inspect views: service worker. Lines about a call
 // carry the same short call id as the relay log.
 
+import {
+  onApprovalMessage,
+  onApprovalWindowRemoved,
+} from "./approval/window.js";
 import { detachCdpFromAllTabs } from "./cdp/cdp.js";
 import {
   reconnectIfAllowed,
@@ -34,6 +40,9 @@ function main(): void {
   // The popup never messages the worker: it saves settings, and this listener reacts.
   // The change event also wakes a stopped worker.
   chrome.storage.onChanged.addListener(onStorageChanged);
+  // The approval window: its page fetches the request and sends the answer; closing it refuses.
+  chrome.runtime.onMessage.addListener(onApprovalMessage);
+  chrome.windows.onRemoved.addListener(onApprovalWindowRemoved);
   // The alarm wakes a worker that Chrome stopped and retries a lost connection.
   chrome.alarms.onAlarm.addListener(onAlarm);
   void ensureReconnectAlarm();

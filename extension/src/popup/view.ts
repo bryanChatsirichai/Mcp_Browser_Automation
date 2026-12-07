@@ -1,6 +1,10 @@
 // Text the popup shows. Kept free of DOM and chrome.* so node --test can load it.
 
-import type { ConnectionState, Settings } from "../shared/settings.js";
+import type {
+  ConnectionState,
+  JavaScriptMode,
+  Settings,
+} from "../shared/settings.js";
 
 export const STATUS_COPY: Record<
   ConnectionState,
@@ -45,6 +49,13 @@ export function siteAccessSummary(
     ...(allowFileUrls ? ["file:// on"] : []),
   ].join(" · ");
 }
+
+/** The JavaScript setting as shown on the collapsed "JavaScript" row. */
+export const JAVASCRIPT_SUMMARY: Record<JavaScriptMode, string> = {
+  off: "off",
+  ask: "ask every time",
+  allow: "runs without asking",
+};
 
 /** The command that registers the relay's /mcp endpoint with Claude Code, for every project. */
 export function claudeCodeCommand(savedUrl: string): string {

@@ -2,9 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   claudeCodeCommand,
+  JAVASCRIPT_SUMMARY,
   siteAccessSummary,
   STATUS_COPY,
 } from "../extension/dist/popup/view.js";
+
+test("JAVASCRIPT_SUMMARY: names each JavaScript setting on the collapsed row", () => {
+  assert.deepEqual(JAVASCRIPT_SUMMARY, {
+    off: "off",
+    ask: "ask every time",
+    allow: "runs without asking",
+  });
+});
 
 test("siteAccessSummary: describes the defaults and an active policy", () => {
   assert.equal(

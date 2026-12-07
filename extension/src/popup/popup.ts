@@ -6,7 +6,7 @@
 //
 // Flow: start → load settings, status and relay command → render
 //   button click / tab window change → saveSettings → background.ts reconnects
-//   site list / file:// change → saveSettings (no reconnect; read on every tool call)
+//   site list / file:// / JavaScript change → saveSettings (no reconnect; read on every tool call)
 //   storage change (onStorageChanged) → render
 
 import { parseSites } from "../policy/policy.js";
@@ -16,8 +16,18 @@ import {
   loadStatus,
   saveSettings,
 } from "../shared/settings.js";
-import type { Settings, Status, TabWindow } from "../shared/settings.js";
-import { claudeCodeCommand, siteAccessSummary, STATUS_COPY } from "./view.js";
+import type {
+  JavaScriptMode,
+  Settings,
+  Status,
+  TabWindow,
+} from "../shared/settings.js";
+import {
+  claudeCodeCommand,
+  JAVASCRIPT_SUMMARY,
+  siteAccessSummary,
+  STATUS_COPY,
+} from "./view.js";
 
 const urlInput = document.querySelector<HTMLInputElement>("#url")!;
 const connectButton = document.querySelector<HTMLButtonElement>("#connect")!;
@@ -48,6 +58,18 @@ const sitesWarning =
 const allowFileUrlsInput =
   document.querySelector<HTMLInputElement>("#allow-file-urls")!;
 const siteSummary = document.querySelector<HTMLSpanElement>("#site-summary")!;
+const javascriptInputs = [
+  ...document.querySelectorAll<HTMLInputElement>(
+    'input[name="javascriptMode"]',
+  ),
+];
+const JAVASCRIPT_MODES: readonly JavaScriptMode[] = ["off", "ask", "allow"];
+const javascriptSummary = document.querySelector<HTMLSpanElement>(
+  "#javascript-summary",
+)!;
+const javascriptWarning = document.querySelector<HTMLParagraphElement>(
+  "#javascript-warning",
+)!;
 
 /** The settings as last saved; the URL field may hold an unsaved draft. */
 let savedSettings: Settings;
@@ -70,6 +92,10 @@ allowFileUrlsInput.addEventListener(
   "change",
   () => void saveChange({ allowFileUrls: allowFileUrlsInput.checked }),
 );
+// Neither does the JavaScript setting, for the same reason.
+for (const input of javascriptInputs) {
+  input.addEventListener("change", () => onJavaScriptModeChange(input));
+}
 connectButton.addEventListener("click", () => void onConnectClick());
 urlInput.addEventListener("input", render);
 chrome.storage.onChanged.addListener(onStorageChanged);
@@ -125,6 +151,12 @@ function render(): void {
   }
   allowFileUrlsInput.checked = savedSettings.allowFileUrls;
   siteSummary.textContent = siteAccessSummary(savedSettings);
+  for (const input of javascriptInputs) {
+    input.checked = input.value === savedSettings.javascriptMode;
+  }
+  javascriptSummary.textContent =
+    JAVASCRIPT_SUMMARY[savedSettings.javascriptMode];
+  javascriptWarning.hidden = savedSettings.javascriptMode !== "allow";
   // Re-checked on every render: the user may enable incognito access while the popup is open.
   void chrome.extension.isAllowedIncognitoAccess().then((allowed) => {
     incognitoWarning.hidden =
@@ -155,6 +187,13 @@ function onTabWindowChange(input: HTMLInputElement): void {
   const tabWindow = TAB_WINDOWS.find((value) => value === input.value);
   if (input.checked && tabWindow) {
     void saveChange({ tabWindow, enabled: false });
+  }
+}
+
+function onJavaScriptModeChange(input: HTMLInputElement): void {
+  const javascriptMode = JAVASCRIPT_MODES.find((mode) => mode === input.value);
+  if (input.checked && javascriptMode) {
+    void saveChange({ javascriptMode });
   }
 }
 
