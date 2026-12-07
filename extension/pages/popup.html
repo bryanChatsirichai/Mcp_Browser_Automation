@@ -682,6 +682,53 @@
       </div>
     </details>
 
+    <details id="javascript">
+      <summary>
+        <svg
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4.5 2.5L8 6l-3.5 3.5" />
+        </svg>
+        Run code on websites
+        <span id="javascript-summary" class="summary-note"></span>
+      </summary>
+      <div class="advanced-body">
+        <!-- The option names are repeated in the JS_OFF message (src/approval/approval.ts). -->
+        <fieldset id="javascript-mode">
+          <legend>When the agent wants to run its own code on a website</legend>
+          <label class="choice">
+            <input type="radio" name="javascriptMode" value="off" />
+            <span>Never<small>The agent can't run code</small></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="javascriptMode" value="ask" />
+            <span
+              >Ask me first<small
+                >You see the site and the code, then choose Allow or Deny</small
+              ></span
+            >
+          </label>
+          <label class="choice">
+            <input type="radio" name="javascriptMode" value="allow" />
+            <span
+              >Always allow<small
+                >Faster, but the code acts as you, with your logins</small
+              ></span
+            >
+          </label>
+          <p id="javascript-warning" class="warning" hidden>
+            The agent's code runs as you, with your logins, on every site it may
+            use.
+          </p>
+        </fieldset>
+      </div>
+    </details>
+
     <details id="advanced">
       <summary>
         <svg

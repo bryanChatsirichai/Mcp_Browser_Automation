@@ -1,8 +1,8 @@
 # browser_batch: how it works
 
-`browser_batch` runs several tool calls in one call, in order. It follows [step 8 of the build guide](../Build-guide/step-08-js-forms-batch.md#browser_batch).
+`browser_batch` runs several tool calls in one call, in order. It follows [step 8 of the build guide](../../Build-guide/step-08-js-forms-batch.md#browser_batch).
 
-Code: `runBatch` and the tool definition in [relay/mcp/batch.ts](../../relay/mcp/batch.ts), registered in `buildServer` in [relay/mcp/server.ts](../../relay/mcp/server.ts). Tests: [test/batch.test.ts](../../test/batch.test.ts).
+Code: `runBatch` and the tool definition in [relay/mcp/batch.ts](../../../relay/mcp/batch.ts), registered in `buildServer` in [relay/mcp/server.ts](../../../relay/mcp/server.ts). Tests: [test/batch.test.ts](../../../test/batch.test.ts).
 
 **Status:** built, checked on 2026-12-05 against a relay with no browser and in Chrome through Claude Code ([results](#7-checks)).
 
@@ -121,22 +121,22 @@ The extension's only gain would be one hop per step, which is small next to the 
 
 ### Run
 
-| Date       | Check                                                                                                                                                                                        | Result                                                         |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 2026-12-05 | `npm test` ([batch.test.ts](../../test/batch.test.ts)): order and labels, prefixed name, image kept after its step, several problems listed with nothing run, stop at the first failing step | Pass                                                           |
-| 2026-12-05 | Relay with no browser: `tools/list`                                                                                                                                                          | Lists 10 tools, including `browser_batch`                      |
-| 2026-12-05 | Relay with no browser: a step without `tabId` and a `javascript_tool` step                                                                                                                   | Both listed; nothing run                                       |
-| 2026-12-05 | Relay with no browser: a valid two-step batch                                                                                                                                                | `Step 1` with `NO_EXTENSION`, then "1 of 2 steps were not run" |
-| 2026-12-05 | Relay with no browser: empty `actions`                                                                                                                                                       | Refused by the schema                                          |
+| Date       | Check                                                                                                                                                                                           | Result                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 2026-12-05 | `npm test` ([batch.test.ts](../../../test/batch.test.ts)): order and labels, prefixed name, image kept after its step, several problems listed with nothing run, stop at the first failing step | Pass                                                           |
+| 2026-12-05 | Relay with no browser: `tools/list`                                                                                                                                                             | Lists 10 tools, including `browser_batch`                      |
+| 2026-12-05 | Relay with no browser: a step without `tabId` and a `javascript_tool` step                                                                                                                      | Both listed; nothing run                                       |
+| 2026-12-05 | Relay with no browser: a valid two-step batch                                                                                                                                                   | `Step 1` with `NO_EXTENSION`, then "1 of 2 steps were not run" |
+| 2026-12-05 | Relay with no browser: empty `actions`                                                                                                                                                          | Refused by the schema                                          |
 
 ### In Chrome, through Claude Code
 
-| Date       | Check                                                                                                                                                                                                   | Result                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 2026-12-05 | On [test_form.html](../../test/pages/test_form.html): `left_click` the name box, `type_text`, `form_input` on a checkbox (sent as `mcp__mcp_browser_automation__form_input`), `screenshot` at scale 0.5 | Four labelled results in order and one image; the text was typed and `read_page` shows the checkbox checked   |
-| 2026-12-05 | On [test_ref.html](../../test/pages/test_ref.html): click "Remove me", click it again, `screenshot`                                                                                                     | Step 1 ran (log: "removed"); step 2 `STALE_REF`; "Stopped at step 2: 1 of 3 steps were not run."              |
-| 2026-12-05 | A batch with a valid click, `javascript_tool`, `screenshot` without `tabId`, `navigate` without `tabId` and an unknown tool                                                                             | Steps 2 to 5 listed; nothing run                                                                              |
-| 2026-12-05 | A click on "Far button" plus `javascript_tool`, then the same click plus `get_page_text`                                                                                                                | The first was refused and the page log stayed empty; the second logged "far click" and returned the page text |
+| Date       | Check                                                                                                                                                                                                      | Result                                                                                                        |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 2026-12-05 | On [test_form.html](../../../test/pages/test_form.html): `left_click` the name box, `type_text`, `form_input` on a checkbox (sent as `mcp__mcp_browser_automation__form_input`), `screenshot` at scale 0.5 | Four labelled results in order and one image; the text was typed and `read_page` shows the checkbox checked   |
+| 2026-12-05 | On [test_ref.html](../../../test/pages/test_ref.html): click "Remove me", click it again, `screenshot`                                                                                                     | Step 1 ran (log: "removed"); step 2 `STALE_REF`; "Stopped at step 2: 1 of 3 steps were not run."              |
+| 2026-12-05 | A batch with a valid click, `javascript_tool`, `screenshot` without `tabId`, `navigate` without `tabId` and an unknown tool                                                                                | Steps 2 to 5 listed; nothing run                                                                              |
+| 2026-12-05 | A click on "Far button" plus `javascript_tool`, then the same click plus `get_page_text`                                                                                                                   | The first was refused and the page log stayed empty; the second logged "far click" and returned the page text |
 
 ## 8. Limits
 

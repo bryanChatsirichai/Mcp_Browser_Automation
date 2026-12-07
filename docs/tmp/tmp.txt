@@ -4,7 +4,7 @@ WHERE I LEFT OFF  (2026-12-05)
 Branch: feature/browser-batch
 Last commit: 61566b9 "Feature: browser_batching"
 NOT committed yet: dialog handling (handle_dialog), batch "last step" wording, docs updates,
-  docs/Status/browser-batch.md (untracked), docs/Status/dialogs.md (new).
+  docs/Status/How-it-works/browser-batch.md (untracked), docs/Status/How-it-works/dialogs.md (new).
   extension/manifest.json version 0.1.0 -> 0.1.1 is my own change.
 
 Checks at the end of the session: npm test 59/59 pass, npm run check pass, Prettier pass.
@@ -15,14 +15,14 @@ DONE THIS SESSION (tested in Chrome)
 browser_batch   Several tool calls in one call. Runs in the relay (relay/mcp/batch.ts).
                 Checks the whole list first (nothing runs if any step is wrong), then runs each
                 step as a normal call, stops at the first error. Refuses javascript_tool and nesting.
-                Doc: docs/Status/browser-batch.md
+                Doc: docs/Status/How-it-works/browser-batch.md
 
 handle_dialog   Native alert / confirm / prompt / "Leave page?" no longer freeze the agent.
                 The tool that opens one returns { tabId, dialog, note } at once; other tools on that
                 tab fail with DIALOG_OPEN; the agent answers with handle_dialog { tabId, accept, promptText? }.
                 Agent decides every dialog (same as Playwright MCP). Leftover typed keys are dropped.
                 Code: extension/src/cdp/dialogs.ts (pure), cdp.ts (Page.enable + events), tools.ts (race + guard).
-                Doc: docs/Status/dialogs.md
+                Doc: docs/Status/How-it-works/dialogs.md
 
 Test page       test/pages/test_dynamic.html: spinner, late button, delayed navigation, in-page modal,
                 new tabs, native dialogs, "!" box that alerts while typing.
@@ -40,10 +40,10 @@ TO RESUME
 NEXT, IN ORDER
 --------------
 #  What                              Why / notes
-1  javascript_tool safety switch     Biggest open risk: runs any code as me, with my logins.
-                                     Design already in docs/Status/javascript-tool.md:
-                                     popup checkbox "Allow the agent to run JavaScript" (off by default)
-                                     + "always ask" flag on the tool. Small job.
+1  javascript_tool safety switch     DONE on branch feature/javascript-approval (not committed):
+                                     popup setting "Run code on websites": Never / Ask me first (default) / Always allow;
+                                     approval window in Chrome. Checked in Chrome 2026-12-07.
+                                     Doc: docs/Status/How-it-works/javascript-approval.md
 2  Settle (wait for the page)        Today a click returns before the page changes, so the agent needs
                                      a guessed `computer wait`. Plan, from Chrome DevTools MCP + Playwright MCP:
                                        step A: page watching - did a new page start loading (~100 ms)?
@@ -71,7 +71,7 @@ Remaining tools, easiest first (ratings from docs/Status/tool-roadmap.md):
 OPEN ISSUES
 -----------
 Severity  Issue                                                            Status
-Major     javascript_tool has no safety switch                             -> next #1
+Major     javascript_tool has no safety switch                             DONE (approval window)
 Major     No settle: spinners / late buttons / delayed navigation need wait -> next #2
 Minor     Dialog opened on mouse-DOWN: the mouse release still goes through
           after it is answered, which can fire the page's click            documented in dialogs.md
@@ -92,6 +92,7 @@ WHERE THINGS ARE DOCUMENTED
 ---------------------------
 docs/Status/README.md           what is built + every check
 docs/Status/tool-roadmap.md     every tool, built or planned
-docs/Status/browser-batch.md    browser_batch
-docs/Status/dialogs.md          dialogs / handle_dialog
+docs/Status/How-it-works/       how each built feature works:
+                                  read-page-refs.md, javascript-tool.md, javascript-approval.md,
+                                  browser-batch.md, dialogs.md
 docs/Build-guide/step-*.md      how each step is built, "Not built yet" lists

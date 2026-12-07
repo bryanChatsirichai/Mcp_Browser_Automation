@@ -63,7 +63,7 @@ async function resultOf(call: Call, receivedAt: number): Promise<Result> {
         "The browser was busy with earlier calls. This call was not run; retry it.",
       );
     }
-    const work = runTool(call.tool, call.args);
+    const work = runTool(call.tool, call.args, receivedAt + CALL_BUDGET_MS);
     // A call that loses the race may still fail later; that failure must not go unhandled.
     work.catch(() => undefined);
     const timeout = timeoutAfter(timeLeft);

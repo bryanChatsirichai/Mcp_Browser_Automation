@@ -107,4 +107,3 @@ The per-step parse matters: the SDK checks only the batch's own schema, and the 
 
 - **Resolving a label to its control**, so a ref on a checkbox's label text sets the checkbox; and `color` inputs.
 - **Settle after setting a field** (see step 6).
-- **Safety switches for `javascript_tool`:** off by default, or a confirmation before each run.

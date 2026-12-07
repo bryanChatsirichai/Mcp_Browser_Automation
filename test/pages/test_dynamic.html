@@ -35,7 +35,8 @@
     </style>
   </head>
   <body>
-    <!-- Browser checks for pages that change after an action: delays, popups, dialogs.
+    <!-- Browser checks for pages that change after an action: delays, popups, dialogs,
+         and changes while a javascript_tool approval window is waiting.
          Each case shows what the tools see right after the action and after a wait. -->
     <h1>dynamic test page</h1>
     <p>Event log:</p>
@@ -86,6 +87,22 @@
         <label
           >Alerts when "!" is typed <input id="keyDialog" type="text"
         /></label>
+      </p>
+    </section>
+
+    <section>
+      <h2>
+        7. JavaScript approval (javascript_tool, "Run code on websites": "Ask me
+        first")
+      </h2>
+      <p id="jsMarker">Marker: not changed by JavaScript.</p>
+      <p>Order: <span id="order">#4521, total $49.99</span></p>
+      <button id="leaveLater">Leave this site in 10 s</button>
+      <button id="alertIn10">alert in 10 s</button>
+      <p>
+        Leaving swaps localhost and 127.0.0.1, which are different sites. On a
+        file:// page it opens the form page: file pages have no shared site, so
+        any other file counts as another site.
       </p>
     </section>
 
@@ -157,6 +174,24 @@
           alert("Later!");
           log("later alert closed");
         }, 1000);
+      });
+
+      // Section 7: both fire while an approval window is waiting, if clicked just before it opens.
+      on("leaveLater", () => {
+        log("leaving in 10 s");
+        setTimeout(() => {
+          const url = new URL("test_form.html", location.href);
+          const swap = { localhost: "127.0.0.1", "127.0.0.1": "localhost" };
+          url.hostname = swap[url.hostname] ?? url.hostname;
+          location.href = url.href;
+        }, 10000);
+      });
+      on("alertIn10", () => {
+        log("alert in 10 s scheduled");
+        setTimeout(() => {
+          alert("Alert during approval");
+          log("alert in 10 s closed");
+        }, 10000);
       });
     </script>
   </body>

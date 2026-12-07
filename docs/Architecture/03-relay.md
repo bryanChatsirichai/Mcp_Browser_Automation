@@ -87,7 +87,7 @@ Registered in `buildServer` apart from `TOOLS`, because the relay runs it instea
                  (or "Stopped at step N, the last step.")
 ```
 
-Each step is an ordinary `runToolCall`, so it gets the extension's guard, fencing, its own image part and its own time limit. Details: [browser-batch.md](../Status/browser-batch.md).
+Each step is an ordinary `runToolCall`, so it gets the extension's guard, fencing, its own image part and its own time limit. Details: [browser-batch.md](../Status/How-it-works/browser-batch.md).
 
 ## The extension link (`ext/`)
 

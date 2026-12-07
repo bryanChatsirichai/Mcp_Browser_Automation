@@ -28,6 +28,22 @@ test("connectionChanged: site policy changes do not reconnect", () => {
   );
 });
 
+test("DEFAULT_SETTINGS: JavaScript asks every time until the user chooses otherwise", () => {
+  // loadSettings merges these defaults, so installs saved before the setting existed ask too.
+  assert.equal(DEFAULT_SETTINGS.javascriptMode, "ask");
+});
+
+test("connectionChanged: changing the JavaScript setting does not reconnect", () => {
+  // checkToolCall reads it on every call, so a change applies without a reconnect.
+  assert.equal(
+    connectionChanged(DEFAULT_SETTINGS, {
+      ...DEFAULT_SETTINGS,
+      javascriptMode: "allow",
+    }),
+    false,
+  );
+});
+
 test("connectionChanged: any connection field change reconnects", () => {
   assert.equal(
     connectionChanged(DEFAULT_SETTINGS, {

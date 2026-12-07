@@ -24,6 +24,7 @@ T2 cannot be solved by code alone, so there are two layers: tell the model what 
    [ relay ]      arguments           Zod schema per tool                                            -> invalid params
      |
      v  WebSocket (local only, hello within 5 s)
+   [ extension ]  JavaScript setting  javascript_tool: Never, or the user did not press Allow        -> JS_OFF, JS_DENIED
    [ extension ]  tab scope           is the tab in the "MCP Browser" group?                         -> NOT_IN_GROUP
    [ extension ]  site policy         navigate target, history target, the tab's current URL         -> BLOCKED
      |
@@ -53,6 +54,7 @@ T2 cannot be solved by code alone, so there are two layers: tell the model what 
 | Argument shape         | Relay       | The schemas live there, before anything reaches the browser       |
 | Output fencing         | Relay       | It is the last hop before the model                               |
 | Tab scope, site policy | Extension   | Only it knows a tab's group and live URL, and the user's settings |
+| JavaScript approval    | Extension   | It holds the setting, and only the user can reach its window      |
 
 ## T1: who may call
 
@@ -127,6 +129,10 @@ The policy is applied at three moments:
 
 Policy changes apply from the next call, without reconnecting.
 
+### JavaScript setting
+
+`javascript_tool` runs code the model writes, as the user, so it has a setting of its own in the popup, **Run code on websites**: **Never**, **Ask me first** (the default) or **Always allow**. In "Ask me first" an extension window shows the site and the code, and nothing runs until the user presses **Allow once**; Deny, closing the window, or 60 s without an answer refuse the run. After an Allow the call is checked again: the setting, the tab, an open dialog, the site policy, and that the tab is still on the site the user was shown. The window is never a tab in the group, so the agent's tools cannot press Allow. Details: [javascript-approval.md](../Status/How-it-works/javascript-approval.md).
+
 ### Output and resource limits
 
 Page text and the accessibility tree are capped at 50,000 characters per call, JavaScript results at 25,000, tab titles at 100 and URLs at 200. A page cannot force a huge screenshot by overwriting `devicePixelRatio`, because the value is clamped. These protect the model's context and bound how much a single call can extract.
@@ -137,16 +143,16 @@ Neither half logs tool arguments, results or page content: only call ids, tool n
 
 ## Known gaps
 
-| Gap                                                | Consequence                                                                                                                                                                                                                                    |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Injection is reduced, not solved**               | The model must choose to respect the fence. Screenshots are images and are not fenced, so text inside them reaches the model as-is.                                                                                                            |
-| **No human confirmation**                          | No action asks the user first, however sensitive.                                                                                                                                                                                              |
-| **The hello token is not checked**                 | Any local process can connect as the extension or call `/mcp`. Web pages cannot (the `Origin` check). Token checks arrive with remote access (Build guide step 12).                                                                            |
-| **Private and intranet addresses are allowed**     | Only metadata addresses are always blocked. `192.168.x.x`, `10.x.x.x` and `localhost` are reachable unless you use the allowed list.                                                                                                           |
-| **Policy checks the tab's URL, not every request** | A page's own requests (images, `fetch`, scripts, including code run by `javascript_tool`) are not checked. A DNS name that resolves to a metadata address (`169.254.169.254.nip.io`) is not caught, because the check sees names, not IPs.     |
-| **A redirect to a blocked site still loads**       | The check on the redirect target runs on the next call; the request has already been made.                                                                                                                                                     |
-| **`javascript_tool` runs as the user**             | It has the page's cookies and login. On an allowed site, a fooled model has the user's full session there; a non-empty allowed list is what bounds this. It is refused inside `browser_batch`, so a client's per-tool approval always sees it. |
-| **A raw TCP forward is not detected**              | It can forge `Host` and omit `Origin`.                                                                                                                                                                                                         |
+| Gap                                                | Consequence                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Injection is reduced, not solved**               | The model must choose to respect the fence. Screenshots are images and are not fenced, so text inside them reaches the model as-is.                                                                                                                                                    |
+| **Little human confirmation**                      | Only `javascript_tool` asks the user first ("Ask me first"). Clicks, typing, `form_input` and `navigate` never ask, however sensitive.                                                                                                                                                 |
+| **The hello token is not checked**                 | Any local process can connect as the extension or call `/mcp`. Web pages cannot (the `Origin` check). Token checks arrive with remote access (Build guide step 12).                                                                                                                    |
+| **Private and intranet addresses are allowed**     | Only metadata addresses are always blocked. `192.168.x.x`, `10.x.x.x` and `localhost` are reachable unless you use the allowed list.                                                                                                                                                   |
+| **Policy checks the tab's URL, not every request** | A page's own requests (images, `fetch`, scripts, including code run by `javascript_tool`) are not checked. A DNS name that resolves to a metadata address (`169.254.169.254.nip.io`) is not caught, because the check sees names, not IPs.                                             |
+| **A redirect to a blocked site still loads**       | The check on the redirect target runs on the next call; the request has already been made.                                                                                                                                                                                             |
+| **`javascript_tool` runs as the user**             | It has the page's cookies and login. Once the user presses Allow, or under "Always allow", a fooled model has the user's full session on that site; a non-empty allowed list bounds which sites. It is refused inside `browser_batch`, so a client's per-tool approval always sees it. |
+| **A raw TCP forward is not detected**              | It can forge `Host` and omit `Origin`.                                                                                                                                                                                                                                                 |
 
 ## The pattern to take away
 

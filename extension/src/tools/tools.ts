@@ -11,7 +11,15 @@
 // axtree.ts and frame.ts make no `chrome` calls, so the tests can load them; keep it that way.
 // Native dialogs (../cdp/dialogs.ts): checkToolCall refuses a tab paused on one, runTool races
 // each tool against one opening, and handle_dialog answers it.
+// javascript_tool follows the user's JavaScript setting: checkToolCall refuses it when off, and in
+// "ask" mode runTool waits for the user's Allow in the approval window (../approval/).
 
+import {
+  deniedError,
+  javascriptOffError,
+  sameOrigin,
+} from "../approval/approval.js";
+import { askToRunJavaScript } from "../approval/window.js";
 import { sendCdpCommand } from "../cdp/cdp.js";
 import {
   checkNoDialog,
@@ -35,6 +43,7 @@ import type {
   ToolName,
 } from "../shared/protocol.js";
 import { loadSettings } from "../shared/settings.js";
+import type { Settings } from "../shared/settings.js";
 import {
   click,
   cssPointOf,
@@ -246,15 +255,20 @@ async function targetOf(
 }
 
 /**
- * The per-call guard run before every handler: refuses a tab outside the
- * group (NOT_IN_GROUP) and a URL the site policy blocks (BLOCKED), either the URL navigate
- * loads or the page the tab is on now.
+ * The per-call guard run before every handler: refuses javascript_tool while the user has it
+ * off (JS_OFF), a tab outside the group (NOT_IN_GROUP), and a URL the site policy blocks
+ * (BLOCKED), either the URL navigate loads or the page the tab is on now. Returns the settings
+ * it checked against.
  */
 async function checkToolCall(
   tool: ToolName,
   args: Record<string, unknown>,
-): Promise<void> {
+): Promise<Settings> {
   const settings = await loadSettings();
+
+  if (tool === "javascript_tool" && settings.javascriptMode === "off") {
+    throw javascriptOffError();
+  }
 
   // navigate: check where the tab is going. It names the URL, so it can be checked before loading.
   // Back and forward are checked in goThroughHistory, once the history entry's URL is known.
@@ -263,7 +277,7 @@ async function checkToolCall(
   }
 
   if (typeof args.tabId !== "number") {
-    return;
+    return settings;
   }
   const tab = await checkInGroup(args.tabId);
 
@@ -276,18 +290,46 @@ async function checkToolCall(
   // Every other tool: check where the tab is now. Pages redirect and links get clicked, so the
   // live URL is re-checked on every call. tab_close skips it, so the agent can always close its tab.
   if (tool !== "navigate" && tool !== "tab_close") {
-    checkUrl(tab.url ?? tab.pendingUrl ?? "", settings);
+    checkUrl(currentUrl(tab), settings);
   }
+  return settings;
+}
+
+/** The page the tab shows now, or the one it is loading when it has none yet. */
+function currentUrl(tab: chrome.tabs.Tab): string {
+  return tab.url ?? tab.pendingUrl ?? "";
 }
 
 function isHistoryStep(url: unknown): url is "back" | "forward" {
   return url === "back" || url === "forward";
 }
 
-/** Runs the handler whose name matches `tool`, after checkToolCall, and returns its data. */
+/**
+ * "ask" mode: returns once the user presses Allow in the approval window, else throws JS_DENIED.
+ * The wait can last a minute, so the call is checked again afterwards: the setting, the tab, an
+ * open dialog or the site may have changed meanwhile, and the user approved the code for the
+ * site they were shown.
+ */
+async function askBeforeRunning(
+  { tabId, text }: JavascriptToolArgs,
+  deadline: number,
+): Promise<void> {
+  const shownUrl = currentUrl(await checkInGroup(tabId));
+  await askToRunJavaScript(shownUrl, text, deadline);
+  await checkToolCall("javascript_tool", { tabId });
+  if (!sameOrigin(shownUrl, currentUrl(await checkInGroup(tabId)))) {
+    throw deniedError("site-changed");
+  }
+}
+
+/**
+ * Runs the handler whose name matches `tool`, after checkToolCall, and returns its data.
+ * `deadline` is when the caller stops waiting for this call (ms since the epoch).
+ */
 export async function runTool(
   tool: string,
   args: Record<string, unknown>,
+  deadline: number,
 ): Promise<object> {
   const handler = Object.hasOwn(handlers, tool)
     ? handlers[tool as ToolName]
@@ -298,7 +340,10 @@ export async function runTool(
       `This browser does not support the tool "${tool}". Update the extension.`,
     );
   }
-  await checkToolCall(tool as ToolName, args);
+  const settings = await checkToolCall(tool as ToolName, args);
+  if (tool === "javascript_tool" && settings.javascriptMode === "ask") {
+    await askBeforeRunning(args as unknown as JavascriptToolArgs, deadline);
+  }
   log(`[flow] extension -> browser: ${tool}`);
   // The action that opens a dialog waits for the paused page, so return the dialog instead.
   // handle_dialog is not raced: a dialog opening right after it is reported by the next call.

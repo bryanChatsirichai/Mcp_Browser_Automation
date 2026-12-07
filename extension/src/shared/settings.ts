@@ -18,7 +18,16 @@ export interface Settings {
   /** When not empty, the agent may only use these sites. */
   allowedSites: string[];
   allowFileUrls: boolean;
+  /** Whether javascript_tool runs, and whether the user approves each run first (approval/). */
+  javascriptMode: JavaScriptMode;
 }
+
+/**
+ * off:   javascript_tool is refused.
+ * ask:   each run waits until the user presses Allow in the approval window.
+ * allow: runs at once, without asking.
+ */
+export type JavaScriptMode = "off" | "ask" | "allow";
 
 /**
  * incognito: a new private window, a clean session without the user's logins.
@@ -60,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   blockedSites: [],
   allowedSites: [],
   allowFileUrls: false,
+  javascriptMode: "ask",
 };
 
 /** Stored values merged over the defaults, so a setting added later has a value for existing users. */
