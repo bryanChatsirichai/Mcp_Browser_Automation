@@ -51,8 +51,9 @@ export const BATCH_TOOL = {
     "All actions are checked first: if any is malformed, nothing runs and every problem is listed. " +
     "Then they run one at a time and stop at the first error, saying how many steps were not run; " +
     'earlier steps stay done. Returns each step\'s result after a "Step N: tool" line. ' +
-    "Actions do not wait for the page to change: after a click or key that loads or updates the page, " +
-    "add a computer wait_for with the text you expect, or a computer wait, before the next step. " +
+    "Each action that changes the page waits until a page it starts has loaded and the page has stopped " +
+    "changing, but not for data still on its way from the server: before a step that needs such data, " +
+    "add a computer wait_for with the text you expect. " +
     "Screenshots cost tokens: take one, at the end. " +
     "Do not call other tools while a batch runs, or they may run between its steps.",
   inputSchema: z.object({

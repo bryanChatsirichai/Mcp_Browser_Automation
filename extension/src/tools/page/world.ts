@@ -45,6 +45,8 @@ export async function callInWorld(
       functionDeclaration: fn,
       executionContextId,
       // Passed as values, never pasted into the source, so text from the model cannot become code.
+      // Never pass null: chrome.debugger strips null from command params (its schema does not
+      // set preserveNull), so { value: null } reaches the page as undefined.
       arguments: args.map((value) => ({ value })),
       returnByValue: true,
     },

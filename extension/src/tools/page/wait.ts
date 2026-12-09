@@ -2,83 +2,36 @@
 // the page shows when it is done, such as "Saved" or a report that takes a minute, in place of a
 // guessed computer wait. Design: docs/Status/How-it-works/auto-wait.md.
 //
-// Every PROBE_EVERY_MS the extension runs PROBE in its isolated world (world.ts). Reading the
-// page's text makes the browser lay the page out, which is slow on a big page, so PROBE reads it
-// only when the page has changed since the last probe, and at least every READ_AT_LEAST_EVERY_MS
-// for a change its observers cannot see (a shadow root added later, a style sheet hiding text).
+// Every PROBE_EVERY_MS the extension runs injected/probe.ts in its isolated world (world.ts).
+// Reading the page's text makes the browser lay the page out, which is slow on a big page, so the
+// probe reads it only when the page has changed since the last probe, and at least every
+// READ_AT_LEAST_EVERY_MS for a change its observers cannot see (a shadow root added later, a
+// style sheet hiding text).
+// countChanges reuses the probe's change count, without reading text, for auto-wait (autowait.ts).
 
 import { dialogSince } from "../../cdp/dialogs.js";
+import type { SitePolicy } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
 import { log } from "../../shared/log.js";
 import { loadSettings } from "../../shared/settings.js";
+import { PROBE } from "./injected/probe.js";
+import type { ProbeResult } from "./injected/probe.js";
 import { callInWorld } from "./world.js";
 
 const DEFAULT_TIMEOUT_S = 10;
 const PROBE_EVERY_MS = 100;
 const READ_AT_LEAST_EVERY_MS = 1_000;
 
-// Runs in the extension's isolated world. Counts the page's changes, and reads the page's text
-// when the count differs from lastCount, forceRead is true, or the watch is new. Returns
-// { count } plus, when it read, found: whether the text contains needle, ignoring case and runs
-// of spaces, as Playwright's getByText does.
-// The observers live on this world's globalThis, so one set serves every wait on the document
-// and a navigation discards them. They stop 2 s after the last probe, so a wait that ended
-// early (a dialog, a closed tab) leaves nothing running on the page.
-const PROBE = `function (needle, lastCount, forceRead) {
-  let watch = globalThis.mcpWatch;
-  // A new watch means a new document (or an idle one), whose count restarts at 0 and can equal
-  // lastCount by chance, so it is always read.
-  const fresh = !watch;
-  if (fresh) {
-    watch = globalThis.mcpWatch = { count: 0, observers: [] };
-    const options = { childList: true, subtree: true, attributes: true, characterData: true };
-    for (const root of [document, ...shadowRoots()]) {
-      const observer = new MutationObserver(() => { watch.count++; });
-      observer.observe(root, options);
-      watch.observers.push(observer);
-    }
-  }
-  clearTimeout(watch.idle);
-  watch.idle = setTimeout(() => {
-    for (const observer of watch.observers) observer.disconnect();
-    delete globalThis.mcpWatch;
-  }, 2000);
-  if (!fresh && watch.count === lastCount && !forceRead) {
-    return { count: watch.count };
-  }
-  // innerText is rendered text only: it leaves out display:none and visibility:hidden. It does
-  // not enter shadow roots, so each open one is read as well, child by child. A child without a
-  // box (a <style>, a hidden element, a <slot>) is skipped: on such an element innerText returns
-  // all its text, CSS included. Slotted content is already in body's text.
-  const parts = [document.body ? document.body.innerText : ""];
-  for (const root of shadowRoots()) {
-    for (const child of root.children) {
-      if (child.checkVisibility()) parts.push(child.innerText || "");
-    }
-  }
-  const flat = (text) => text.replace(/\\s+/g, " ").trim().toLowerCase();
-  return { count: watch.count, found: flat(parts.join(" ")).includes(flat(needle)) };
-
-  // Every open shadow root, nested ones included. A closed one cannot be reached from a script.
-  function shadowRoots() {
-    const roots = [];
-    const visit = (root) => {
-      for (const element of root.querySelectorAll("*")) {
-        if (element.shadowRoot) {
-          roots.push(element.shadowRoot);
-          visit(element.shadowRoot);
-        }
-      }
-    };
-    visit(document);
-    return roots;
-  }
-}`;
-
-interface Probe {
-  count: number;
-  /** Absent when the page had not changed, so the text was not read. */
-  found?: boolean;
+/**
+ * How many changes the page has made since its watch started; it starts again at 0 on a new
+ * page. Same errors as callInWorld, including BLOCKED on a blocked page.
+ */
+export async function countChanges(
+  tabId: number,
+  policy: SitePolicy,
+): Promise<number> {
+  const probe = (await callInWorld(tabId, policy, PROBE)) as ProbeResult;
+  return probe.count;
 }
 
 /**
@@ -104,7 +57,7 @@ export async function waitForText(
 
   while (!dialogOpened()) {
     const now = Date.now();
-    let probe: Probe | undefined;
+    let probe: ProbeResult | undefined;
     try {
       probe = (await callInWorld(
         tabId,
@@ -113,7 +66,7 @@ export async function waitForText(
         text,
         lastCount,
         now - lastRead >= READ_AT_LEAST_EVERY_MS,
-      )) as Probe;
+      )) as ProbeResult;
       failures = 0;
     } catch (error) {
       // A navigation can destroy the page's world during a call; the next probe runs in the new

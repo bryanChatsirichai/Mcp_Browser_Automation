@@ -5,6 +5,7 @@
 // Only this file calls chrome.debugger:
 //   sendCdpCommand        runs one CDP command on a tab, attaching first
 //   detachCdpFromAllTabs  detaches from every tab, so the debugging bar goes away
+//   isAttached            whether this worker is attached to a tab now
 // It also passes each tab's dialog events to dialogs.ts.
 
 import type { Protocol } from "devtools-protocol/types/protocol.js";
@@ -88,6 +89,14 @@ export async function detachCdpFromAllTabs(): Promise<void> {
       ),
   );
   attached.clear();
+}
+
+/**
+ * False once the tab closed or the user cancelled the debugging bar. Lets a wait stop instead of
+ * sending another command, which would attach again and bring the bar back.
+ */
+export function isAttached(tabId: number): boolean {
+  return attached.has(tabId);
 }
 
 /** Attaches once per tab; concurrent callers wait on the same attach. */

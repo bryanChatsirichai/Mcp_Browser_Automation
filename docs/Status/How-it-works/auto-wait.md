@@ -4,7 +4,7 @@ After a click, a page often keeps reacting: a new page loads, results arrive, a 
 
 Not to be confused with Playwright's "auto-waiting", which waits **before** an action for its element to be ready. Auto-wait here waits **after** the action, for the page to finish reacting.
 
-**Status:** stage 1, `wait_for`, is built and was checked in Chrome on 2026-12-09 (8 cases on the test page; a page moving to a blocked site during a wait is not yet checked). Auto-wait itself (stages 2 and 3, section 10) is designed, not built. The design was checked on 2026-12-09 against the current code, the installed `devtools-protocol` types, the current source of Chrome DevTools MCP, Playwright MCP, Puppeteer and Stagehand, Playwright's documentation, and checks run in a Chromium browser.
+**Status:** stages 1 (`wait_for`) and 2 (page watching) are built and were checked in Chrome on 2026-12-09 on the test page; a page moving to a blocked site during a wait is not yet checked. Stage 3 (network watching, section 10) is designed, not built, so actions do not yet wait for data still on its way from the server. The design was checked on 2026-12-09 against the current code, the installed `devtools-protocol` types, the current source of Chrome DevTools MCP, Playwright MCP, Puppeteer and Stagehand, Playwright's documentation, and checks run in a Chromium browser.
 
 ## The idea: three checks
 
@@ -269,7 +269,7 @@ Start with the values above, run the test page and a few real sites, and change 
 - **Dialogs:** auto-wait runs inside `raceDialog`, so a dialog opening during a wait returns at once, as `{ tabId, dialog, note }`, and the wait stops instead of running on in the background. `handle_dialog` is raced too, so a dialog that opens after it answers one is returned at once.
 - **Site policy:** a page load during a wait checks the new URL against the site policy, as every call checks the tab's URL. On a blocked site the wait stops and runs no script there; the next call returns `BLOCKED`. `wait_for` checks the same way.
 - **JavaScript setting:** auto-wait's and `wait_for`'s scripts are the extension's own fixed code, like `get_page_text`'s. "Run code on websites" covers only code the agent writes (`javascript_tool`), which auto-waits only after its code has run, so after any approval.
-- **Batch:** each batched action auto-waits, so batches need far fewer `computer wait` steps. When an action returns "still busy" with a page load or a request still open, the batch stops there, as after an error, so later steps do not act on a page that is still loading. When only the quiet limit was reached (the page keeps changing, such as an animation), the batch goes on: otherwise such a page could never use a batch. The result says which case it was, so the relay does not have to read the note's text.
+- **Batch:** each batched action auto-waits, so batches need far fewer `computer wait` steps. When an action returns "still busy" with a page load or a request still open, the batch stops there, as after an error, so later steps do not act on a page that is still loading. When only the quiet limit was reached (the page keeps changing, such as an animation), the batch goes on: otherwise such a page could never use a batch. The result says which case it was, so the relay does not have to read the note's text. Not built yet: comes with stage 3, when requests are counted too.
 
 ## 8. Limits
 
@@ -277,6 +277,7 @@ Start with the values above, run the test page and a few real sites, and change 
 - **A late request is not waited for:** one that starts after auto-wait has ended (about 0.2 s after a click that changes nothing) or more than 0.5 s after the action, such as a second request sent only when the first returns. The quiet check often still catches its result; otherwise the agent uses `wait_for`.
 - **Embedded frames (iframes) are not watched**, neither their changes nor their requests: the same limit as `read_page` and `get_page_text`.
 - **Web components added during the wait are not watched inside:** changes in a shadow DOM count only if its component was on the page when the wait started. A closed shadow DOM, which a page keeps private, is never seen, by `wait_for` either. `wait_for` reads each shadow root's visible elements, so text placed directly in the root, or in a `display: contents` element there, is not read.
+- **Not watched:** a `navigate` without `tabId`, which picks its tab itself, and a page load that began before the action.
 - **Cost when nothing happens:** about 0.2 s per action, 0.5 s after typing.
 - **A page that never goes quiet** costs up to 3 s per action.
 - **A very short message can be missed** if it appears and disappears before `wait_for` starts. `wait_for` then ends with `WAIT_TIMEOUT`, and the agent checks the result another way, such as the saved item now showing in a list. A later option: let `wait_for` also accept text that appeared during the action's auto-wait.
@@ -318,11 +319,11 @@ On a small local test server (to add), for pages that fetch:
 
 Each stage works on its own:
 
-| Stage | Builds                                                           | Notes                                                                              |
-| ----- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 1     | `wait_for`, with the isolated world and the text reader it needs | **Built:** `tools/page/wait.ts` and `world.ts`. Changes no existing action         |
-| 2     | Page watching: the wrapper and the quiet check                   | Every page-changing action gains about 0.2 s, 0.5 s after typing                   |
-| 3     | Network watching                                                 | Measure the memory cost of `Network.enable`; `inspect` (step 10) reuses its events |
+| Stage | Builds                                                           | Notes                                                                                                 |
+| ----- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1     | `wait_for`, with the isolated world and the text reader it needs | **Built:** `tools/page/wait.ts`, `world.ts` and `injected/probe.ts`. Changes no existing action       |
+| 2     | Page watching: the wrapper and the quiet check                   | **Built:** `tools/page/autowait.ts`. Every page-changing action gains about 0.2 s, 0.5 s after typing |
+| 3     | Network watching, and a batch stopping on "still busy"           | Measure the memory cost of `Network.enable`; `inspect` (step 10) reuses its events                    |
 
 When it ships, also update what still tells the model to wait by hand:
 

@@ -22,7 +22,10 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
   history               forms, screenshots,    (frame.ts: pixels)
                         JavaScript
                         (wait.ts: wait_for;
-                        world.ts: own scripts)
+                        autowait.ts: auto-wait;
+                        world.ts: own scripts;
+                        injected/: code run
+                        inside the page)
   (axtree.ts: prints the tree)
         |                     |                      |
         +----------+----------+----------------------+
@@ -124,6 +127,10 @@ The agent works only in an orange "MCP Browser" tab group, kept visibly apart fr
 ### Text (`get_page_text`)
 
 A script in the page returns the `innerText` of `<main>`, `<article>` or `[role=main]`, else of `<body>`. Runs of blank lines are collapsed and the text is returned 50,000 characters at a time, with `nextOffset` while more remains. Text inside iframes is not included.
+
+### Code that runs inside the page (`tools/page/injected/`)
+
+Code the page itself must run is written as normal TypeScript functions in `injected/`, one file per job: `probe.ts` (counts changes and finds text, for `wait_for` and auto-wait) and `form.ts` (sets a field, for `form_input`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
 
 ### Waiting for text (`wait_for`)
 

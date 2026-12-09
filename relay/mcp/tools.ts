@@ -61,7 +61,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "navigate",
     description:
-      `Load a URL in a tab of ${GROUP} and wait up to 30 seconds for it to finish loading. ` +
+      `Load a URL in a tab of ${GROUP} and wait up to 30 seconds for it to finish loading, then until the page stops changing. ` +
       "A URL without a scheme gets https:// (http:// for localhost). " +
       'Pass "back" or "forward" with tabId to move through that tab\'s history. ' +
       "Without tabId, the group's first tab is used, creating the group if there is none. " +
@@ -164,11 +164,14 @@ export const TOOLS: ToolDefinition[] = [
       `Act on the page in a tab of ${GROUP}. screenshot: a JPEG of the visible part of the page, ` +
       "without the browser's own toolbars, other windows or native dialogs. " +
       "Returns { tabId, width, height, frameWidth, frameHeight } and the image. " +
-      "wait: pause for duration seconds (up to 10), for example while a page finishes changing; returns { tabId }. " +
+      "wait: pause for duration seconds (up to 10); returns { tabId }. " +
       "wait_for: wait until text appears anywhere on the page (text), or disappears (textGone), for up to timeout " +
       "seconds (default 10, at most 30). Case and extra spaces are ignored and part of a longer text counts. " +
       "Returns { tabId } as soon as it happens, or fails with WAIT_TIMEOUT. Prefer it to wait when you know " +
       'what the page will show, such as "Saved" after a click; a job that takes longer needs wait_for again. ' +
+      "Clicks, hover, scroll, type_text and press_key wait afterwards until a page they start has loaded and " +
+      "the page has stopped changing, for up to 10 s, with a note if it was still busy. They do not wait for " +
+      "data still on its way from the server: use wait_for for that. " +
       "left_click: click at coordinate, read off a screenshot; returns { tabId }. Take a screenshot to see the result. " +
       "right_click, double_click, triple_click: the same with the right button, or two or three clicks " +
       "(a double click selects a word, a triple click its line or paragraph); returns { tabId }. " +

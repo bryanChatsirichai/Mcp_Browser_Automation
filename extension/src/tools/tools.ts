@@ -6,11 +6,16 @@
 //   tabs/tabs.ts      the "MCP Browser" tab group: open, close and navigate its tabs
 //   page/page.ts      reading a page: its text, accessibility tree, ref positions and screenshots
 //   page/axtree.ts    the accessibility tree printed as text with refs
+//   page/autowait.ts  auto-wait: an action that can change the page waits for it afterwards
 //   page/wait.ts      wait_for: waits for text to appear on the page or disappear
 //   page/world.ts     the extension's isolated world in a page, for its own scripts
+//   page/injected/    code that runs inside the web page, sent as a function's source:
+//     probe.ts          wait_for and auto-wait: counts the page's changes and finds text
+//     form.ts           form_input: sets a field's value as a user's change would
 //   input/input.ts    mouse and keyboard input
 //   input/frame.ts    screenshot pixels to CSS pixels, for screenshots and clicks
-// axtree.ts and frame.ts make no `chrome` calls, so the tests can load them; keep it that way.
+// axtree.ts, frame.ts and the files in injected/ make no `chrome` calls, so the tests can load
+// them; keep it that way.
 // Native dialogs (../cdp/dialogs.ts): checkToolCall refuses a tab paused on one, runTool races
 // each tool against one opening, and handle_dialog answers it.
 // javascript_tool follows the user's JavaScript setting: checkToolCall refuses it when off, and in
@@ -63,6 +68,7 @@ import {
   runJavaScript,
   setFormValue,
 } from "./page/page.js";
+import { withAutoWait } from "./page/autowait.js";
 import { waitForText } from "./page/wait.js";
 import {
   checkInGroup,
@@ -365,13 +371,13 @@ export async function runTool(
     await askBeforeRunning(args as unknown as JavascriptToolArgs, deadline);
   }
   log(`[flow] extension -> browser: ${tool}`);
-  // The action that opens a dialog waits for the paused page, so return the dialog instead.
-  // handle_dialog is not raced: a dialog opening right after it is reported by the next call.
+  // An action that can change the page waits for it after acting (page/autowait.ts).
+  // The action that opens a dialog waits for the paused page, so return the dialog instead. That
+  // includes handle_dialog: a dialog that opens after it answers one is returned at once.
   const { tabId } = args;
+  const run = () => withAutoWait(tool, args, deadline, () => handler(args));
   const data =
-    typeof tabId === "number" && tool !== "handle_dialog"
-      ? await raceDialog(tabId, () => handler(args))
-      : await handler(args);
+    typeof tabId === "number" ? await raceDialog(tabId, run) : await run();
   log(`[flow] browser -> extension: ${tool} done`);
   return data;
 }
