@@ -4,7 +4,7 @@ After a click, a page often keeps reacting: a new page loads, results arrive, a 
 
 Not to be confused with Playwright's "auto-waiting", which waits **before** an action for its element to be ready. Auto-wait here waits **after** the action, for the page to finish reacting.
 
-**Status:** stages 1 (`wait_for`) and 2 (page watching) are built and were checked in Chrome on 2026-12-09 on the test page; a page moving to a blocked site during a wait is not yet checked. Stage 3 (network watching, section 10) is designed, not built, so actions do not yet wait for data still on its way from the server. The design was checked on 2026-12-09 against the current code, the installed `devtools-protocol` types, the current source of Chrome DevTools MCP, Playwright MCP, Puppeteer and Stagehand, Playwright's documentation, and checks run in a Chromium browser.
+**Status:** built and checked in Chrome on 2026-12-09: stage 1 (`wait_for`), stage 2 (page watching) and stage 3 (network watching, with a batch stopping on "still busy"), on test_dynamic.html and test_network.html. A page moving to a blocked site during a wait is not yet checked. The design was checked on 2026-12-09 against the current code, the installed `devtools-protocol` types, the current source of Chrome DevTools MCP, Playwright MCP, Puppeteer and Stagehand, Playwright's documentation, and checks run in a Chromium browser.
 
 ## The idea: three checks
 
@@ -211,11 +211,11 @@ For the builder:
 | -------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `chrome.tabs.onUpdated`    | Already used by `navigate`                                                                    | Page loads, through a signal already shown to work in Chrome                                                            |
 | `Page.enable`              | On every attach (already done for dialogs)                                                    | Dialog events, and `Page.loadEventFired` if needed                                                                      |
-| `Network.enable`           | On every attach (new)                                                                         | Request events; `inspect` (step 10) will use the same events. Puppeteer and Playwright turn these on for every page too |
+| `Network.enable`           | On every attach, with response buffers capped at 10 MB a tab                                  | Request events; `inspect` (step 10) will use the same events. Puppeteer and Playwright turn these on for every page too |
 | `Page.createIsolatedWorld` | Once per page, when auto-wait or `wait_for` first runs on it                                  | A space for their scripts that the page cannot see or change; Puppeteer and Playwright do the same                      |
 | Requests counted           | `Document`, `XHR`, `Fetch` from the main page, started during the action or up to 0.5 s after | The ones that change what the page shows; open connections never finish, and frames often hold ads                      |
 
-**Cost of `Network.enable`:** for every agent tab, Chrome keeps response bodies in a buffer and sends each request's events to the extension. Measure memory in stage 3 (section 10); `Network.enable` can cap the buffers (`maxTotalBufferSize`, `maxResourceBufferSize`, both experimental).
+**Cost of `Network.enable`:** for every agent tab, Chrome keeps response bodies for DevTools, up to 200 MB a tab on desktop by default, and sends each request's events to the extension. Auto-wait needs no bodies, so `cdp.ts` caps the buffers at Chrome's own Android defaults (10 MB in all, 5 MB a response; experimental parameters, dropped if Chrome refuses them).
 
 Auto-wait is best effort: if watching fails, for example on a page the browser does not let extensions script, the action still returns its normal result.
 
@@ -269,7 +269,7 @@ Start with the values above, run the test page and a few real sites, and change 
 - **Dialogs:** auto-wait runs inside `raceDialog`, so a dialog opening during a wait returns at once, as `{ tabId, dialog, note }`, and the wait stops instead of running on in the background. `handle_dialog` is raced too, so a dialog that opens after it answers one is returned at once.
 - **Site policy:** a page load during a wait checks the new URL against the site policy, as every call checks the tab's URL. On a blocked site the wait stops and runs no script there; the next call returns `BLOCKED`. `wait_for` checks the same way.
 - **JavaScript setting:** auto-wait's and `wait_for`'s scripts are the extension's own fixed code, like `get_page_text`'s. "Run code on websites" covers only code the agent writes (`javascript_tool`), which auto-waits only after its code has run, so after any approval.
-- **Batch:** each batched action auto-waits, so batches need far fewer `computer wait` steps. When an action returns "still busy" with a page load or a request still open, the batch stops there, as after an error, so later steps do not act on a page that is still loading. When only the quiet limit was reached (the page keeps changing, such as an animation), the batch goes on: otherwise such a page could never use a batch. The result says which case it was, so the relay does not have to read the note's text. Not built yet: comes with stage 3, when requests are counted too.
+- **Batch:** each batched action auto-waits, so batches need far fewer `computer wait` steps. When an action returns "still busy" with a page load or a request still open, the batch stops there, as after an error, so later steps do not act on a page that is still loading. When only the quiet limit was reached (the page keeps changing, such as an animation), the batch goes on: otherwise such a page could never use a batch. The result says which case it was, so the relay does not have to read the note's text.
 
 ## 8. Limits
 
@@ -304,7 +304,7 @@ On [test_dynamic.html](../../../test/pages/test_dynamic.html); cases the page do
 | `wait_for "results"` while the page shows "Results: 3 items found" | Found: part of the text, capitals ignored                                                          |
 | A job longer than 10 s                                             | The click returns with the "still busy" note; a later `wait_for` sees the end                      |
 
-On a small local test server (to add), for pages that fetch:
+On [test_network.html](../../../test/pages/test_network.html), served by the local test server (`node test/server.ts`, then `http://127.0.0.1:8123/test_network.html`), for pages that fetch:
 
 | Case                                                              | Expected                                      |
 | ----------------------------------------------------------------- | --------------------------------------------- |
@@ -319,14 +319,8 @@ On a small local test server (to add), for pages that fetch:
 
 Each stage works on its own:
 
-| Stage | Builds                                                           | Notes                                                                                                 |
-| ----- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1     | `wait_for`, with the isolated world and the text reader it needs | **Built:** `tools/page/wait.ts`, `world.ts` and `injected/probe.ts`. Changes no existing action       |
-| 2     | Page watching: the wrapper and the quiet check                   | **Built:** `tools/page/autowait.ts`. Every page-changing action gains about 0.2 s, 0.5 s after typing |
-| 3     | Network watching, and a batch stopping on "still busy"           | Measure the memory cost of `Network.enable`; `inspect` (step 10) reuses its events                    |
-
-When it ships, also update what still tells the model to wait by hand:
-
-- **Tool descriptions:** `browser_batch` ("add a computer wait before the next step", in [batch.ts](../../../relay/mcp/batch.ts)) and `computer` `wait` ("while a page finishes changing", in [tools.ts](../../../relay/mcp/tools.ts)). Add `wait_for` and the "still busy" note to the `computer` description.
-- **Docs:** [browser-batch.md](browser-batch.md) ("Steps do not wait for the page"), [step 6](../../Build-guide/step-06-mouse-keyboard.md) and [step 8](../../Build-guide/step-08-js-forms-batch.md) of the build guide, and the [README](../README.md) status rows that say "no settle".
-- **Code comment:** the one in `runTool` saying `handle_dialog` is not raced.
+| Stage | Builds                                                           | Notes                                                                                                                                             |
+| ----- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `wait_for`, with the isolated world and the text reader it needs | **Built:** `tools/page/wait.ts`, `world.ts` and `injected/probe.ts`. Changes no existing action                                                   |
+| 2     | Page watching: the wrapper and the quiet check                   | **Built:** `tools/page/autowait.ts`. Every page-changing action gains about 0.2 s, 0.5 s after typing                                             |
+| 3     | Network watching, and a batch stopping on "still busy"           | **Built:** `cdp/requests.ts`, with `Network.enable` in `cdp.ts`; the batch stop in `relay/mcp/batch.ts`. `inspect` (step 10) can reuse its events |

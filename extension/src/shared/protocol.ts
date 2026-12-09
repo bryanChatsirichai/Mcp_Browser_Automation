@@ -50,6 +50,11 @@ export interface ErrorBody {
   message: string;
 }
 
+/**
+ * A call's outcome. The relay passes `data` to the model as JSON, except two fields it reads
+ * itself: `image` (a ToolImage, sent as an image part) and `pageBusy` (auto-wait stopped with a
+ * page load or a request still open, so a batch stops after that step).
+ */
 export type Result =
   | { type: "result"; id: string; ok: true; data: unknown }
   | { type: "result"; id: string; ok: false; error: ErrorBody };

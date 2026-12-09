@@ -140,6 +140,6 @@ The extension's only gain would be one hop per step, which is small next to the 
 
 ## 8. Limits
 
-- **Steps wait for the page only in part.** Each action that changes the page waits until a page load it starts has finished and the page has stopped changing ([auto-wait](auto-wait.md)), but not yet for data still on its way from the server. The description tells the model to put `computer` `wait_for` before a step that needs such data.
+- **Steps wait for the page.** Each action that changes the page waits until the page has finished reacting: page loads, data requests and changes ([auto-wait](auto-wait.md)). A step that leaves the page still loading or waiting for data stops the batch, as an error does; for a slower result the description tells the model to add `computer` `wait_for`.
 - **Other calls can run between steps** if the model sends calls in parallel; each step is its own call to the extension. The description tells the model not to.
 - **The client's own time limit:** a batch is one call to the client. Whether Claude Code limits how long one tool call may take is not checked; the worst case is 20 slow steps.

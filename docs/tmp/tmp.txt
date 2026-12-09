@@ -5,7 +5,8 @@ Branch: feature/auto-wait   (from main; PRs #4 and #5 are merged)
   dc36a1b  Docs: auto-wait design, reviewed
   ddc1253  Stage 1: wait_for
   then     Stage 2: page watching (autowait.ts) + page code moved to tools/page/injected/
--> Stage 2 checked in Chrome 2026-12-09 (6 cases + form_input). Next: Stage 3 (network watching).
+-> Stage 3 checked in Chrome 2026-12-09 (6 network cases, local test server). Auto-wait is complete;
+   next: commit + push Stage 3, then a pull request, or inspect (step 10).
 
 
 DONE AND MERGED
@@ -44,11 +45,11 @@ Long jobs: auto-wait hands back "page still busy" -> agent looks (get_page_text 
 
 Build in stages, each usable on its own:
   Stage 1  wait_for + isolated world + text reader   BUILT, checked in Chrome (tools/page/wait.ts, world.ts, injected/probe.ts)
-  Stage 2  page watching                            BUILT, checked in Chrome (tools/page/autowait.ts)  <- next: Stage 3
-  Stage 3  network watching + general event hooks    changes every click; hooks reused by inspect
+  Stage 2  page watching                            BUILT, checked in Chrome (tools/page/autowait.ts)
+  Stage 3  network watching + batch busy stop         BUILT, checked in Chrome (cdp/requests.ts; test/server.ts)
   Stage 4  inspect (console / errors / network)      new tool, built on stage 3's hooks
-Test stages 2-3 on test_dynamic.html, test_form.html, test_ref.html. Stage 3 needs a localhost
-test page with a slow fetch and a page that polls the server.
+Checks: stages 1-2 on test_dynamic.html (file://); stage 3 on test_network.html through the local
+test server: node test/server.ts, then http://127.0.0.1:8123/test_network.html
 
 
 TO RESUME

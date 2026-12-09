@@ -169,9 +169,9 @@ export const TOOLS: ToolDefinition[] = [
       "seconds (default 10, at most 30). Case and extra spaces are ignored and part of a longer text counts. " +
       "Returns { tabId } as soon as it happens, or fails with WAIT_TIMEOUT. Prefer it to wait when you know " +
       'what the page will show, such as "Saved" after a click; a job that takes longer needs wait_for again. ' +
-      "Clicks, hover, scroll, type_text and press_key wait afterwards until a page they start has loaded and " +
-      "the page has stopped changing, for up to 10 s, with a note if it was still busy. They do not wait for " +
-      "data still on its way from the server: use wait_for for that. " +
+      "Clicks, hover, scroll, type_text and press_key wait afterwards until the page has finished reacting: " +
+      "a page load, the data requests they start and changes on the page, for up to 10 s, with a note if it " +
+      "was still busy. Use wait_for for a result that takes longer, or that the page shows after a delay. " +
       "left_click: click at coordinate, read off a screenshot; returns { tabId }. Take a screenshot to see the result. " +
       "right_click, double_click, triple_click: the same with the right button, or two or three clicks " +
       "(a double click selects a word, a triple click its line or paragraph); returns { tabId }. " +

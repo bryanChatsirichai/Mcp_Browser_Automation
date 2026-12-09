@@ -101,7 +101,7 @@ Every other file reaches Chrome's debugger through two functions:
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
 
-**Dialog events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`. One `chrome.debugger.onEvent` listener, registered at the top level, passes them to `dialogs.ts`; `onDetach` clears the tab's record.
+**Dialog and request events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`, and `Network.enable` with response buffers capped at 10 MB, so it reports requests. One `chrome.debugger.onEvent` listener, registered at the top level, passes dialog events to `dialogs.ts` and request events to `requests.ts`; `onDetach` clears the tab's dialog record.
 
 ## The tab group (`tools/tabs/tabs.ts`)
 
@@ -135,6 +135,10 @@ Code the page itself must run is written as normal TypeScript functions in `inje
 ### Waiting for text (`wait_for`)
 
 `wait.ts` checks the page every 100 ms until the text appears, or with `textGone` disappears, for up to `timeout` seconds (default 10, at most 30), then fails with `WAIT_TIMEOUT`. It searches all of `<body>` and its open shadow roots, not only the main area `get_page_text` reads, ignoring case and runs of spaces. Its probe counts the page's changes with `MutationObserver`s and reads the text only after a change, or once a second, because reading the text makes the browser lay the page out. The probe runs in the extension's isolated world (`world.ts`), out of the page's reach, and the site policy is checked before and after each probe, so a page that moves to a blocked site ends the wait with `BLOCKED`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+
+### Auto-wait (`autowait.ts`)
+
+`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits while a page load runs, while the main frame's data requests it started are open (`cdp/requests.ts`, at most 5 s), and until the page has gone 0.1 s without a change (the same probe as `wait_for`, at most 3 s; typing waits at least 0.5 s), 10 s in all. A dialog, a closed tab, a cancelled debugging bar or a blocked site ends the wait early. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
 
 ### Accessibility tree and refs (`read_page`)
 

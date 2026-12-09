@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>network test page</title>
+    <style>
+      body {
+        font: 16px sans-serif;
+        margin: 16px;
+      }
+      section {
+        border-top: 1px solid #ccc;
+        padding: 4px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Auto-wait's network checks. Needs the local server (node test/server.ts), as pages that
+         fetch need a real server. Each answer comes from /api/slow after a known delay, so how
+         long an action waited shows whether auto-wait waited for the request. -->
+    <h1>network test page</h1>
+
+    <section>
+      <h2>1. Data loaded as the page starts (0.8 s)</h2>
+      <p id="startup">Loading data…</p>
+    </section>
+
+    <section>
+      <h2>2. Search, answered after 1 s</h2>
+      <button id="search">Search</button>
+      <p id="results"></p>
+    </section>
+
+    <section>
+      <h2>
+        3. Search box: asks 0.3 s after typing stops, answered after 0.5 s
+      </h2>
+      <label>Search as you type <input id="query" type="text" /></label>
+      <p id="suggestions"></p>
+    </section>
+
+    <section>
+      <h2>4. A page that checks the server every second</h2>
+      <button id="poll">Start checking the server</button>
+      <p id="checked"></p>
+    </section>
+
+    <section>
+      <h2>5. An embedded frame that keeps sending requests, like an ad</h2>
+      <button id="frame">Add the busy frame</button>
+      <div id="frameHost"></div>
+    </section>
+
+    <section>
+      <h2>6. A job that takes 15 s</h2>
+      <button id="job">Start the job</button>
+      <p id="jobState"></p>
+    </section>
+
+    <section>
+      <h2>7. Nothing</h2>
+      <button id="noop">Do nothing</button>
+    </section>
+
+    <script>
+      const on = (id, handler) =>
+        document.getElementById(id).addEventListener("click", handler);
+      const show = (id, text) =>
+        (document.getElementById(id).textContent = text);
+      const slow = (ms) => fetch(`/api/slow?ms=${ms}`);
+
+      // 1. navigate waits for the data a page fetches as it starts.
+      slow(800).then(() => show("startup", "Data loaded"));
+
+      // 2. A click that starts a request: auto-wait waits for its answer.
+      on("search", async () => {
+        show("results", "Searching…");
+        await slow(1000);
+        show("results", "Search results: 3 found");
+      });
+
+      // 3. A debounced request: typing waits 0.5 s, so the request is counted.
+      let timer;
+      document.getElementById("query").addEventListener("input", (event) => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          await slow(500);
+          show("suggestions", `Suggestions for "${event.target.value}"`);
+        }, 300);
+      });
+
+      // 4. Requests that start later than 0.5 s after an action are not waited for.
+      let checks = 0;
+      on("poll", () => {
+        setInterval(async () => {
+          await slow(100);
+          show("checked", `Checked ${++checks} times`);
+        }, 1000);
+      });
+
+      // 5. The frame's requests are its own, not the main page's, so they hold no action.
+      on("frame", () => {
+        const frame = document.createElement("iframe");
+        frame.title = "Busy frame";
+        frame.srcdoc =
+          "<script>(async () => { for (;;) await fetch('/api/slow?ms=3000'); })();<\/script>";
+        document.getElementById("frameHost").append(frame);
+      });
+
+      // 6. Longer than auto-wait's 5 s request limit: the click returns busy.
+      on("job", async () => {
+        show("jobState", "Job running…");
+        await slow(15000);
+        show("jobState", "Job done");
+      });
+
+      on("noop", () => {});
+    </script>
+  </body>
+</html>

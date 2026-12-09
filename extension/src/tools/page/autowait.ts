@@ -1,21 +1,26 @@
 // Auto-wait: an action that can change the page waits until the page is done reacting, so the
 // model's next step sees the result instead of guessing with computer wait.
-// Design: docs/Status/How-it-works/auto-wait.md. Built: page watching (stage 2). Not built yet:
-// network watching (stage 3), so data still on its way from the server is not waited for.
+// Design: docs/Status/How-it-works/auto-wait.md.
 //
 // runTool runs every tool through withAutoWait, inside raceDialog. For an action in WAITS_AFTER:
-//   watchTab   starts listening for page loads before the action, so a fast one is not missed
+//   watchTab   starts listening before the action, so a fast page load or request is not missed
 //   the action runs, unchanged
 //   autoWait   1. waits while a page load is in progress (one starting at any point counts)
-//              2. after LOOK_MS, waits for QUIET_MS with no change on the page, counted by
+//              2. waits for the main frame's data requests the action started, or that start
+//                 within REQUEST_WINDOW_MS after it, to get their answers (cdp/requests.ts)
+//              3. after LOOK_MS, waits for QUIET_MS with no change on the page, counted by
 //                 injected/probe.ts in the extension's isolated world; after typing, for at least
 //                 TYPING_MS in all
+//              A load or request that starts during step 3 sends it back to waiting.
 // It ends at MAX_WAIT_MS or the call's deadline, and early on a dialog, a detached debugger, a
 // blocked site or a failed probe: auto-wait is best effort, so the action's result always comes
-// back, with a note when the page was still loading or changing.
+// back, with a note when the page was still busy, and pageBusy when a load or a request was
+// still open, which makes a batch stop there (relay/mcp/batch.ts).
 
-import { isAttached } from "../../cdp/cdp.js";
+import { isAttached, sendCdpCommand } from "../../cdp/cdp.js";
 import { dialogSince } from "../../cdp/dialogs.js";
+import { watchRequests } from "../../cdp/requests.js";
+import type { RequestWatch } from "../../cdp/requests.js";
 import type { SitePolicy } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
 import { log } from "../../shared/log.js";
@@ -30,6 +35,13 @@ const QUIET_MS = 100;
 const QUIET_LIMIT_MS = 3_000;
 /** A search box often reacts only once typing pauses, so typing waits at least this long. */
 const TYPING_MS = 500;
+/**
+ * Requests that start this long after the action still count (Playwright MCP: 500 ms). Later
+ * ones are not waited for, so a page that checks its server every second cannot hold every action.
+ */
+const REQUEST_WINDOW_MS = 500;
+/** A request still open after this long is left to wait_for (Playwright MCP: 5 s). */
+const REQUEST_LIMIT_MS = 5_000;
 const MAX_WAIT_MS = 10_000;
 const POLL_MS = 50;
 /** Left for the reply to reach the relay before the call's deadline. */
@@ -58,13 +70,22 @@ interface Watch {
   /** Whether the tab is loading a page, as chrome.tabs.onUpdated last said. */
   loading: boolean;
   dialogOpened: () => boolean;
+  /** Absent when the frame tree could not be read: the wait then skips requests. */
+  requests?: RequestWatch;
   stop: () => void;
+}
+
+/** How auto-wait ended: a note for the model when a limit was reached. */
+interface Outcome {
+  note?: string;
+  /** A page load or data request was still open: a batch stops after this step. */
+  busy?: boolean;
 }
 
 /**
  * Runs the action, then, if it is one that can change the page, waits for the page as above.
- * Returns the action's result, with a note added when the page was still busy at a limit.
- * An action that throws throws at once: there is nothing to wait for.
+ * Returns the action's result, with a note, and pageBusy, when the page was still busy at a
+ * limit. An action that throws throws at once: there is nothing to wait for.
  */
 export async function withAutoWait(
   tool: string,
@@ -79,22 +100,37 @@ export async function withAutoWait(
   if (!kind || typeof tabId !== "number") {
     return run();
   }
-  const watch = watchTab(tabId);
+  const watch = await watchTab(tabId);
   try {
     const data = await run();
+    watch.requests?.countUntil(Date.now() + REQUEST_WINDOW_MS);
     // navigate already waited 30 s for its page; a page that slow is reported as stillLoading.
     if ((data as { stillLoading?: boolean }).stillLoading) {
       return data;
     }
     const policy = await loadSettings();
-    const note = await autoWait(tabId, watch, policy, label, kind, deadline);
-    return note ? { ...data, note } : data;
+    const { note, busy } = await autoWait(
+      tabId,
+      watch,
+      policy,
+      label,
+      kind,
+      deadline,
+    );
+    const result: Record<string, unknown> = { ...data };
+    if (note) {
+      result.note = note;
+    }
+    if (busy) {
+      result.pageBusy = true;
+    }
+    return result;
   } finally {
     watch.stop();
   }
 }
 
-function watchTab(tabId: number): Watch {
+async function watchTab(tabId: number): Promise<Watch> {
   const onUpdated = (id: number, change: { status?: string }) => {
     if (id === tabId && change.status) {
       watch.loading = change.status === "loading";
@@ -104,13 +140,24 @@ function watchTab(tabId: number): Watch {
     loading: false,
     // Created before the action, so a dialog the action itself opens counts.
     dialogOpened: dialogSince(tabId),
-    stop: () => chrome.tabs.onUpdated.removeListener(onUpdated),
+    stop: () => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      watch.requests?.stop();
+    },
   };
   chrome.tabs.onUpdated.addListener(onUpdated);
+  // Requests are counted for the main frame only, so its id is needed first. It stays the same
+  // when the tab navigates.
+  try {
+    const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
+    watch.requests = watchRequests(tabId, frameTree.frame.id);
+  } catch {
+    // No CDP on this page (such as chrome://): the action will fail or not need the wait.
+  }
   return watch;
 }
 
-/** Waits as the file header says. Returns a note when a limit was reached, else undefined. */
+/** Waits as the file header says. */
 async function autoWait(
   tabId: number,
   watch: Watch,
@@ -118,14 +165,14 @@ async function autoWait(
   label: string,
   kind: "action" | "typing",
   deadline: number,
-): Promise<string | undefined> {
+): Promise<Outcome> {
   const started = Date.now();
   const endBy = Math.min(started + MAX_WAIT_MS, deadline - REPLY_MARGIN_MS);
   const seconds = () => (Date.now() - started) / 1000;
   // One log line per action, timing only, never page content.
-  const finish = (outcome: string, note?: string) => {
+  const finish = (outcome: string, note?: string, busy?: boolean): Outcome => {
     log(`[auto-wait] ${label}: ${seconds().toFixed(2)} s (${outcome})`);
-    return note;
+    return { note, busy };
   };
   // The quiet check since the page last finished loading: when it began, the last count seen,
   // and when that count last changed.
@@ -140,13 +187,28 @@ async function autoWait(
     if (!isAttached(tabId)) {
       return finish("stopped: tab closed or debugger detached");
     }
+    const open = watch.requests?.openCount() ?? 0;
     if (Date.now() >= endBy) {
-      return watch.loading
-        ? finish("load limit reached", loadingNote(seconds()))
+      if (watch.loading) {
+        return finish("load limit reached", loadingNote(seconds()), true);
+      }
+      return open > 0
+        ? finish(
+            `time limit reached, ${open} open`,
+            requestsNote(seconds(), open),
+            true,
+          )
         : finish("time limit reached", changingNote(seconds()));
     }
+    if (open > 0 && Date.now() - started >= REQUEST_LIMIT_MS) {
+      return finish(
+        `request limit reached, ${open} open`,
+        requestsNote(seconds(), open),
+        true,
+      );
+    }
 
-    if (watch.loading) {
+    if (watch.loading || open > 0) {
       quiet = undefined;
     } else if (Date.now() - started >= LOOK_MS) {
       let count: number;
@@ -189,6 +251,14 @@ function loadingNote(seconds: number): string {
   return (
     `The page was still loading after ${Math.round(seconds)} s. Look at it with get_page_text, read_page or ` +
     "a screenshot, then use wait_for with what you expect to appear."
+  );
+}
+
+function requestsNote(seconds: number, open: number): string {
+  return (
+    `The page was still busy after ${Math.round(seconds)} s (${open} ${open === 1 ? "request" : "requests"} ` +
+    "still open). Look at it with get_page_text, read_page or a screenshot, then use wait_for with " +
+    "what you expect to appear."
   );
 }
 

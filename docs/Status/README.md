@@ -9,14 +9,14 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
 
 [How-it-works/](How-it-works/) explains how each built feature works, why it works that way, and how it was checked:
 
-| Document                                                      | What it covers                                                                                                 |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [read-page-refs.md](How-it-works/read-page-refs.md)           | How `read_page` makes refs and how other tools use them                                                        |
-| [javascript-tool.md](How-it-works/javascript-tool.md)         | How `javascript_tool` runs code, its limits and its browser checks                                             |
-| [javascript-approval.md](How-it-works/javascript-approval.md) | The JavaScript setting and the window where the user allows each run, why it works that way, and its checks    |
-| [browser-batch.md](How-it-works/browser-batch.md)             | How `browser_batch` checks and runs a list of calls, and why the relay runs it                                 |
-| [dialogs.md](How-it-works/dialogs.md)                         | How native dialogs are caught and answered with `handle_dialog`                                                |
-| [auto-wait.md](How-it-works/auto-wait.md)                     | How actions wait for the page: `wait_for` is built; page watching and network watching are designed, not built |
+| Document                                                      | What it covers                                                                                              |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [read-page-refs.md](How-it-works/read-page-refs.md)           | How `read_page` makes refs and how other tools use them                                                     |
+| [javascript-tool.md](How-it-works/javascript-tool.md)         | How `javascript_tool` runs code, its limits and its browser checks                                          |
+| [javascript-approval.md](How-it-works/javascript-approval.md) | The JavaScript setting and the window where the user allows each run, why it works that way, and its checks |
+| [browser-batch.md](How-it-works/browser-batch.md)             | How `browser_batch` checks and runs a list of calls, and why the relay runs it                              |
+| [dialogs.md](How-it-works/dialogs.md)                         | How native dialogs are caught and answered with `handle_dialog`                                             |
+| [auto-wait.md](How-it-works/auto-wait.md)                     | How actions wait for the page (page loads, data requests, changes) and how `wait_for` waits for text        |
 
 ## Summary
 
@@ -29,9 +29,9 @@ Steps 0 to 3 are built. Steps 4 to 8 have their core built: an agent can open ta
                    3  Round trip, first tools           BUILT
  DRIVING A PAGE    4  Debugger, navigate, checks        PARTLY   (no "other tabs", no CDP hooks)
                    5  Screenshots                       PARTLY   (no zoom)
-                   6  Mouse and keyboard                PARTLY   (no drag; auto-wait without network watching)
+                   6  Mouse and keyboard                PARTLY   (no drag)
                    7  Reading the page                  PARTLY   (no find)
-                   8  JavaScript, forms, batch          PARTLY   (no label-to-control refs; auto-wait without network watching)
+                   8  JavaScript, forms, batch          PARTLY   (no label-to-control refs)
  AROUND THE PAGE   9  Files                             planned
                   10  Inspect                           PARTLY   (dialogs only)
                   11  Iframes                           planned
@@ -82,6 +82,7 @@ The relay checks ran against a separate relay with `BROWSER_LAUNCH=off`.
 | 2026-12-05 | Pages that change after an action, on [test_dynamic.html](../../test/pages/test_dynamic.html)                                                               | Spinner, late button and delayed navigation need a `computer` `wait` (no settle yet); an in-page modal and new tabs work as they are                                                                                                                                                                                                |
 | 2026-12-05 | Native dialogs on [test_dynamic.html](../../test/pages/test_dynamic.html)                                                                                   | Alert, confirm, prompt and a late alert are returned at once and answered with `handle_dialog`; see [dialogs.md](How-it-works/dialogs.md#5-checks)                                                                                                                                                                                  |
 | 2026-12-07 | `javascript_tool`'s setting and approval window on [test_dynamic.html](../../test/pages/test_dynamic.html), 12 cases                                        | All pass; see [javascript-approval.md](How-it-works/javascript-approval.md#9-checks)                                                                                                                                                                                                                                                |
+| 2026-12-09 | Auto-wait network watching on [test_network.html](../../test/pages/test_network.html), 6 cases, through the local test server                               | All pass: `navigate` waits for data fetched at start; a click waits for its search; typing waits for a debounced request; a page that checks its server every second and a busy embedded frame do not hold a click; a 15 s job returns busy at 5 s and stops the batch, then `wait_for` sees it finish                              |
 | 2026-12-09 | Auto-wait page watching on [test_dynamic.html](../../test/pages/test_dynamic.html), 6 cases, and `form_input` after its move to `injected/form.ts`, 7 cases | All pass: a click that changes nothing returns in about 0.3 s; text edited in place for 1 s is waited for; a page that never goes quiet returns at 3 s with a note; typing waits for a debounced filter; a link's page load is waited for; `handle_dialog` returns the next dialog at once; `form_input` sets and refuses as before |
 | 2026-12-09 | `computer` `wait_for` on [test_dynamic.html](../../test/pages/test_dynamic.html), 8 cases                                                                   | All pass: spinner gone, results found, text in a web component, a page that breaks `MutationObserver`, a navigation, a dialog during the wait, `WAIT_TIMEOUT`, `BAD_ARGS`; see [auto-wait.md](How-it-works/auto-wait.md#9-checks-to-run-once-built)                                                                                 |
 
