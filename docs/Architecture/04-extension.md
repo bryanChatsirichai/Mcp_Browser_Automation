@@ -21,6 +21,8 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
   tab group, navigate   text, tree, refs,      mouse, keyboard        which URLs are allowed
   history               forms, screenshots,    (frame.ts: pixels)
                         JavaScript
+                        (wait.ts: wait_for;
+                        world.ts: own scripts)
   (axtree.ts: prints the tree)
         |                     |                      |
         +----------+----------+----------------------+
@@ -83,7 +85,7 @@ The current URL is checked on every call because pages redirect and links get cl
 
 **Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` except `handle_dialog` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/How-it-works/dialogs.md).
 
-**`computer`** maps each action to a function and checks the arguments only one action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`. The final branch is typed `never`, so an action added to `ComputerArgs` without a branch fails to compile.
+**`computer`** maps each action to a function and checks the arguments only one action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`; `wait_for` takes exactly one of `text` or `textGone`. The final branch is typed `never`, so an action added to `ComputerArgs` without a branch fails to compile.
 
 ## The debugger layer (`cdp/cdp.ts`)
 
@@ -122,6 +124,10 @@ The agent works only in an orange "MCP Browser" tab group, kept visibly apart fr
 ### Text (`get_page_text`)
 
 A script in the page returns the `innerText` of `<main>`, `<article>` or `[role=main]`, else of `<body>`. Runs of blank lines are collapsed and the text is returned 50,000 characters at a time, with `nextOffset` while more remains. Text inside iframes is not included.
+
+### Waiting for text (`wait_for`)
+
+`wait.ts` checks the page every 100 ms until the text appears, or with `textGone` disappears, for up to `timeout` seconds (default 10, at most 30), then fails with `WAIT_TIMEOUT`. It searches all of `<body>` and its open shadow roots, not only the main area `get_page_text` reads, ignoring case and runs of spaces. Its probe counts the page's changes with `MutationObserver`s and reads the text only after a change, or once a second, because reading the text makes the browser lay the page out. The probe runs in the extension's isolated world (`world.ts`), out of the page's reach, and the site policy is checked before and after each probe, so a page that moves to a blocked site ends the wait with `BLOCKED`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
 
 ### Accessibility tree and refs (`read_page`)
 

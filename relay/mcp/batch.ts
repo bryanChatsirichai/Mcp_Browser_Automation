@@ -52,7 +52,8 @@ export const BATCH_TOOL = {
     "Then they run one at a time and stop at the first error, saying how many steps were not run; " +
     'earlier steps stay done. Returns each step\'s result after a "Step N: tool" line. ' +
     "Actions do not wait for the page to change: after a click or key that loads or updates the page, " +
-    "add a computer wait before the next step. Screenshots cost tokens: take one, at the end. " +
+    "add a computer wait_for with the text you expect, or a computer wait, before the next step. " +
+    "Screenshots cost tokens: take one, at the end. " +
     "Do not call other tools while a batch runs, or they may run between its steps.",
   inputSchema: z.object({
     actions: z

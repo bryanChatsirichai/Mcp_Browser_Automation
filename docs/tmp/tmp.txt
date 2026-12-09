@@ -1,13 +1,10 @@
 WHERE I LEFT OFF  (2026-12-09)
 ==============================
 
-Branch: main   (PRs #4 browser_batch + dialogs and #5 JavaScript approval are merged)
-Last commit: de26ba6 "Merge pull request #5 ... feature/javascript-approval"
-NOT committed yet:
-  docs/Status/How-it-works/auto-wait.md (new: the auto-wait design, not built)
-  docs/Status/README.md                 (index row for auto-wait.md)
-  docs/tmp/tmp.txt                      (this note)
--> Make a branch first (e.g. feature/auto-wait), then commit these.
+Branch: feature/auto-wait   (from main; PRs #4 and #5 are merged)
+  dc36a1b  Docs: auto-wait design, reviewed
+  next     Stage 1: wait_for (computer action), built and checked in Chrome (not committed yet)
+-> wait_for checked in Chrome 2026-12-09 (8 cases). Next: Stage 2 (page watching).
 
 
 DONE AND MERGED
@@ -19,7 +16,7 @@ Test page            test/pages/test_dynamic.html (spinner, late button, delayed
                      new tabs, dialogs, approval cases)
 
 
-NEXT: AUTO-WAIT (designed, ready to build)  ->  docs/Status/How-it-works/auto-wait.md
+NEXT: AUTO-WAIT (stage 1 built, stages 2-3 next)  ->  docs/Status/How-it-works/auto-wait.md
 -------------------------------------------------------------------------------
 Problem: a click returns before the page has reacted; the agent guesses with `computer wait`.
 Design (fact-checked 2026-12-07, reviewed 2026-12-09): three checks
@@ -45,8 +42,8 @@ Long jobs: auto-wait hands back "page still busy" -> agent looks (get_page_text 
   screenshot) -> wait_for the sign -> repeat until done, error, or no change.
 
 Build in stages, each usable on its own:
-  Stage 1  wait_for + isolated world + text reader   changes nothing existing          <- START HERE
-  Stage 2  page watching                             changes every click (~0.2 s extra)
+  Stage 1  wait_for + isolated world + text reader   BUILT, checked in Chrome (tools/page/wait.ts, world.ts)  <- next: Stage 2
+  Stage 2  page watching                            changes every click (~0.2 s extra)
   Stage 3  network watching + general event hooks    changes every click; hooks reused by inspect
   Stage 4  inspect (console / errors / network)      new tool, built on stage 3's hooks
 Test stages 2-3 on test_dynamic.html, test_form.html, test_ref.html. Stage 3 needs a localhost

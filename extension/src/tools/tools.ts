@@ -6,6 +6,8 @@
 //   tabs/tabs.ts      the "MCP Browser" tab group: open, close and navigate its tabs
 //   page/page.ts      reading a page: its text, accessibility tree, ref positions and screenshots
 //   page/axtree.ts    the accessibility tree printed as text with refs
+//   page/wait.ts      wait_for: waits for text to appear on the page or disappear
+//   page/world.ts     the extension's isolated world in a page, for its own scripts
 //   input/input.ts    mouse and keyboard input
 //   input/frame.ts    screenshot pixels to CSS pixels, for screenshots and clicks
 // axtree.ts and frame.ts make no `chrome` calls, so the tests can load them; keep it that way.
@@ -61,6 +63,7 @@ import {
   runJavaScript,
   setFormValue,
 } from "./page/page.js";
+import { waitForText } from "./page/wait.js";
 import {
   checkInGroup,
   closeTab,
@@ -132,6 +135,8 @@ const handlers: Record<ToolName, Handler> = {
       duration,
       coordinate,
       text,
+      textGone,
+      timeout,
       submitKey,
       keys,
       scrollDirection,
@@ -166,6 +171,21 @@ const handlers: Record<ToolName, Handler> = {
       }
       await new Promise((resolve) => setTimeout(resolve, duration * 1000));
       return { tabId };
+    }
+    if (action === "wait_for") {
+      // Blank text would match every page at once.
+      const awaited = text ?? textGone;
+      if (
+        (text === undefined) === (textGone === undefined) ||
+        !awaited?.trim()
+      ) {
+        throw new ToolError(
+          "BAD_ARGS",
+          "wait_for needs exactly one of text (wait until it appears) or textGone (wait until it disappears), not blank.",
+        );
+      }
+      const gone = textGone !== undefined;
+      return { tabId, ...(await waitForText(tabId, awaited, gone, timeout)) };
     }
     if (action === "type_text") {
       if (text === undefined) {

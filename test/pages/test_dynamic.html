@@ -106,6 +106,15 @@
       </p>
     </section>
 
+    <section>
+      <h2>
+        8. wait_for: a web component, and a page that breaks MutationObserver
+      </h2>
+      <button id="shadowLater">Show a message in a web component in 1 s</button>
+      <div id="shadowHost"></div>
+      <button id="breakObserver">Break the page's MutationObserver</button>
+    </section>
+
     <script>
       const log = (line) => {
         document.getElementById("log").textContent += line + "\n";
@@ -192,6 +201,25 @@
           alert("Alert during approval");
           log("alert in 10 s closed");
         }, 10000);
+      });
+
+      // Section 8. No log line when the message shows: the only change is then inside a shadow
+      // root made after wait_for started watching, which its observers miss, so wait_for must
+      // find "Shadow message shown" through its once-a-second read.
+      on("shadowLater", () => {
+        log("web component message in 1 s");
+        setTimeout(() => {
+          const host = document.getElementById("shadowHost");
+          const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+          root.innerHTML = "<p>Shadow message shown</p>";
+        }, 1000);
+      });
+      // wait_for runs in the extension's isolated world, which has its own MutationObserver.
+      on("breakObserver", () => {
+        window.MutationObserver = function () {
+          throw new Error("MutationObserver broken by the page");
+        };
+        log("page's MutationObserver replaced");
       });
     </script>
   </body>
