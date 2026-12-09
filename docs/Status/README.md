@@ -9,13 +9,14 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
 
 [How-it-works/](How-it-works/) explains how each built feature works, why it works that way, and how it was checked:
 
-| Document                                                      | What it covers                                                                                              |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [read-page-refs.md](How-it-works/read-page-refs.md)           | How `read_page` makes refs and how other tools use them                                                     |
-| [javascript-tool.md](How-it-works/javascript-tool.md)         | How `javascript_tool` runs code, its limits and its browser checks                                          |
-| [javascript-approval.md](How-it-works/javascript-approval.md) | The JavaScript setting and the window where the user allows each run, why it works that way, and its checks |
-| [browser-batch.md](How-it-works/browser-batch.md)             | How `browser_batch` checks and runs a list of calls, and why the relay runs it                              |
-| [dialogs.md](How-it-works/dialogs.md)                         | How native dialogs are caught and answered with `handle_dialog`                                             |
+| Document                                                      | What it covers                                                                                                                   |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| [read-page-refs.md](How-it-works/read-page-refs.md)           | How `read_page` makes refs and how other tools use them                                                                          |
+| [javascript-tool.md](How-it-works/javascript-tool.md)         | How `javascript_tool` runs code, its limits and its browser checks                                                               |
+| [javascript-approval.md](How-it-works/javascript-approval.md) | The JavaScript setting and the window where the user allows each run, why it works that way, and its checks                      |
+| [browser-batch.md](How-it-works/browser-batch.md)             | How `browser_batch` checks and runs a list of calls, and why the relay runs it                                                   |
+| [dialogs.md](How-it-works/dialogs.md)                         | How native dialogs are caught and answered with `handle_dialog`                                                                  |
+| [auto-wait.md](How-it-works/auto-wait.md)                     | **Designed, not built:** auto-wait, how actions will wait for the page, combining page watching, network watching and `wait_for` |
 
 ## Summary
 
