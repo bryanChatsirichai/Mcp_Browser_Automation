@@ -86,7 +86,7 @@ test("messages: messages come out in time order", ...)
 
 - [ ] **Step 4: Run `npm test`; expect PASS.**
 
-- [ ] **Step 5: Add `tapEvents` to `cdp.ts`.** A `Map<number, Set<listener>>`; the existing `onEvent` listener calls each tap for the event's tab after its current branches; the returned function removes the tap.
+- [ ] **Step 5: Add `tapEvents` to `cdp.ts`.** A `Map<number, Set<listener>>`; the existing `onEvent` listener calls each tap for the event's tab after its current branches; the returned function removes the tap. Add `tapEvents` to the file's header comment.
 
 - [ ] **Step 6: Implement `readConsoleMessages` in `inspect.ts`.** Collect with `tapEvents` (`Runtime.consoleAPICalled` → `fromConsoleCall`, `Runtime.exceptionThrown` → `fromException`, `Log.entryAdded` → `fromLogEntry`); send `Runtime.enable` then `Log.enable`; in `finally`, send `Runtime.disable` and `Log.disable` (each `.catch(() => undefined)`), then remove the tap. Collect until `Runtime.disable` has returned. Return `{ tabId, ...selectMessages(collected, args) }` (Task 2 adds `hide`).
 
@@ -96,7 +96,7 @@ test("messages: messages come out in time order", ...)
 
 - [ ] **Step 9: `npm run check`, `npm test`, Prettier; `npm run build`.** Ask the user to reload the extension and restart the relay.
 
-- [ ] **Step 10: Chrome check.** On `test_network.html`: click the four console buttons, then `read_console_messages`: all lines present, the 404 marked `(Chrome)`; `onlyErrors` → errors only; `navigate` to the page again → only the new page's messages. A second call returns the same messages (Chrome replays). The extension's background log shows no error from `Runtime.disable`. If the stored messages arrive after `Runtime.disable` returns, add a 50 ms wait before removing the tap and note it in a comment.
+- [ ] **Step 10: Chrome check.** With `node test/server.ts` running, on `http://127.0.0.1:8123/test_network.html`: click the four console buttons, then `read_console_messages`: all lines present, the 404 marked `(Chrome)`; `onlyErrors` → errors only; `navigate` to the page again → only the new page's messages. A second call returns the same messages (Chrome replays). The extension's background log shows no error from `Runtime.disable`. If the stored messages arrive after `Runtime.disable` returns, add a 50 ms wait before removing the tap and note it in a comment.
 
 - [ ] **Step 11: Commit** `messages.ts`, `inspect.ts`, `cdp.ts`, `protocol.ts`, `tools.ts`, `world.ts`, `relay/mcp/tools.ts`, `test/messages.test.ts`, `test/pages/test_network.html`: `feature: Step-1-read_console_messages, console read on request`.
 
@@ -144,7 +144,7 @@ test("redact: a 2 MB JSON body is hidden in under 300 ms", ...)
 
 - [ ] **Step 2: Run `npm test`; expect FAIL.**
 
-- [ ] **Step 3: Implement `redact.ts`** with the lists exactly as in inspect.md's "Hiding secrets": the partial-match words, the whole-name words (`otp`, `pin`, `pass`, `cvv`, `cvc`, `ssn`), the value patterns (gitleaks shapes; card numbers: 13 to 19 digits, spaces or dashes allowed, passing the Luhn check), and the login words. `isLoginUrl` compares each path part, lowercased and without a file extension, to the login words. `hideBody` picks JSON for `application/json` or `+json`, URL-encoded for `application/x-www-form-urlencoded`, multipart by its `boundary`, else `hideSecretValues`. JSON is re-serialised compactly. Regexes are fixed, written in the file, and have no nested quantifiers.
+- [ ] **Step 3: Implement `redact.ts`** with the lists exactly as in inspect.md's "Hiding secrets": the partial-match words, the whole-name words (`otp`, `pin`, `pass`, `cvv`, `cvc`, `ssn`), the value patterns (gitleaks shapes; card numbers: 13 to 19 digits, spaces or dashes allowed, passing the Luhn check), and the login words. `isLoginUrl` compares each path part, lowercased and without a file extension, to the login words. `inspect.ts` finds the content type in the headers whatever its capitals. `hideBody` picks JSON for `application/json` or `+json`, URL-encoded for `application/x-www-form-urlencoded`, multipart by its `boundary`, else `hideSecretValues`. JSON is re-serialised compactly. Regexes are fixed, written in the file, and never nest an unbounded quantifier inside another (a bounded repeat such as `(?:\d[ -]?){12,18}` is fine).
 
 - [ ] **Step 4: Run `npm test`; expect PASS.**
 
@@ -162,7 +162,7 @@ test("redact: a 2 MB JSON body is hidden in under 300 ms", ...)
 
 **Interfaces:**
 
-- Consumes: `hideUrl` (Task 2), for list lines.
+- Consumes: nothing; the caller passes `hideUrl` in, so `cdp/` does not import `tools/`.
 - Produces:
   - `MAX_REQUESTS = 500`
   - `interface RequestEntry { id: number; chromeId: string; method: string; url: string; type: string; status?: number; statusText?: string; mimeType?: string; failure?: string; size?: number; start: number; end?: number; requestHeaders: Record<string, string>; responseHeaders?: Record<string, string>; hasPostData: boolean; done: boolean }` (times in CDP seconds)
@@ -172,7 +172,8 @@ test("redact: a 2 MB JSON body is hidden in under 300 ms", ...)
   - `recordFailed(tabId: number, e: Protocol.Network.LoadingFailedEvent): void`
   - `recordFromCache(tabId: number, chromeId: string): void`
   - `forgetTab(tabId: number): void`
-  - `listRequests(tabId: number, filter: { urlPattern?: string; onlyFailed?: boolean; all?: boolean; limit?: number }): { total: number; requests: string[]; hiddenStatic: number }`
+  - `listRequests(tabId: number, filter: { urlPattern?: string; onlyFailed?: boolean; all?: boolean; limit?: number }, hide?: (url: string) => string): { total: number; requests: string[]; hiddenStatic: number }`
+  - `requestLine(entry: RequestEntry, hide?: (url: string) => string): string`
   - `findRequest(tabId: number, id: number): RequestEntry | undefined`
 
 - [ ] **Step 1: Write `test/network-log.test.ts`**
@@ -192,12 +193,12 @@ test("network-log: urlPattern (plain text), onlyFailed and limit", ...)
 test("network-log: keeps the newest 500 per tab; numbers keep counting", ...)
   // 505 starts → total 500, first remaining is #6
 test("network-log: tabs are separate and forgetTab empties one", ...)
-test("network-log: URLs in lines have secrets hidden", ...)
+test("network-log: list lines pass each URL through hide", ...)
 ```
 
 - [ ] **Step 2: Run `npm test`; expect FAIL.**
 
-- [ ] **Step 3: Implement `network-log.ts`.** One `Map<tabId, entries[]>` plus a per-tab counter; find an entry by Chrome id searching from the end. Line: `#<id> <METHOD> <hideUrl(url)> → <status | pending | failed: reason> (<type lowercased>, <seconds to 1 decimal> s, <KB to 1 decimal> KB)`, leaving out the time and size it does not know. Static types: `Image`, `Font`, `Stylesheet`, `Script`, `Media`. `total` counts entries before filters; lines oldest first.
+- [ ] **Step 3: Implement `network-log.ts`.** One `Map<tabId, entries[]>` plus a per-tab counter; find an entry by Chrome id searching from the end. Line (`requestLine`): `#<id> <METHOD> <hide(url)> → <status | pending | failed: reason> (<type lowercased>, <seconds to 1 decimal> s, <KB to 1 decimal> KB)`, leaving out the time and size it does not know. Static types: `Image`, `Font`, `Stylesheet`, `Script`, `Media`. `total` counts entries before filters; lines oldest first.
 
 - [ ] **Step 4: Run `npm test`; expect PASS.**
 
@@ -214,10 +215,10 @@ test("network-log: URLs in lines have secrets hidden", ...)
 
 **Interfaces:**
 
-- Consumes: `listRequests`, `findRequest` (Task 3); `hideHeaders`, `hideUrl`, `hideBody`, `isLoginUrl`, `HIDDEN` (Task 2); `sendCdpCommand`.
+- Consumes: `listRequests`, `findRequest`, `requestLine` (Task 3, with `hideUrl` passed as `hide`); `hideHeaders`, `hideUrl`, `hideBody`, `isLoginUrl`, `HIDDEN` (Task 2); `sendCdpCommand`.
 - Produces: `ReadNetworkRequestsArgs { tabId: number; urlPattern?: string; onlyFailed?: boolean; all?: boolean; limit?: number; requestId?: number; offset?: number }`; `readNetworkRequests(tabId: number, args: ReadNetworkRequestsArgs): Promise<object>`
 
-- [ ] **Step 1: Implement `readNetworkRequests`.** Without `requestId`: `{ tabId, total, requests }`, plus `note` "N successful images, fonts, style sheets and scripts are not shown; set all to see them." when `hiddenStatic > 0`. With it: unknown → `ToolError("BAD_ARGS", "#<id> is not in the list for tab <tabId>. Call read_network_requests without requestId for the list.")`. Else `{ tabId, request: <its line, with statusText>, requestHeaders, requestBody?, responseHeaders?, responseBody?, nextOffset?, note? }`:
+- [ ] **Step 1: Implement `readNetworkRequests`.** Without `requestId`: `{ tabId, total, requests }`, plus `note` "N successful images, fonts, style sheets and scripts are not shown; set all to see them." when `hiddenStatic > 0`. With it: unknown → `ToolError("BAD_ARGS", "#<id> is not in the list for tab <tabId>. Call read_network_requests without requestId for the list.")`. Else `{ tabId, request: requestLine(entry, hideUrl) plus its statusText, requestHeaders, requestBody?, responseHeaders?, responseBody?, nextOffset?, note? }`:
   - `requestBody`: when `hasPostData`; `HIDDEN` when `isLoginUrl`; else `Network.getRequestPostData`, `hideBody`, cut to 2,000.
   - `responseBody`: `Network.getResponseBody`; base64 → note "binary reply, N bytes, not shown"; else `hideBody` on the whole text, then `slice(offset, offset + 10,000)`, `nextOffset` when more remains.
   - No reply: a `note` with the reason, from the entry when known (pending: "still loading, ask again shortly"; failed: "no reply: <failure>"; `size` over 5,000,000: "too large to keep (over 5 MB)"), else "no longer kept by Chrome".
