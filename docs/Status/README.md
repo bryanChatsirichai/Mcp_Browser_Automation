@@ -44,7 +44,7 @@ Each step file ends with a **Not built yet** list giving the details.
 
 ## Tools
 
-Eleven tools are built: `tabs_list`, `tab_open`, `tab_close`, `navigate`, `get_page_text`, `read_page`, `computer` (screenshot, wait, four clicks, hover, type_text, press_key, scroll), `form_input`, `javascript_tool`, `browser_batch` (several of the others in one call) and `handle_dialog` (answers an alert, confirm, prompt or leave-page dialog). [tool-roadmap.md](tool-roadmap.md) has each one's notes and the planned tools.
+Eleven tools are built: `tabs_list`, `tab_open`, `tab_close`, `navigate`, `get_page_text`, `read_page`, `computer` (screenshot, wait, wait_for, four clicks, hover, type_text, press_key, scroll), `form_input`, `javascript_tool`, `browser_batch` (several of the others in one call) and `handle_dialog` (answers an alert, confirm, prompt or leave-page dialog). Actions that can change the page wait for it to finish reacting ([auto-wait](How-it-works/auto-wait.md)) and list any tab they opened as `newTabs`. [tool-roadmap.md](tool-roadmap.md) has each one's notes and the planned tools.
 
 ## Verification
 

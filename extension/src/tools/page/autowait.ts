@@ -16,6 +16,8 @@
 // blocked site or a failed probe: auto-wait is best effort, so the action's result always comes
 // back, with a note when the page was still busy, and pageBusy when a load or a request was
 // still open, which makes a batch stop there (relay/mcp/batch.ts).
+// The result also lists, as newTabs, the group's tabs the action opened (a target="_blank" link,
+// window.open), since its own tab may show no change.
 
 import { isAttached, sendCdpCommand } from "../../cdp/cdp.js";
 import { dialogSince } from "../../cdp/dialogs.js";
@@ -25,6 +27,7 @@ import type { SitePolicy } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
 import { log } from "../../shared/log.js";
 import { loadSettings } from "../../shared/settings.js";
+import { groupTabs, tabContext } from "../tabs/tabs.js";
 import { countChanges } from "./wait.js";
 
 /** How long to give the page to start reacting before checking that it is quiet. */
@@ -72,6 +75,8 @@ interface Watch {
   dialogOpened: () => boolean;
   /** Absent when the frame tree could not be read: the wait then skips requests. */
   requests?: RequestWatch;
+  /** Tabs opened from the watched tab, in the order they opened. */
+  newTabIds: number[];
   stop: () => void;
 }
 
@@ -124,6 +129,16 @@ export async function withAutoWait(
     if (busy) {
       result.pageBusy = true;
     }
+    // Listed after the wait, so their URLs have had time to arrive. Chrome adds a tab opened
+    // from a group tab to the group; one outside it could not be used, so it is left out.
+    if (watch.newTabIds.length > 0) {
+      const opened = (await groupTabs()).filter(
+        (tab) => tab.id !== undefined && watch.newTabIds.includes(tab.id),
+      );
+      if (opened.length > 0) {
+        result.newTabs = (await tabContext(opened)).availableTabs;
+      }
+    }
     return result;
   } finally {
     watch.stop();
@@ -136,16 +151,24 @@ async function watchTab(tabId: number): Promise<Watch> {
       watch.loading = change.status === "loading";
     }
   };
+  const onCreated = (tab: chrome.tabs.Tab) => {
+    if (tab.openerTabId === tabId && tab.id !== undefined) {
+      watch.newTabIds.push(tab.id);
+    }
+  };
   const watch: Watch = {
     loading: false,
     // Created before the action, so a dialog the action itself opens counts.
     dialogOpened: dialogSince(tabId),
+    newTabIds: [],
     stop: () => {
       chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onCreated.removeListener(onCreated);
       watch.requests?.stop();
     },
   };
   chrome.tabs.onUpdated.addListener(onUpdated);
+  chrome.tabs.onCreated.addListener(onCreated);
   // Requests are counted for the main frame only, so its id is needed first. It stays the same
   // when the tab navigates.
   try {

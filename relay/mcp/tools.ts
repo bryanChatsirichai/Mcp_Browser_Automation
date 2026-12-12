@@ -172,6 +172,8 @@ export const TOOLS: ToolDefinition[] = [
       "Clicks, hover, scroll, type_text and press_key wait afterwards until the page has finished reacting: " +
       "a page load, the data requests they start and changes on the page, for up to 10 s, with a note if it " +
       "was still busy. Use wait_for for a result that takes longer, or that the page shows after a delay. " +
+      "When an action opens a new tab, such as a link that opens in a new tab, the result adds newTabs: " +
+      "[{ tabId, title, url }]; continue in that tab. " +
       "left_click: click at coordinate, read off a screenshot; returns { tabId }. Take a screenshot to see the result. " +
       "right_click, double_click, triple_click: the same with the right button, or two or three clicks " +
       "(a double click selects a word, a triple click its line or paragraph); returns { tabId }. " +

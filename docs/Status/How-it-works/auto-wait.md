@@ -4,7 +4,7 @@ After a click, a page often keeps reacting: a new page loads, results arrive, a 
 
 Not to be confused with Playwright's "auto-waiting", which waits **before** an action for its element to be ready. Auto-wait here waits **after** the action, for the page to finish reacting.
 
-**Status:** built and checked in Chrome on 2026-12-09: stage 1 (`wait_for`), stage 2 (page watching) and stage 3 (network watching, with a batch stopping on "still busy"), on test_dynamic.html and test_network.html. A click that moves the tab to a blocked site was checked on 2026-12-12. The design was checked on 2026-12-09 against the current code, the installed `devtools-protocol` types, the current source of Chrome DevTools MCP, Playwright MCP, Puppeteer and Stagehand, Playwright's documentation, and checks run in a Chromium browser.
+**Status:** built and checked in Chrome on 2026-12-09: stage 1 (`wait_for`), stage 2 (page watching) and stage 3 (network watching, with a batch stopping on "still busy"), on test_dynamic.html and test_network.html. A click that moves the tab to a blocked site was checked on 2026-12-12. Reporting new tabs (`newTabs`, section 7) is built, not yet checked in Chrome. The design was checked on 2026-12-09 against the current code, the installed `devtools-protocol` types, the current source of Chrome DevTools MCP, Playwright MCP, Puppeteer and Stagehand, Playwright's documentation, and checks run in a Chromium browser.
 
 ## The idea: three checks
 
@@ -169,7 +169,8 @@ runTool(tool, args, deadline)
     │      the action or up to 0.5 s after
     │   3. no change for 0.1 s                → watched in an isolated world (max 3 s)
     └ stop watching                             when auto-wait ends or a dialog opens
-    return the action's result, plus a note if a limit was reached
+    return the action's result, plus a note if a limit was reached,
+    and newTabs for tabs the action opened
 ```
 
 Auto-wait as a whole also stops at 10 s or the call deadline, whichever comes first.
@@ -270,6 +271,7 @@ Start with the values above, run the test page and a few real sites, and change 
 - **Site policy:** a page load during a wait checks the new URL against the site policy, as every call checks the tab's URL. On a blocked site the wait stops and runs no script there; the next call returns `BLOCKED`. `wait_for` checks the same way.
 - **JavaScript setting:** auto-wait's and `wait_for`'s scripts are the extension's own fixed code, like `get_page_text`'s. "Run code on websites" covers only code the agent writes (`javascript_tool`), which auto-waits only after its code has run, so after any approval.
 - **Batch:** each batched action auto-waits, so batches need far fewer `computer wait` steps. When an action returns "still busy" with a page load or a request still open, the batch stops there, as after an error, so later steps do not act on a page that is still loading. When only the quiet limit was reached (the page keeps changing, such as an animation), the batch goes on: otherwise such a page could never use a batch. The result says which case it was, so the relay does not have to read the note's text.
+- **New tabs:** the watcher also hears tabs opened from the acting tab (`chrome.tabs.onCreated`, by `openerTabId`), such as a `target="_blank"` link or `window.open`. After the wait, the result lists those still in the group as `newTabs: [{ tabId, title, url }]`, since the acting tab itself may show no change. A tab opened after the wait ends is found with `tabs_list`.
 
 ## 8. Limits
 
@@ -303,6 +305,7 @@ On [test_dynamic.html](../../../test/pages/test_dynamic.html); cases the page do
 | `textGone` for text that is not on the page                        | Returns at once, with the "was not on the page" note                                               |
 | `wait_for "results"` while the page shows "Results: 3 items found" | Found: part of the text, capitals ignored                                                          |
 | A job longer than 10 s                                             | The click returns with the "still busy" note; a later `wait_for` sees the end                      |
+| A link with `target="_blank"`, and a `window.open` button          | The result lists the new tab in `newTabs`; a click that opens none has no `newTabs`                |
 
 On [test_network.html](../../../test/pages/test_network.html), served by the local test server (`node test/server.ts`, then `http://127.0.0.1:8123/test_network.html`), for pages that fetch:
 
