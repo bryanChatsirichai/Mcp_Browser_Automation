@@ -46,23 +46,23 @@ Two design choices shape everything that follows:
  FINISH                       14  Hardening and release checklist
 ```
 
-| Step | File                                                           | Adds                                                       | Tools                                                          | State   |
-| ---- | -------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------- | ------- |
-| 0    | [step-00-skeleton.md](step-00-skeleton.md)                     | Toolchain, empty relay, empty extension                    |                                                                | Built   |
-| 1    | [step-01-relay-mcp.md](step-01-relay-mcp.md)                   | HTTP server, MCP endpoint, local-only gate                 | `tabs_list` (stub)                                             | Built   |
-| 2    | [step-02-extension-connects.md](step-02-extension-connects.md) | WebSocket link, handshake, keep-alive, popup               |                                                                | Built   |
-| 3    | [step-03-round-trip.md](step-03-round-trip.md)                 | Call and result, queue, timeouts, errors, fence, tab group | `tabs_list`, `tab_open`, `tab_close`                           | Built   |
-| 4    | [step-04-cdp-navigate-guard.md](step-04-cdp-navigate-guard.md) | CDP wrapper, navigation, tab scope, site policy            | `navigate`                                                     | Partly  |
-| 5    | [step-05-screenshots.md](step-05-screenshots.md)               | Capture and the coordinate frame                           | `computer` `screenshot`, `wait`                                | Partly  |
-| 6    | [step-06-mouse-keyboard.md](step-06-mouse-keyboard.md)         | Trusted input events                                       | `computer` clicks, `hover`, `type_text`, `press_key`, `scroll` | Partly  |
-| 7    | [step-07-read-page.md](step-07-read-page.md)                   | Page text, accessibility tree, element refs                | `get_page_text`, `read_page`                                   | Partly  |
-| 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls, batches                    | `javascript_tool`, `form_input`, `browser_batch`               | Partly  |
-| 9    | [step-09-files.md](step-09-files.md)                           | File side channel, PDF, downloads, safe uploads            | `files`, `file_upload`                                         | Planned |
-| 10   | [step-10-inspect.md](step-10-inspect.md)                       | Event buffers, dialogs                                     | `inspect`, `handle_dialog`                                     | Partly  |
-| 11   | [step-11-iframes.md](step-11-iframes.md)                       | Sessions and frames                                        |                                                                | Planned |
-| 12   | [step-12-remote-access.md](step-12-remote-access.md)           | Token auth, tunnels, browser auto-start                    |                                                                | Partly  |
-| 13   | [step-13-record-overlay.md](step-13-record-overlay.md)         | Video, visual feedback                                     | `record`                                                       | Planned |
-| 14   | [step-14-hardening.md](step-14-hardening.md)                   | Tests, validation, cleanup, release checks                 |                                                                | Partly  |
+| Step | File                                                           | Adds                                                       | Tools                                                             | State   |
+| ---- | -------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------- | ------- |
+| 0    | [step-00-skeleton.md](step-00-skeleton.md)                     | Toolchain, empty relay, empty extension                    |                                                                   | Built   |
+| 1    | [step-01-relay-mcp.md](step-01-relay-mcp.md)                   | HTTP server, MCP endpoint, local-only gate                 | `tabs_list` (stub)                                                | Built   |
+| 2    | [step-02-extension-connects.md](step-02-extension-connects.md) | WebSocket link, handshake, keep-alive, popup               |                                                                   | Built   |
+| 3    | [step-03-round-trip.md](step-03-round-trip.md)                 | Call and result, queue, timeouts, errors, fence, tab group | `tabs_list`, `tab_open`, `tab_close`                              | Built   |
+| 4    | [step-04-cdp-navigate-guard.md](step-04-cdp-navigate-guard.md) | CDP wrapper, navigation, tab scope, site policy            | `navigate`                                                        | Partly  |
+| 5    | [step-05-screenshots.md](step-05-screenshots.md)               | Capture and the coordinate frame                           | `computer` `screenshot`, `wait`                                   | Partly  |
+| 6    | [step-06-mouse-keyboard.md](step-06-mouse-keyboard.md)         | Trusted input events                                       | `computer` clicks, `hover`, `type_text`, `press_key`, `scroll`    | Partly  |
+| 7    | [step-07-read-page.md](step-07-read-page.md)                   | Page text, accessibility tree, element refs                | `get_page_text`, `read_page`                                      | Partly  |
+| 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls, batches                    | `javascript_tool`, `form_input`, `browser_batch`                  | Partly  |
+| 9    | [step-09-files.md](step-09-files.md)                           | File side channel, PDF, downloads, safe uploads            | `files`, `file_upload`                                            | Planned |
+| 10   | [step-10-inspect.md](step-10-inspect.md)                       | Request list, console read, dialogs                        | `read_network_requests`, `read_console_messages`, `handle_dialog` | Partly  |
+| 11   | [step-11-iframes.md](step-11-iframes.md)                       | Sessions and frames                                        |                                                                   | Planned |
+| 12   | [step-12-remote-access.md](step-12-remote-access.md)           | Token auth, tunnels, browser auto-start                    |                                                                   | Partly  |
+| 13   | [step-13-record-overlay.md](step-13-record-overlay.md)         | Video, visual feedback                                     | `record`                                                          | Planned |
+| 14   | [step-14-hardening.md](step-14-hardening.md)                   | Tests, validation, cleanup, release checks                 |                                                                   | Partly  |
 
 **Partly** means the step's core is built and some of its sub-tasks are not; each step file ends with a **Not built yet** list. You have a usable product after step 8. After that, step 10 adds the CDP hooks that steps 11 and 13 build on, and step 13 also needs step 9's upload route; steps 9, 10 and 12 can be done in any order.
 

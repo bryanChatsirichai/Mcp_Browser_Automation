@@ -17,6 +17,7 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
 | [browser-batch.md](How-it-works/browser-batch.md)             | How `browser_batch` checks and runs a list of calls, and why the relay runs it                              |
 | [dialogs.md](How-it-works/dialogs.md)                         | How native dialogs are caught and answered with `handle_dialog`                                             |
 | [auto-wait.md](How-it-works/auto-wait.md)                     | How actions wait for the page (page loads, data requests, changes) and how `wait_for` waits for text        |
+| [inspect.md](How-it-works/inspect.md)                         | Design of `read_network_requests` and `read_console_messages` (not built yet)                               |
 
 ## Summary
 

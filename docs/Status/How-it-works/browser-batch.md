@@ -103,7 +103,7 @@ Steps that already ran stay done: a click is not undone.
 
 Clients such as Claude Code approve tools by their outer name. A tool inside a batch is not seen by that check, so `javascript_tool` in a batch would skip the user's "always ask" and deny rules. It is refused inside a batch and must be called on its own.
 
-Any later tool that needs the user's approval, such as a future `inspect cookies`, needs the same treatment: refused inside a batch, or checked by the extension, where a batch cannot skip it.
+Any later tool that needs the user's approval needs the same treatment: refused inside a batch, or checked by the extension, where a batch cannot skip it.
 
 ## 6. Why the relay runs the loop
 

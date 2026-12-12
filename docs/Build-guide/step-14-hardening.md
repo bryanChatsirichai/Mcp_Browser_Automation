@@ -19,7 +19,7 @@
 | `shared/settings.ts`   | `connectionChanged`                                                                                                                       |
 | `shared/errors.ts`     | `toErrorBody`                                                                                                                             |
 | `popup/view.ts`        | `siteAccessSummary`, `claudeCodeCommand`, the status text                                                                                 |
-| From later steps       | key handling (once moved out of `input.ts`), `find`'s parsing and scoring, the inspect buffers                                            |
+| From later steps       | key handling (once moved out of `input.ts`), `find`'s parsing and scoring, the request list (`network-log.ts`)                            |
 
 **14.3 An end-to-end smoke test for the relay.** Start the relay as a child process on a free port, connect a **fake extension** with the `ws` client (it sends `hello` and answers every `call` with a canned `result`), and check over HTTP that:
 
@@ -97,7 +97,7 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 
 **Output bounds**
 
-- [ ] `read_page`, `get_page_text`, `javascript_tool`, `inspect` and `find` on a very large page each return a bounded result with a note.
+- [ ] `read_page`, `get_page_text`, `javascript_tool`, `read_network_requests`, `read_console_messages` and `find` on a very large page each return a bounded result with a note.
 
 ## Done when
 

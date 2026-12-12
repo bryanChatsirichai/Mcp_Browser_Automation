@@ -1,25 +1,25 @@
 WHERE I LEFT OFF  (2026-12-12)
 ==============================
-Branch feature/auto-wait, all pushed; PR #6 open (auto-wait, wait_for, newTabs).
-Only newTabs is left to check in Chrome before the PR is done.
+Auto-wait merged into main (PR #6). Next: the inspect tools, read_network_requests and
+read_console_messages. Design written, waiting for review: docs/Status/How-it-works/inspect.md
+and docs/Build-guide/step-10-inspect.md. No code yet.
 
 
 TO RESUME
 ---------
 1. /resume this conversation, or start fresh and point Claude at this note
 2. npm run build, reload the extension (chrome://extensions), restart the relay (npm run relay)
-3. Check newTabs on test/pages/test_dynamic.html section 5:
+3. Review the inspect design; once approved, create a branch and build step 10
+4. Still to check from auto-wait: newTabs on test/pages/test_dynamic.html section 5
      - "Open the form in a new tab" link  -> result has newTabs with the form page
      - "window.open the form" button      -> same
      - "Do nothing"                       -> no newTabs
-4. If they pass: replace "not yet checked" in tool-roadmap.md, auto-wait.md and the PR
-   description, add a row to docs/Status/README.md checks, commit + push
 
 
 NEXT TOOLS / FEATURES, in build order
 -------------------------------------
-   inspect (network, errors)      ****    network events already on; console likely needs
-                                          Runtime.enable (anti-bot risk): decide first
+   read_network_requests,         ***     design ready: How-it-works/inspect.md
+   read_console_messages                  console read on request (Runtime on for ms only)
    file_upload                    ***     safe local file paths are the real work
    computer -> zoom               **-***  sharper screenshot of one area
    files -> downloads_list, pdf   **      needs the step-12 access token
