@@ -123,6 +123,9 @@
       <button id="keepChanging">Keep changing for 5 s</button>
       <span id="ticker"></span>
       <a href="test_form.html">Open the form in this tab</a>
+      <!-- "metadata" is always blocked (policy.ts); off a cloud server its name does not resolve,
+           so Chrome's error page shows at once under that blocked URL. -->
+      <a id="blockedLink" href="http://metadata/">Go to a blocked site</a>
       <button id="confirmThenAlert">confirm, then alert</button>
       <p>
         <label

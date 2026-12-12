@@ -4,7 +4,7 @@ After a click, a page often keeps reacting: a new page loads, results arrive, a 
 
 Not to be confused with Playwright's "auto-waiting", which waits **before** an action for its element to be ready. Auto-wait here waits **after** the action, for the page to finish reacting.
 
-**Status:** built and checked in Chrome on 2026-12-09: stage 1 (`wait_for`), stage 2 (page watching) and stage 3 (network watching, with a batch stopping on "still busy"), on test_dynamic.html and test_network.html. A page moving to a blocked site during a wait is not yet checked. The design was checked on 2026-12-09 against the current code, the installed `devtools-protocol` types, the current source of Chrome DevTools MCP, Playwright MCP, Puppeteer and Stagehand, Playwright's documentation, and checks run in a Chromium browser.
+**Status:** built and checked in Chrome on 2026-12-09: stage 1 (`wait_for`), stage 2 (page watching) and stage 3 (network watching, with a batch stopping on "still busy"), on test_dynamic.html and test_network.html. A click that moves the tab to a blocked site was checked on 2026-12-12. The design was checked on 2026-12-09 against the current code, the installed `devtools-protocol` types, the current source of Chrome DevTools MCP, Playwright MCP, Puppeteer and Stagehand, Playwright's documentation, and checks run in a Chromium browser.
 
 ## The idea: three checks
 
