@@ -250,10 +250,11 @@ Bodies are hidden first and cut to size after, so half a secret never shows. Bod
 
 ## 6. Code (planned)
 
-| File                                            | Does                                                                                    |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `extension/src/tools/inspect/redact.ts` (new)   | The three layers that hide secrets; no `chrome` calls, so it is unit-tested             |
-| `extension/src/cdp/network-log.ts` (new)        | The request list per tab; no `chrome` calls, so it is unit-tested                       |
-| `extension/src/tools/inspect/inspect.ts` (new)  | The two tools: the list, one request's details with its reply, and the console read     |
-| `extension/src/cdp/cdp.ts`                      | Its listener passes network notes to the list, and console events to a read in progress |
-| `protocol.ts`, `tools.ts`, `relay/mcp/tools.ts` | The two tool names, their arguments, handlers and descriptions                          |
+| File                                            | Does                                                                                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `extension/src/tools/inspect/messages.ts` (new) | Turns Chrome's console events into lines, and filters them; no `chrome` calls, so it is unit-tested |
+| `extension/src/tools/inspect/redact.ts` (new)   | The three layers that hide secrets; no `chrome` calls, so it is unit-tested                         |
+| `extension/src/cdp/network-log.ts` (new)        | The request list per tab; no `chrome` calls, so it is unit-tested                                   |
+| `extension/src/tools/inspect/inspect.ts` (new)  | The two tools: the list, one request's details with its reply, and the console read                 |
+| `extension/src/cdp/cdp.ts`                      | Its listener passes network notes to the list, and console events to a read in progress             |
+| `protocol.ts`, `tools.ts`, `relay/mcp/tools.ts` | The two tool names, their arguments, handlers and descriptions                                      |

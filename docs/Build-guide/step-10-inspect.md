@@ -15,6 +15,7 @@ extension/src/cdp/network-log.ts          request list per tab (pure)           
 extension/src/cdp/cdp.ts                  + pass network notes and console events on
 extension/src/cdp/dialogs.ts              open dialogs, raceDialog, checkNoDialog (pure)    (built)
 extension/src/tools/inspect/inspect.ts    the two tools                                     (new)
+extension/src/tools/inspect/messages.ts   console events to lines, filters (pure)           (new)
 extension/src/tools/inspect/redact.ts     hides secrets (pure)                              (new)
 extension/src/shared/protocol.ts          + two tool names and their argument types
 extension/src/tools/tools.ts              + two handlers
