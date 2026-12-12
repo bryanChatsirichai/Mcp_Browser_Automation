@@ -1,78 +1,34 @@
 WHERE I LEFT OFF  (2026-12-12)
 ==============================
-
-Branch: feature/auto-wait   (from main; PRs #4 and #5 are merged), no pull request yet
-  dc36a1b  Docs: auto-wait design, reviewed
-  ddc1253  Stage 1: wait_for
-  9a8aa92  Stage 2: page watching (autowait.ts) + page code moved to tools/page/injected/
-  5acc943  Stage 3: network watching + batch busy stop                     (pushed)
-  682e542  Docs: blocked-site check passed, notes updated                  (not pushed)
-  uncommitted: report new tabs (newTabs), built, docs updated
--> Auto-wait is complete; every check in auto-wait.md section 9 has passed in Chrome
-   except newTabs.
-   next: Chrome check of newTabs (test_dynamic.html section 5: the link, the window.open
-   button, and "Do nothing" with no newTabs), then commit + push, then a pull request into
-   main (same PR), then inspect.
-
-
-DONE AND MERGED
----------------
-browser_batch        Several tool calls in one call, run by the relay.           How-it-works/browser-batch.md
-handle_dialog        alert / confirm / prompt / "Leave page?" no longer freeze.  How-it-works/dialogs.md
-JavaScript approval  Popup "Run code on websites": Never / Ask me first / Always. How-it-works/javascript-approval.md
-Test page            test/pages/test_dynamic.html (spinner, late button, delayed navigation, modal,
-                     new tabs, dialogs, approval cases, auto-wait cases)
-
-
-DONE, ON THE BRANCH: AUTO-WAIT  ->  docs/Status/How-it-works/auto-wait.md
---------------------------------------------------------------------------
-Actions wait by themselves until the page has reacted; wait_for covers longer results.
-  1 page watching     automatic: new page loaded? then page still for 0.1 s     (max 10 s / 3 s)
-  2 network watching  automatic: requests sent during the action or 0.5 s after (max 5 s)
-  3 wait_for          agent calls it: text appears / disappears                  (10 s default, 30 s max)
-Key decisions:
-  - page loads via chrome.tabs.onUpdated (like navigate), NOT the experimental Page.frame* events
-  - the 0.1 s quiet timer runs in the extension (agent tabs count as visible anyway: focus emulation)
-  - MutationObserver also watches characterData (text edited in place, e.g. React)
-  - only requests from the first 0.5 s count (polling pages would otherwise hit 10 s every click)
-  - typing (type_text, press_key) always listens the full 0.5 s; a click can end at ~0.2 s
-  - shadow DOM watched too; wait_for searches the whole page, not get_page_text's main area
-  - page scripts run in an isolated world (Page.createIsolatedWorld), out of the page's reach
-  - also waits after handle_dialog (raced too), navigate (after its load) and javascript_tool
-  - a dialog stops the wait (dialogSince); only main-frame requests count
-  - one wrapper in runTool holds the "which actions wait" list
-  - site policy re-checked before every page script; a blocked site ends the wait
-  - a batch stops on "still busy" (page load / requests open), not on the quiet limit alone
-  - never send Runtime.enable (anti-bot detection); the isolated world doesn't need it
-New tabs: tabs opened from the acting tab (chrome.tabs.onCreated, openerTabId) are listed
-  in the result as newTabs: [{ tabId, title, url }], group tabs only.
-Long jobs: auto-wait hands back "page still busy" -> agent looks (get_page_text / read_page /
-  screenshot) -> wait_for the sign -> repeat until done, error, or no change.
-Code: tools/page/autowait.ts, wait.ts, world.ts, injected/probe.ts; cdp/requests.ts
-Checks: test_dynamic.html (file://); test_network.html through the local test server:
-  node test/server.ts, then http://127.0.0.1:8123/test_network.html
+Branch feature/auto-wait, all pushed; PR #6 open (auto-wait, wait_for, newTabs).
+Only newTabs is left to check in Chrome before the PR is done.
 
 
 TO RESUME
 ---------
-1. In Claude Code: /resume (or `claude --resume` in a terminal) and pick this conversation,
-   or start fresh and point Claude at docs/Status/tool-roadmap.md and this note
+1. /resume this conversation, or start fresh and point Claude at this note
 2. npm run build, reload the extension (chrome://extensions), restart the relay (npm run relay)
-3. Check newTabs in Chrome, commit + push, open a pull request: feature/auto-wait -> main
-4. Next tool from the list below
+3. Check newTabs on test/pages/test_dynamic.html section 5:
+     - "Open the form in a new tab" link  -> result has newTabs with the form page
+     - "window.open the form" button      -> same
+     - "Do nothing"                       -> no newTabs
+4. If they pass: replace "not yet checked" in tool-roadmap.md, auto-wait.md and the PR
+   description, add a row to docs/Status/README.md checks, commit + push
 
 
-NEXT TOOLS, in build order (docs/Status/tool-roadmap.md)
-   inspect (network, errors)      ****       Network events are already on (stage 3).
-                                             Console needs Runtime.enable (likely): decide first
-   file_upload                    ***        safe local file paths are the real work
-   computer -> zoom               **-***     sharper screenshot of one area
-   files -> downloads_list, pdf   **         needs the step-12 access token
-   files -> download              ***        size limits, safe save paths
-   computer -> scroll_to          *          clicking by ref already scrolls into view
-   computer -> left_click_drag    ****       sites handle drag-and-drop differently
-   find                           ****       read_page covers most cases
-   record                         *****      lots of work for a nice-to-have
+NEXT TOOLS / FEATURES, in build order
+-------------------------------------
+   inspect (network, errors)      ****    network events already on; console likely needs
+                                          Runtime.enable (anti-bot risk): decide first
+   file_upload                    ***     safe local file paths are the real work
+   computer -> zoom               **-***  sharper screenshot of one area
+   files -> downloads_list, pdf   **      needs the step-12 access token
+   files -> download              ***     size limits, safe save paths
+   computer -> scroll_to          *       clicking by ref already scrolls into view
+   computer -> left_click_drag    ****    sites handle drag-and-drop differently
+   find                           ****    read_page covers most cases
+   record                         *****   lots of work for a nice-to-have
+Details: docs/Status/tool-roadmap.md
 
 
 OPEN ISSUES
@@ -80,19 +36,13 @@ OPEN ISSUES
 Minor   Dialog opened on mouse-DOWN: the mouse release still goes through after it is answered
 Minor   CSS :hover styles don't show in the agent's tab (not investigated)
 
+
 NOT CHECKED YET
 ---------------
+- newTabs in Chrome (see TO RESUME), incl. whether a noopener link sets openerTabId
+- navigate without tabId when it has to create the group (fix in tabs.ts)
 - "Leave this page?" (beforeunload) dialog; a dialog open before the extension attached
 - Extension worker restarted while a dialog is open
 - Whether Claude Code limits how long one tool call may take (a 20-step batch)
-- navigate without tabId when it has to create the group (fix in tabs.ts, see tool-roadmap.md)
+- Memory use with network events on over a long session
 - Older Chrome checks for steps 2-6 ("Not run" list in docs/Status/README.md)
-
-
-WHERE THINGS ARE DOCUMENTED
----------------------------
-docs/Status/README.md           what is built + every check
-docs/Status/tool-roadmap.md     every tool, built or planned
-docs/Status/How-it-works/       read-page-refs, javascript-tool, javascript-approval,
-                                browser-batch, dialogs, auto-wait
-docs/Build-guide/step-*.md      how each step is built, "Not built yet" lists
