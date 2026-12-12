@@ -8,10 +8,8 @@ Code review done (no correctness bugs); cleanup runs in small cycles, one file a
 each checked by the user. Cycle 1 (cdp/network-log.ts: unused mimeType, MAX_REQUESTS not
 exported, constants together) done, waiting for the user's check.
 Docs checked against the code and up to date (2026-12-12): README (13 tools), architecture
-01/04/05, status README (125 tests), inspect.md, build step 10, roadmap. The format check fails
-only on the temporary diagnostic line in autowait.ts.
-Open: newTabs misses window.open tabs; a TEMPORARY diagnostic (debugCreated) is in
-extension/src/tools/page/autowait.ts, NOT committed: remove it before committing that file.
+01/04/05, status README (125 tests), inspect.md, build step 10, roadmap.
+Open: newTabs misses window.open tabs (the tab opens and joins the group, but is not reported).
 
 
 TO RESUME
@@ -31,9 +29,11 @@ TO RESUME
          each) -> forget them in detachCdpFromAllTabs too
      B2  JSON replies come back compacted even when nothing was hidden -> return the
          original text then
-6. Fix newTabs for window.open (test_dynamic.html section 5): reload the extension, click
-   "window.open the form", read debugCreated in the result (tab ids, openerTabId, groupId),
-   fix with a test where possible, then remove the diagnostic
+6. Fix newTabs for window.open (test_dynamic.html section 5). Cause not found yet: either
+   Chrome leaves openerTabId unset for window.open tabs, or the tab joins the group after the
+   click returns. To find it, temporarily add the created tabs' id, openerTabId and groupId to
+   the result in autowait.ts (onCreated), rebuild, reload, click; then fix with a test where
+   possible and remove the diagnostic before committing
      - "Open the form in a new tab" link  -> newTabs with the form page (works)
      - "window.open the form" button      -> same (FAILS: tab opens, not reported)
      - "Do nothing"                       -> no newTabs
