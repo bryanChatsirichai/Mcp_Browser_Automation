@@ -51,8 +51,11 @@ export const BATCH_TOOL = {
     "All actions are checked first: if any is malformed, nothing runs and every problem is listed. " +
     "Then they run one at a time and stop at the first error, saying how many steps were not run; " +
     'earlier steps stay done. Returns each step\'s result after a "Step N: tool" line. ' +
-    "Actions do not wait for the page to change: after a click or key that loads or updates the page, " +
-    "add a computer wait before the next step. Screenshots cost tokens: take one, at the end. " +
+    "Each action that changes the page waits until the page has finished reacting: a page load, the " +
+    "data requests it starts and changes on the page, for up to 10 s. A step that leaves the page still " +
+    "loading or waiting for data stops the batch, as an error does. For a result that takes longer, " +
+    "add a computer wait_for with the text you expect. " +
+    "Screenshots cost tokens: take one, at the end. " +
     "Do not call other tools while a batch runs, or they may run between its steps.",
   inputSchema: z.object({
     actions: z
@@ -77,7 +80,8 @@ export const BATCH_TOOL = {
 /**
  * Runs the actions in order and returns every step's result, each after a "Step N: tool" text part.
  * Refuses the whole list, running nothing, when any action is malformed; stops at the first step
- * whose result is an error. Either way the result is isError. Never throws.
+ * whose result is an error, or that left the page busy (auto-wait's pageBusy, in _meta). Either
+ * way the result is isError. Never throws.
  */
 export async function runBatch(
   actions: BatchAction[],
@@ -122,6 +126,16 @@ export async function runBatch(
           notRun > 0
             ? `Stopped at step ${n}: ${notRun} of ${steps.length} steps were not run.`
             : `Stopped at step ${n}, the last step.`,
+      });
+      return { isError: true, content };
+    }
+    // Auto-wait stopped with the page still loading or waiting for data. Later steps were planned
+    // for a finished page, so stop here too; the step's own note says what to do next.
+    if (result._meta?.pageBusy === true && n < steps.length) {
+      log(`[runBatch:] batch ${id}: stopped at step ${n}, page busy`);
+      content.push({
+        type: "text",
+        text: `Stopped at step ${n}: the page was still busy, so ${steps.length - n} of ${steps.length} steps were not run.`,
       });
       return { isError: true, content };
     }

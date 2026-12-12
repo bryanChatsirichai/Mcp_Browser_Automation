@@ -61,7 +61,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "navigate",
     description:
-      `Load a URL in a tab of ${GROUP} and wait up to 30 seconds for it to finish loading. ` +
+      `Load a URL in a tab of ${GROUP} and wait up to 30 seconds for it to finish loading, then until the page stops changing. ` +
       "A URL without a scheme gets https:// (http:// for localhost). " +
       'Pass "back" or "forward" with tabId to move through that tab\'s history. ' +
       "Without tabId, the group's first tab is used, creating the group if there is none. " +
@@ -164,7 +164,16 @@ export const TOOLS: ToolDefinition[] = [
       `Act on the page in a tab of ${GROUP}. screenshot: a JPEG of the visible part of the page, ` +
       "without the browser's own toolbars, other windows or native dialogs. " +
       "Returns { tabId, width, height, frameWidth, frameHeight } and the image. " +
-      "wait: pause for duration seconds (up to 10), for example while a page finishes changing; returns { tabId }. " +
+      "wait: pause for duration seconds (up to 10); returns { tabId }. " +
+      "wait_for: wait until text appears anywhere on the page (text), or disappears (textGone), for up to timeout " +
+      "seconds (default 10, at most 30). Case and extra spaces are ignored and part of a longer text counts. " +
+      "Returns { tabId } as soon as it happens, or fails with WAIT_TIMEOUT. Prefer it to wait when you know " +
+      'what the page will show, such as "Saved" after a click; a job that takes longer needs wait_for again. ' +
+      "Clicks, hover, scroll, type_text and press_key wait afterwards until the page has finished reacting: " +
+      "a page load, the data requests they start and changes on the page, for up to 10 s, with a note if it " +
+      "was still busy. Use wait_for for a result that takes longer, or that the page shows after a delay. " +
+      "When an action opens a new tab, such as a link that opens in a new tab, the result adds newTabs: " +
+      "[{ tabId, title, url }]; continue in that tab. " +
       "left_click: click at coordinate, read off a screenshot; returns { tabId }. Take a screenshot to see the result. " +
       "right_click, double_click, triple_click: the same with the right button, or two or three clicks " +
       "(a double click selects a word, a triple click its line or paragraph); returns { tabId }. " +
@@ -189,6 +198,7 @@ export const TOOLS: ToolDefinition[] = [
         .enum([
           "screenshot",
           "wait",
+          "wait_for",
           "left_click",
           "right_click",
           "double_click",
@@ -200,6 +210,7 @@ export const TOOLS: ToolDefinition[] = [
         ])
         .describe(
           "screenshot: capture the visible part of the page. wait: pause for duration seconds. " +
+            "wait_for: wait for text to appear or disappear. " +
             "left_click, right_click, double_click, triple_click: click at coordinate. " +
             "hover: move the mouse to coordinate. " +
             "type_text: type text where the cursor is. press_key: press keys. " +
@@ -236,7 +247,22 @@ export const TOOLS: ToolDefinition[] = [
       text: z
         .string()
         .optional()
-        .describe("type_text: the text to type. Required for type_text."),
+        .describe(
+          "type_text: the text to type. Required for type_text. " +
+            "wait_for: the text to wait for; give text or textGone.",
+        ),
+      textGone: z
+        .string()
+        .optional()
+        .describe(
+          "wait_for: wait until this text is no longer on the page, such as a busy message, in place of text.",
+        ),
+      timeout: z
+        .number()
+        .min(1)
+        .max(30)
+        .optional()
+        .describe("wait_for: seconds to wait, 1 to 30. Defaults to 10."),
       submitKey: z
         .string()
         .optional()

@@ -97,3 +97,35 @@ test("runBatch notes when the failing step was the last one", async () => {
   assert.equal(result.isError, true);
   assert.equal(texts(result).at(-1), "Stopped at step 2, the last step.");
 });
+
+/** A stand-in for runToolCall whose every step reports auto-wait's pageBusy, as the relay does. */
+function busyRunStep() {
+  const calls: string[] = [];
+  const runStep = async (tool: string): Promise<CallToolResult> => {
+    calls.push(tool);
+    return {
+      content: [{ type: "text", text: tool }],
+      _meta: { pageBusy: true },
+    };
+  };
+  return { calls, runStep };
+}
+
+test("runBatch stops after a step that left the page busy", async () => {
+  const { calls, runStep } = busyRunStep();
+  const step: BatchAction = { name: "tabs_list", input: {} };
+  const result = await runBatch([step, step, step], runStep);
+  assert.equal(calls.length, 1);
+  assert.equal(result.isError, true);
+  assert.equal(
+    texts(result).at(-1),
+    "Stopped at step 1: the page was still busy, so 2 of 3 steps were not run.",
+  );
+});
+
+test("runBatch does not stop when the busy step was the last one", async () => {
+  const { runStep } = busyRunStep();
+  const result = await runBatch([{ name: "tabs_list", input: {} }], runStep);
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(texts(result), ["Step 1: tabs_list", "tabs_list"]);
+});

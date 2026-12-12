@@ -5,16 +5,21 @@
 // Only this file calls chrome.debugger:
 //   sendCdpCommand        runs one CDP command on a tab, attaching first
 //   detachCdpFromAllTabs  detaches from every tab, so the debugging bar goes away
-// It also passes each tab's dialog events to dialogs.ts.
+//   isAttached            whether this worker is attached to a tab now
+// It also passes each tab's dialog events to dialogs.ts and its request events to requests.ts.
 
 import type { Protocol } from "devtools-protocol/types/protocol.js";
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping.js";
 import { ToolError } from "../shared/errors.js";
 import { dialogClosed, dialogOpened } from "./dialogs.js";
+import { requestFinished, requestStarted } from "./requests.js";
 
 type Commands = ProtocolMapping.Commands;
 
 const PROTOCOL_VERSION = "1.3";
+/** Response bodies Chrome may keep per tab while Network is on: its Android defaults. */
+const NETWORK_BUFFER_BYTES = 10_000_000;
+const NETWORK_RESOURCE_BUFFER_BYTES = 5_000_000;
 
 /** Tabs this worker is attached to. */
 const attached = new Set<number>();
@@ -30,13 +35,32 @@ chrome.debugger.onDetach.addListener((source) => {
   }
 });
 
-// Dialog events, sent because attachCdpNow enables the Page domain. Registered at the top level
-// so Chrome delivers them to a service worker that it restarted.
+// Dialog and request events, sent because attachCdpNow enables the Page and Network domains.
+// Registered at the top level so Chrome delivers them to a service worker that it restarted.
 chrome.debugger.onEvent.addListener((source, method, params) => {
   if (source.tabId === undefined) {
     return;
   }
-  if (method === "Page.javascriptDialogOpening") {
+  if (method === "Network.requestWillBeSent") {
+    const { requestId, frameId, type } =
+      params as unknown as Protocol.Network.RequestWillBeSentEvent;
+    requestStarted(source.tabId, requestId, frameId, type);
+  } else if (
+    method === "Network.loadingFinished" ||
+    method === "Network.loadingFailed" ||
+    // Served from the memory cache: done at once. Stagehand counts it as finished too.
+    method === "Network.requestServedFromCache"
+  ) {
+    requestFinished(source.tabId, (params as { requestId: string }).requestId);
+  } else if (method === "Network.responseReceived") {
+    // Stagehand finishes a data: URL at its response, in case Chrome sends no loadingFinished
+    // for it; finishing twice costs nothing.
+    const { requestId, response } =
+      params as unknown as Protocol.Network.ResponseReceivedEvent;
+    if (response.url.startsWith("data:")) {
+      requestFinished(source.tabId, requestId);
+    }
+  } else if (method === "Page.javascriptDialogOpening") {
     const { type, message, defaultPrompt } =
       params as unknown as Protocol.Page.JavascriptDialogOpeningEvent;
     // Chrome sends defaultPrompt, often "", for every type; it means something only for a prompt.
@@ -90,6 +114,14 @@ export async function detachCdpFromAllTabs(): Promise<void> {
   attached.clear();
 }
 
+/**
+ * False once the tab closed or the user cancelled the debugging bar. Lets a wait stop instead of
+ * sending another command, which would attach again and bring the bar back.
+ */
+export function isAttached(tabId: number): boolean {
+  return attached.has(tabId);
+}
+
 /** Attaches once per tab; concurrent callers wait on the same attach. */
 async function attachCdp(tabId: number): Promise<void> {
   if (attached.has(tabId)) {
@@ -138,6 +170,18 @@ async function attachCdpNow(tabId: number): Promise<void> {
   // but the tool that triggered it waits for the page until its time limit.
   await chrome.debugger
     .sendCommand({ tabId }, "Page.enable")
+    .catch(() => undefined);
+  // Request events, so auto-wait can wait for the data requests an action starts. While Network
+  // is on, Chrome keeps response bodies for DevTools, up to 200 MB a tab on desktop; auto-wait
+  // needs none, so the buffers are capped at Chrome's own Android defaults (experimental
+  // parameters). Without the cap if Chrome refuses it; without Network, actions still wait for
+  // page loads and changes.
+  await chrome.debugger
+    .sendCommand({ tabId }, "Network.enable", {
+      maxTotalBufferSize: NETWORK_BUFFER_BYTES,
+      maxResourceBufferSize: NETWORK_RESOURCE_BUFFER_BYTES,
+    })
+    .catch(() => chrome.debugger.sendCommand({ tabId }, "Network.enable"))
     .catch(() => undefined);
   attached.add(tabId);
 }

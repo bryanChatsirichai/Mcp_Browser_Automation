@@ -50,6 +50,11 @@ export interface ErrorBody {
   message: string;
 }
 
+/**
+ * A call's outcome. The relay passes `data` to the model as JSON, except two fields it reads
+ * itself: `image` (a ToolImage, sent as an image part) and `pageBusy` (auto-wait stopped with a
+ * page load or a request still open, so a batch stops after that step).
+ */
 export type Result =
   | { type: "result"; id: string; ok: true; data: unknown }
   | { type: "result"; id: string; ok: false; error: ErrorBody };
@@ -100,6 +105,7 @@ export interface ComputerArgs {
   action:
     | "screenshot"
     | "wait"
+    | "wait_for"
     | "left_click"
     | "right_click"
     | "double_click"
@@ -120,8 +126,12 @@ export interface ComputerArgs {
   coordinate?: [number, number];
   /** Clicks, hover and scroll: an element's ref from read_page, in place of coordinate. */
   ref?: string;
-  /** type_text: text to type into the focused element. */
+  /** type_text: text to type into the focused element. wait_for: text to wait for on the page. */
   text?: string;
+  /** wait_for: text to wait to disappear from the page, in place of text. */
+  textGone?: string;
+  /** wait_for: seconds to wait, 1 to 30 (the relay rejects other values). Defaults to 10. */
+  timeout?: number;
   /** type_text: keys to press after the text, in press_key's format, such as "Enter". */
   submitKey?: string;
   /** press_key: space-separated keys or chords, such as "Enter", "ctrl+a" or "Tab Tab Enter". */

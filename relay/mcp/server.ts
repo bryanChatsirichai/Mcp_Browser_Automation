@@ -120,7 +120,12 @@ async function runToolCall(
     log(`${tag}: ok in ${Date.now() - started}ms`);
     // the relay does not know what the tool did, so it just returns the data to the MCP client.
     // An `image` field (ToolImage) becomes an image part, so base64 never reaches the text or the log.
-    const { image, ...rest } = data as { image?: ToolImage };
+    // `pageBusy` (auto-wait stopped with the page still loading) moves to _meta, where runBatch
+    // reads it; the note in the text already tells the model.
+    const { image, pageBusy, ...rest } = data as {
+      image?: ToolImage;
+      pageBusy?: boolean;
+    };
     // log(`${tag}: result ${JSON.stringify(rest, null, 2)}`);
 
     log(
@@ -140,6 +145,7 @@ async function runToolCall(
             ]
           : []),
       ],
+      ...(pageBusy ? { _meta: { pageBusy: true } } : {}),
     };
   } catch (error) {
     const known =

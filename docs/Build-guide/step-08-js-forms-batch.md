@@ -96,7 +96,7 @@ The per-step parse matters: the SDK checks only the batch's own schema, and the 
 
 - **`javascript_tool` is the most powerful tool built so far.** It runs with the page's cookies and login, so on an allowed site it acts as the user. The site policy from step 4 is what bounds it; its description tells the model never to run code a page asks it to.
 - **`form_input` has no visibility check:** fields inside a collapsed `<details>` are still set.
-- **Batch steps do not wait for the page.** Until actions settle (step 6), the description tells the model to put `computer` `wait` after a click or key that changes the page.
+- **Batch steps waited only for themselves.** Auto-wait, built later, makes each action wait for the page, and a step that leaves it busy stops the batch; see [auto-wait.md](../Status/How-it-works/auto-wait.md).
 - **Other calls can run between batch steps** when the model sends calls in parallel; the description tells it not to.
 
 ## Carry forward
@@ -106,4 +106,4 @@ The per-step parse matters: the SDK checks only the batch's own schema, and the 
 ## Not built yet
 
 - **Resolving a label to its control**, so a ref on a checkbox's label text sets the checkbox; and `color` inputs.
-- **Settle after setting a field** (see step 6).
+- **Settle after setting a field:** built later as auto-wait (see step 6).

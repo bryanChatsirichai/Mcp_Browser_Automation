@@ -1,98 +1,48 @@
-WHERE I LEFT OFF  (2026-12-05)
+WHERE I LEFT OFF  (2026-12-12)
 ==============================
-
-Branch: feature/browser-batch
-Last commit: 61566b9 "Feature: browser_batching"
-NOT committed yet: dialog handling (handle_dialog), batch "last step" wording, docs updates,
-  docs/Status/How-it-works/browser-batch.md (untracked), docs/Status/How-it-works/dialogs.md (new).
-  extension/manifest.json version 0.1.0 -> 0.1.1 is my own change.
-
-Checks at the end of the session: npm test 59/59 pass, npm run check pass, Prettier pass.
-
-
-DONE THIS SESSION (tested in Chrome)
-------------------------------------
-browser_batch   Several tool calls in one call. Runs in the relay (relay/mcp/batch.ts).
-                Checks the whole list first (nothing runs if any step is wrong), then runs each
-                step as a normal call, stops at the first error. Refuses javascript_tool and nesting.
-                Doc: docs/Status/How-it-works/browser-batch.md
-
-handle_dialog   Native alert / confirm / prompt / "Leave page?" no longer freeze the agent.
-                The tool that opens one returns { tabId, dialog, note } at once; other tools on that
-                tab fail with DIALOG_OPEN; the agent answers with handle_dialog { tabId, accept, promptText? }.
-                Agent decides every dialog (same as Playwright MCP). Leftover typed keys are dropped.
-                Code: extension/src/cdp/dialogs.ts (pure), cdp.ts (Page.enable + events), tools.ts (race + guard).
-                Doc: docs/Status/How-it-works/dialogs.md
-
-Test page       test/pages/test_dynamic.html: spinner, late button, delayed navigation, in-page modal,
-                new tabs, native dialogs, "!" box that alerts while typing.
+Branch feature/auto-wait, all pushed; PR #6 open (auto-wait, wait_for, newTabs).
+Only newTabs is left to check in Chrome before the PR is done.
 
 
 TO RESUME
 ---------
-1. npm run build                 (extension)
-2. Reload the extension          (chrome://extensions -> reload)
-3. Restart the relay             (npm run relay)
-4. In Claude Code run /mcp       (reconnect, otherwise handle_dialog only works inside browser_batch)
-5. Decide: commit the uncommitted work above first.
+1. /resume this conversation, or start fresh and point Claude at this note
+2. npm run build, reload the extension (chrome://extensions), restart the relay (npm run relay)
+3. Check newTabs on test/pages/test_dynamic.html section 5:
+     - "Open the form in a new tab" link  -> result has newTabs with the form page
+     - "window.open the form" button      -> same
+     - "Do nothing"                       -> no newTabs
+4. If they pass: replace "not yet checked" in tool-roadmap.md, auto-wait.md and the PR
+   description, add a row to docs/Status/README.md checks, commit + push
 
 
-NEXT, IN ORDER
---------------
-#  What                              Why / notes
-1  javascript_tool safety switch     DONE on branch feature/javascript-approval (not committed):
-                                     popup setting "Run code on websites": Never / Ask me first (default) / Always allow;
-                                     approval window in Chrome. Checked in Chrome 2026-12-07.
-                                     Doc: docs/Status/How-it-works/javascript-approval.md
-2  Settle (wait for the page)        Today a click returns before the page changes, so the agent needs
-                                     a guessed `computer wait`. Plan, from Chrome DevTools MCP + Playwright MCP:
-                                       step A: page watching - did a new page start loading (~100 ms)?
-                                               then wait until the page stops changing (MutationObserver,
-                                               100 ms quiet, max ~3 s). Needs nothing new.
-                                       step B: add network watching - wait for fetch/XHR the click started
-                                               (ignore WebSocket/EventSource/images), max ~5 s.
-                                     Put it inside the actions (click, press_key, type_text+submitKey),
-                                     not inside browser_batch. Always cap every wait (dialogs freeze pages).
-3  inspect (step 10)                 console / errors / network. Needs the event hooks; dialogs already
-                                     added Page.enable + one onEvent listener in cdp.ts to build on.
-                                     Leave "cookies" out or behind a switch (httpOnly cookies).
-
-Remaining tools, easiest first (ratings from docs/Status/tool-roadmap.md):
-   computer -> scroll_to          *          clicking by ref already scrolls into view
-   files -> downloads_list, pdf   **         needs the step-12 access token for the download link
-   computer -> zoom               **-***     sharper screenshot of one area
-   file_upload                    ***        checking local file paths safely is the real work
-   files -> download              ***        size limits, safe save paths
-   computer -> left_click_drag    ****       sites handle drag-and-drop differently
-   find                           ****       read_page covers most cases
-   record                         *****      lots of work for a nice-to-have
+NEXT TOOLS / FEATURES, in build order
+-------------------------------------
+   inspect (network, errors)      ****    network events already on; console likely needs
+                                          Runtime.enable (anti-bot risk): decide first
+   file_upload                    ***     safe local file paths are the real work
+   computer -> zoom               **-***  sharper screenshot of one area
+   files -> downloads_list, pdf   **      needs the step-12 access token
+   files -> download              ***     size limits, safe save paths
+   computer -> scroll_to          *       clicking by ref already scrolls into view
+   computer -> left_click_drag    ****    sites handle drag-and-drop differently
+   find                           ****    read_page covers most cases
+   record                         *****   lots of work for a nice-to-have
+Details: docs/Status/tool-roadmap.md
 
 
 OPEN ISSUES
 -----------
-Severity  Issue                                                            Status
-Major     javascript_tool has no safety switch                             DONE (approval window)
-Major     No settle: spinners / late buttons / delayed navigation need wait -> next #2
-Minor     Dialog opened on mouse-DOWN: the mouse release still goes through
-          after it is answered, which can fire the page's click            documented in dialogs.md
-Minor     A click that opens a new tab doesn't say so (agent must tabs_list) documented
-Minor     CSS :hover styles don't show in the agent's tab                  not investigated
+Minor   Dialog opened on mouse-DOWN: the mouse release still goes through after it is answered
+Minor   CSS :hover styles don't show in the agent's tab (not investigated)
+
 
 NOT CHECKED YET
 ---------------
-- "Leave this page?" (beforeunload) dialog
-- A dialog already open before the extension attached to its tab
+- newTabs in Chrome (see TO RESUME), incl. whether a noopener link sets openerTabId
+- navigate without tabId when it has to create the group (fix in tabs.ts)
+- "Leave this page?" (beforeunload) dialog; a dialog open before the extension attached
 - Extension worker restarted while a dialog is open
 - Whether Claude Code limits how long one tool call may take (a 20-step batch)
+- Memory use with network events on over a long session
 - Older Chrome checks for steps 2-6 ("Not run" list in docs/Status/README.md)
-- No independent code review yet (only my own read) -> consider /code-review before merging
-
-
-WHERE THINGS ARE DOCUMENTED
----------------------------
-docs/Status/README.md           what is built + every check
-docs/Status/tool-roadmap.md     every tool, built or planned
-docs/Status/How-it-works/       how each built feature works:
-                                  read-page-refs.md, javascript-tool.md, javascript-approval.md,
-                                  browser-batch.md, dialogs.md
-docs/Build-guide/step-*.md      how each step is built, "Not built yet" lists

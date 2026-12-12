@@ -106,6 +106,36 @@
       </p>
     </section>
 
+    <section>
+      <h2>
+        8. wait_for: a web component, and a page that breaks MutationObserver
+      </h2>
+      <button id="shadowLater">Show a message in a web component in 1 s</button>
+      <div id="shadowHost"></div>
+      <button id="breakObserver">Break the page's MutationObserver</button>
+    </section>
+
+    <section>
+      <h2>9. Auto-wait: how long an action waits</h2>
+      <button id="noop">Do nothing</button>
+      <button id="countUp">Count to 20, a step every 50 ms</button>
+      <span id="counter">Count: 0</span>
+      <button id="keepChanging">Keep changing for 5 s</button>
+      <span id="ticker"></span>
+      <a href="test_form.html">Open the form in this tab</a>
+      <!-- "metadata" is always blocked (policy.ts); off a cloud server its name does not resolve,
+           so Chrome's error page shows at once under that blocked URL. -->
+      <a id="blockedLink" href="http://metadata/">Go to a blocked site</a>
+      <button id="confirmThenAlert">confirm, then alert</button>
+      <p>
+        <label
+          >Filter (shows its result 0.3 s after typing stops)
+          <input id="filter" type="text"
+        /></label>
+        <span id="filtered"></span>
+      </p>
+    </section>
+
     <script>
       const log = (line) => {
         document.getElementById("log").textContent += line + "\n";
@@ -192,6 +222,60 @@
           alert("Alert during approval");
           log("alert in 10 s closed");
         }, 10000);
+      });
+
+      // Section 8. No log line when the message shows: the only change is then inside a shadow
+      // root made after wait_for started watching, which its observers miss, so wait_for must
+      // find "Shadow message shown" through its once-a-second read.
+      on("shadowLater", () => {
+        log("web component message in 1 s");
+        setTimeout(() => {
+          const host = document.getElementById("shadowHost");
+          const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+          root.innerHTML = "<p>Shadow message shown</p>";
+        }, 1000);
+      });
+      // wait_for runs in the extension's isolated world, which has its own MutationObserver.
+      on("breakObserver", () => {
+        window.MutationObserver = function () {
+          throw new Error("MutationObserver broken by the page");
+        };
+        log("page's MutationObserver replaced");
+      });
+
+      // Section 9. Each case changes the page for a known time, so how long the action waited
+      // shows whether auto-wait saw the changes. No log lines here: a log line is a change too.
+      on("noop", () => {});
+      // Edits the text node in place, as React does: only a characterData observer sees it.
+      on("countUp", () => {
+        const text = document.getElementById("counter").firstChild;
+        let n = 0;
+        const timer = setInterval(() => {
+          text.nodeValue = `Count: ${++n}`;
+          if (n === 20) clearInterval(timer);
+        }, 50);
+      });
+      // Never quiet for 5 s, longer than auto-wait's 3 s quiet limit.
+      on("keepChanging", () => {
+        const ticker = document.getElementById("ticker");
+        const end = Date.now() + 5000;
+        const timer = setInterval(() => {
+          ticker.textContent = String(Date.now());
+          if (Date.now() > end) clearInterval(timer);
+        }, 50);
+      });
+      // Answering the confirm opens an alert, which handle_dialog returns at once.
+      on("confirmThenAlert", () => {
+        if (confirm("Delete this item?")) alert("Deleted");
+      });
+      // A debounced filter, as a search box does: typing waits at least 0.5 s to see it.
+      let filterTimer;
+      document.getElementById("filter").addEventListener("input", (event) => {
+        clearTimeout(filterTimer);
+        filterTimer = setTimeout(() => {
+          document.getElementById("filtered").textContent =
+            `Filtered: ${event.target.value}`;
+        }, 300);
       });
     </script>
   </body>

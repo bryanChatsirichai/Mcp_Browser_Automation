@@ -21,6 +21,11 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
   tab group, navigate   text, tree, refs,      mouse, keyboard        which URLs are allowed
   history               forms, screenshots,    (frame.ts: pixels)
                         JavaScript
+                        (wait.ts: wait_for;
+                        autowait.ts: auto-wait;
+                        world.ts: own scripts;
+                        injected/: code run
+                        inside the page)
   (axtree.ts: prints the tree)
         |                     |                      |
         +----------+----------+----------------------+
@@ -83,7 +88,7 @@ The current URL is checked on every call because pages redirect and links get cl
 
 **Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` except `handle_dialog` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/How-it-works/dialogs.md).
 
-**`computer`** maps each action to a function and checks the arguments only one action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`. The final branch is typed `never`, so an action added to `ComputerArgs` without a branch fails to compile.
+**`computer`** maps each action to a function and checks the arguments only one action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`; `wait_for` takes exactly one of `text` or `textGone`. The final branch is typed `never`, so an action added to `ComputerArgs` without a branch fails to compile.
 
 ## The debugger layer (`cdp/cdp.ts`)
 
@@ -96,7 +101,7 @@ Every other file reaches Chrome's debugger through two functions:
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
 
-**Dialog events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`. One `chrome.debugger.onEvent` listener, registered at the top level, passes them to `dialogs.ts`; `onDetach` clears the tab's record.
+**Dialog and request events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`, and `Network.enable` with response buffers capped at 10 MB, so it reports requests. One `chrome.debugger.onEvent` listener, registered at the top level, passes dialog events to `dialogs.ts` and request events to `requests.ts`; `onDetach` clears the tab's dialog record.
 
 ## The tab group (`tools/tabs/tabs.ts`)
 
@@ -122,6 +127,18 @@ The agent works only in an orange "MCP Browser" tab group, kept visibly apart fr
 ### Text (`get_page_text`)
 
 A script in the page returns the `innerText` of `<main>`, `<article>` or `[role=main]`, else of `<body>`. Runs of blank lines are collapsed and the text is returned 50,000 characters at a time, with `nextOffset` while more remains. Text inside iframes is not included.
+
+### Code that runs inside the page (`tools/page/injected/`)
+
+Code the page itself must run is written as normal TypeScript functions in `injected/`, one file per job: `probe.ts` (counts changes and finds text, for `wait_for` and auto-wait) and `form.ts` (sets a field, for `form_input`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
+
+### Waiting for text (`wait_for`)
+
+`wait.ts` checks the page every 100 ms until the text appears, or with `textGone` disappears, for up to `timeout` seconds (default 10, at most 30), then fails with `WAIT_TIMEOUT`. It searches all of `<body>` and its open shadow roots, not only the main area `get_page_text` reads, ignoring case and runs of spaces. Its probe counts the page's changes with `MutationObserver`s and reads the text only after a change, or once a second, because reading the text makes the browser lay the page out. The probe runs in the extension's isolated world (`world.ts`), out of the page's reach, and the site policy is checked before and after each probe, so a page that moves to a blocked site ends the wait with `BLOCKED`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+
+### Auto-wait (`autowait.ts`)
+
+`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits while a page load runs, while the main frame's data requests it started are open (`cdp/requests.ts`, at most 5 s), and until the page has gone 0.1 s without a change (the same probe as `wait_for`, at most 3 s; typing waits at least 0.5 s), 10 s in all. A dialog, a closed tab, a cancelled debugging bar or a blocked site ends the wait early. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs the action opened (`chrome.tabs.onCreated` with the acting tab as `openerTabId`) are listed in the result as `newTabs`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
 
 ### Accessibility tree and refs (`read_page`)
 
