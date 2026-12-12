@@ -62,6 +62,27 @@
       <button id="noop">Do nothing</button>
     </section>
 
+    <section>
+      <h2>8. Console (read_console_messages)</h2>
+      <button id="consoleLog">console.log</button>
+      <button id="consoleError">console.error</button>
+      <button id="throwError">Throw an uncaught error</button>
+      <button id="missingImage">Load a missing image (404)</button>
+      <button id="logSecrets">Log a login token and a card number</button>
+      <div id="imageHost"></div>
+    </section>
+
+    <section>
+      <h2>9. Network (read_network_requests)</h2>
+      <button id="failingSave">Save (fails with 500)</button>
+      <button id="login">Log in</button>
+      <button id="oddLogin">Log in with an odd field name</button>
+      <button id="longReply">Load a long reply (25,000 characters)</button>
+      <button id="authors">Load authors (not a login)</button>
+      <button id="images">Load two images</button>
+      <p id="networkState"></p>
+    </section>
+
     <script>
       const on = (id, handler) =>
         document.getElementById(id).addEventListener("click", handler);
@@ -115,6 +136,78 @@
       });
 
       on("noop", () => {});
+
+      // 8. Console messages, read later with read_console_messages.
+      on("consoleLog", () =>
+        console.log("Hello from the test page", { id: 5 }),
+      );
+      on("consoleError", () =>
+        console.error("Save failed: the server said 500"),
+      );
+      on("throwError", () =>
+        setTimeout(() => {
+          throw new TypeError(
+            "Cannot read properties of undefined (reading 'id')",
+          );
+        }),
+      );
+      on("missingImage", () => {
+        const image = document.createElement("img");
+        image.src = "/missing-image.png";
+        image.alt = "missing";
+        document.getElementById("imageHost").append(image);
+      });
+      // 9. Requests to read with read_network_requests. The secrets are fake.
+      const post = (path, body, headers) =>
+        fetch(path, { method: "POST", body, headers });
+      on("failingSave", async () => {
+        const answer = await post(
+          "/api/status?code=500",
+          JSON.stringify({ email: "a@b.c", note: "hello" }),
+          {
+            "content-type": "application/json",
+            authorization: "Bearer abcdefgh12345678",
+          },
+        );
+        show("networkState", `Save answered ${answer.status}`);
+      });
+      on("login", async () => {
+        await post(
+          "/api/login",
+          JSON.stringify({ usr: "me", pwd: "hunter2" }),
+          { "content-type": "application/json" },
+        );
+        show("networkState", "Logged in");
+      });
+      on("oddLogin", async () => {
+        await post("/api/login", JSON.stringify({ field_7: "hunter2" }), {
+          "content-type": "application/json",
+        });
+        show("networkState", "Logged in (odd field)");
+      });
+      on("longReply", async () => {
+        await fetch("/api/long?chars=25000");
+        show("networkState", "Long reply loaded");
+      });
+      on("authors", async () => {
+        await fetch("/api/authors?shipping=fast");
+        show("networkState", "Authors loaded");
+      });
+      on("images", () => {
+        for (const name of ["one", "two"]) {
+          const image = document.createElement("img");
+          image.src = `/images/${name}.svg`;
+          image.alt = name;
+          document.getElementById("imageHost").append(image);
+        }
+      });
+
+      // Fake values in real formats: a JWT and a test card number that passes the checksum.
+      on("logSecrets", () =>
+        console.log(
+          "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U card 4111 1111 1111 1111",
+        ),
+      );
     </script>
   </body>
 </html>
