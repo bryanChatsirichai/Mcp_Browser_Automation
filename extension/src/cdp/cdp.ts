@@ -6,12 +6,23 @@
 //   sendCdpCommand        runs one CDP command on a tab, attaching first
 //   detachCdpFromAllTabs  detaches from every tab, so the debugging bar goes away
 //   isAttached            whether this worker is attached to a tab now
-// It also passes each tab's dialog events to dialogs.ts and its request events to requests.ts.
+//   tapEvents             passes a tab's events to a listener until removed, for a read that
+//                         collects what Chrome sends while it runs (read_console_messages)
+// It also passes each tab's dialog events to dialogs.ts, and its request events to requests.ts
+// (auto-wait) and network-log.ts (read_network_requests).
 
 import type { Protocol } from "devtools-protocol/types/protocol.js";
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping.js";
 import { ToolError } from "../shared/errors.js";
 import { dialogClosed, dialogOpened } from "./dialogs.js";
+import {
+  forgetTab,
+  recordFailed,
+  recordFinished,
+  recordFromCache,
+  recordResponse,
+  recordStart,
+} from "./network-log.js";
 import { requestFinished, requestStarted } from "./requests.js";
 
 type Commands = ProtocolMapping.Commands;
@@ -25,13 +36,18 @@ const NETWORK_RESOURCE_BUFFER_BYTES = 5_000_000;
 const attached = new Set<number>();
 /** Attaches in progress, so two calls on one tab share a single attach. */
 const attaching = new Map<number, Promise<void>>();
+/** Listeners added by tapEvents, per tab. */
+const taps = new Map<number, Set<CdpEventListener>>();
+
+type CdpEventListener = (method: string, params: object) => void;
 
 // Chrome detaches by itself when the tab closes or the user cancels the debugging bar.
 chrome.debugger.onDetach.addListener((source) => {
   if (source.tabId !== undefined) {
     attached.delete(source.tabId);
-    // No more dialog events arrive for this tab, so a record kept now could only go stale.
+    // No more events arrive for this tab, so a record kept now could only go stale.
     dialogClosed(source.tabId);
+    forgetTab(source.tabId);
   }
 });
 
@@ -42,23 +58,37 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     return;
   }
   if (method === "Network.requestWillBeSent") {
-    const { requestId, frameId, type } =
-      params as unknown as Protocol.Network.RequestWillBeSentEvent;
-    requestStarted(source.tabId, requestId, frameId, type);
+    const event = params as unknown as Protocol.Network.RequestWillBeSentEvent;
+    requestStarted(source.tabId, event.requestId, event.frameId, event.type);
+    recordStart(source.tabId, event);
   } else if (
     method === "Network.loadingFinished" ||
     method === "Network.loadingFailed" ||
     // Served from the memory cache: done at once. Stagehand counts it as finished too.
     method === "Network.requestServedFromCache"
   ) {
-    requestFinished(source.tabId, (params as { requestId: string }).requestId);
+    const { requestId } = params as { requestId: string };
+    requestFinished(source.tabId, requestId);
+    if (method === "Network.loadingFinished") {
+      recordFinished(
+        source.tabId,
+        params as unknown as Protocol.Network.LoadingFinishedEvent,
+      );
+    } else if (method === "Network.loadingFailed") {
+      recordFailed(
+        source.tabId,
+        params as unknown as Protocol.Network.LoadingFailedEvent,
+      );
+    } else {
+      recordFromCache(source.tabId, requestId);
+    }
   } else if (method === "Network.responseReceived") {
+    const event = params as unknown as Protocol.Network.ResponseReceivedEvent;
+    recordResponse(source.tabId, event);
     // Stagehand finishes a data: URL at its response, in case Chrome sends no loadingFinished
     // for it; finishing twice costs nothing.
-    const { requestId, response } =
-      params as unknown as Protocol.Network.ResponseReceivedEvent;
-    if (response.url.startsWith("data:")) {
-      requestFinished(source.tabId, requestId);
+    if (event.response.url.startsWith("data:")) {
+      requestFinished(source.tabId, event.requestId);
     }
   } else if (method === "Page.javascriptDialogOpening") {
     const { type, message, defaultPrompt } =
@@ -70,6 +100,9 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     );
   } else if (method === "Page.javascriptDialogClosed") {
     dialogClosed(source.tabId);
+  }
+  for (const listener of taps.get(source.tabId) ?? []) {
+    listener(method, params ?? {});
   }
 });
 
@@ -112,6 +145,28 @@ export async function detachCdpFromAllTabs(): Promise<void> {
       ),
   );
   attached.clear();
+}
+
+/**
+ * Passes every CDP event from the tab to `listener` until the returned function is called. The
+ * caller must call it, in a `finally`, or the listener keeps receiving events.
+ */
+export function tapEvents(
+  tabId: number,
+  listener: CdpEventListener,
+): () => void {
+  let tabTaps = taps.get(tabId);
+  if (!tabTaps) {
+    tabTaps = new Set();
+    taps.set(tabId, tabTaps);
+  }
+  tabTaps.add(listener);
+  return () => {
+    tabTaps.delete(listener);
+    if (tabTaps.size === 0) {
+      taps.delete(tabId);
+    }
+  };
 }
 
 /**

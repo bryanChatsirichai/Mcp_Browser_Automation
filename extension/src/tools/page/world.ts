@@ -7,8 +7,9 @@
 // Chrome keeps one world per name (Blink's EnsureInspectorIsolatedWorldWithName), so
 // Page.createIsolatedWorld returns the same world on every call, in the document the tab shows
 // now: state a script leaves on globalThis lasts until the page navigates, and no context id
-// needs caching. Runtime.enable is never sent: anti-bot services detect it, and the context id
-// comes from Page.createIsolatedWorld instead.
+// needs caching. Runtime.enable is not used here: anti-bot services detect it, and the context id
+// comes from Page.createIsolatedWorld instead. Only read_console_messages turns it on, for the
+// moment of a read (inspect/inspect.ts).
 
 import { sendCdpCommand } from "../../cdp/cdp.js";
 import { checkUrl } from "../../policy/policy.js";
