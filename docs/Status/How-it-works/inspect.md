@@ -7,7 +7,7 @@ Two tools let the agent see what happens behind a page, as DevTools' Network and
 
 What both share, safety and hiding secrets, is in [section 3](#3-both-tools).
 
-**Status:** designed, not built (2026-12-12). Build step 10 ([step-10-inspect.md](../../Build-guide/step-10-inspect.md)).
+**Status:** built and checked in Chrome on 2026-12-12, every check in sections 1 to 3 on test_network.html. Build step 10 ([step-10-inspect.md](../../Build-guide/step-10-inspect.md)).
 
 ## When the agent uses them
 
@@ -48,7 +48,8 @@ read_network_requests { tabId: 5 }
       note: "28 successful images, fonts, style sheets and scripts are not shown; set all to see them." }
 
 read_network_requests { tabId: 5, requestId: 33 }
-  → { tabId: 5, request: "#33 POST https://shop.com/api/save → 500 Internal Server Error",
+  → { tabId: 5, request: "#33 POST https://shop.com/api/save → 500 (fetch, 0.4 s, 0.2 KB)",
+      statusText: "Internal Server Error",
       requestHeaders: { "content-type": "application/json", "authorization": "[hidden]" },
       requestBody: "{\"email\":\"a@b.c\"}",
       responseHeaders: { "content-type": "application/json" },
@@ -75,10 +76,11 @@ A reply longer than one call comes in parts, as `get_page_text` does: the result
 | What the page sent      | 2,000 characters                              | Usually a small form or JSON                            |
 | Reply buffer (Chrome's) | 10 MB per tab, at most 5 MB per reply         | Set in `cdp.ts` for auto-wait; shared, not changed      |
 
-**When a reply is not available**, the details still show the status and headers, and say why: still loading, no reply (with the failure reason), too large to keep (over 5 MB), or no longer kept by Chrome. Repeating the action brings a new copy, when repeating it is safe.
+**When a reply is not available**, the details still show the status and headers, and say why: still loading, no reply (with the failure reason), too large to keep (over 5 MB), no content (a 204 or a redirect), or no longer kept by Chrome. A binary reply, such as an image, is noted with its size instead of shown. Replies do not survive the tab moving to another page, even on the same site: Chrome lets them go with the page (seen in Chrome). Repeating the action brings a new copy, when repeating it is safe.
 
 ### What it cannot see
 
+- **Replies of a page the tab has left:** the request stays in the list, with its status and headers; the reply is gone.
 - **Requests made before the extension attached:** for example the first load of a tab a click opened, attached at its first tool call.
 - **Requests from cross-site iframes and workers:** they need build step 11.
 
@@ -248,7 +250,7 @@ Bodies are hidden first and cut to size after, so half a secret never shows. Bod
 - Cookie names and settings, without values, if a real need appears.
 - "Only what is new since my last look". Request numbers keep counting up, so new requests are easy to spot.
 
-## 6. Code (planned)
+## 6. Code
 
 | File                                            | Does                                                                                                |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |

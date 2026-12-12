@@ -4,7 +4,7 @@
 
 **Builds on.** Step 8, and auto-wait's network events: `Network.enable` at attach and the `chrome.debugger.onEvent` listener in `cdp.ts`. Independent of step 9.
 
-**Built so far: dialogs (10.5)**, described in [dialogs.md](../Status/How-it-works/dialogs.md).
+**Built:** all of it, checked in Chrome on 2026-12-12. Dialogs (10.5) are described in [dialogs.md](../Status/How-it-works/dialogs.md), the two tools in [inspect.md](../Status/How-it-works/inspect.md).
 
 **Design:** [inspect.md](../Status/How-it-works/inspect.md): the tools' arguments, sizes, limits and safety.
 
@@ -26,7 +26,7 @@ test/server.ts, test/pages/test_network.html   + a failing request and console c
 
 ## Sub-tasks
 
-**10.1 Request list and secret hiding** (pure files). `network-log.ts`: one list per tab, the newest 500 requests. Each entry has the tool's own number (`#1`, `#2`, …, per tab) and Chrome's request id, which only the extension uses. Keep method, URL, type, frame, status, failure reason, size, start and end time, and headers. A redirect sends its start again with the same Chrome id: update that entry. List shaping: the filters, successful images, fonts, style sheets, scripts and media hidden unless `all`, the newest `limit`, one line per request.
+**10.1 Request list and secret hiding** (pure files). `network-log.ts`: one list per tab, the newest 500 requests. Each entry has the tool's own number (`#1`, `#2`, …, per tab) and Chrome's request id, which only the extension uses. Keep method, URL, type, status, failure reason, size, start and end time, and headers. A redirect sends its start again with the same Chrome id: update that entry. List shaping: the filters, successful images, fonts, style sheets, scripts and media hidden unless `all`, the newest `limit`, one line per request.
 
 `redact.ts`: the three layers in [inspect.md](../Status/How-it-works/inspect.md#hiding-secrets): names, values and login requests, applied to headers, URL parameters, what the page sent, replies and console messages. Hide in the whole body first, then cut it to size.
 
@@ -59,7 +59,7 @@ test/server.ts, test/pages/test_network.html   + a failing request and console c
 ## Pitfalls
 
 - **`Runtime` left on** makes the tab detectable for the rest of the session. Turn it off in a `finally`. Change the "never sent" comment in `page/world.ts` to say only this read sends it.
-- **Events after the command reply:** Chrome may deliver the stored messages after `Runtime.enable` returns. Collect until `Runtime.disable` has returned; check the order in Chrome.
+- **Events after the command reply:** Chrome may deliver the stored messages after `Runtime.enable` returns. Collect until `Runtime.disable` has returned (in Chrome, every stored message arrived).
 - **Unbounded lists** grow until the worker is killed. Cap them.
 - **Replies in the list** flood the model's context. List one line per request; fetch one reply by number.
 - **Patterns as regular expressions** can hang the worker on a bad pattern. Match plain text.

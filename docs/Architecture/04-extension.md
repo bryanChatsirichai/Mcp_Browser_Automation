@@ -26,12 +26,17 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
                         world.ts: own scripts;
                         injected/: code run
                         inside the page)
+                        tools/inspect/: the
+                        console and network
+                        tools
   (axtree.ts: prints the tree)
         |                     |                      |
         +----------+----------+----------------------+
                    |
              cdp/cdp.ts                the only caller of chrome.debugger
              cdp/dialogs.ts            open dialogs per tab (pure), fed by cdp.ts
+             cdp/requests.ts           open requests during an action, for auto-wait (pure)
+             cdp/network-log.ts        each tab's requests, for read_network_requests (pure)
 ```
 
 `shared/` sits beside all of these: `protocol.ts` (wire format and argument types), `settings.ts` (storage), `errors.ts` (`ToolError`), `log.ts`.
@@ -98,10 +103,11 @@ Every other file reaches Chrome's debugger through two functions:
 | --------------------------------------- | -------------------------------------------------------------------------------- |
 | `sendCdpCommand(tabId, method, params)` | Attaches if needed, runs one typed CDP command, turns a failure into `CDP_ERROR` |
 | `detachCdpFromAllTabs()`                | Waits for attaches in progress, then detaches from every tab (on Disconnect)     |
+| `tapEvents(tabId, listener)`            | Passes the tab's events to a listener until removed (the console read)           |
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
 
-**Dialog and request events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`, and `Network.enable` with response buffers capped at 10 MB, so it reports requests. One `chrome.debugger.onEvent` listener, registered at the top level, passes dialog events to `dialogs.ts` and request events to `requests.ts`; `onDetach` clears the tab's dialog record.
+**Dialog and request events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`, and `Network.enable` with response buffers capped at 10 MB, so it reports requests. One `chrome.debugger.onEvent` listener, registered at the top level, passes dialog events to `dialogs.ts`, and request events to `requests.ts` (auto-wait) and `network-log.ts` (the request list); `onDetach` clears the tab's dialog record and its request list.
 
 ## The tab group (`tools/tabs/tabs.ts`)
 
@@ -139,6 +145,10 @@ Code the page itself must run is written as normal TypeScript functions in `inje
 ### Auto-wait (`autowait.ts`)
 
 `runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits while a page load runs, while the main frame's data requests it started are open (`cdp/requests.ts`, at most 5 s), and until the page has gone 0.1 s without a change (the same probe as `wait_for`, at most 3 s; typing waits at least 0.5 s), 10 s in all. A dialog, a closed tab, a cancelled debugging bar or a blocked site ends the wait early. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs the action opened (`chrome.tabs.onCreated` with the acting tab as `openerTabId`) are listed in the result as `newTabs`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+
+### Inspect (`tools/inspect/`)
+
+`read_network_requests` lists the requests `network-log.ts` recorded from the network events above (the newest 500 per tab), and for one request asks Chrome for what the page sent (`Network.getRequestPostData`) and the reply (`Network.getResponseBody`). `read_console_messages` turns `Runtime` and `Log` on, collects the stored messages Chrome sends at once through `tapEvents`, and turns both off again in a `finally`: `Runtime` is never left on, because sites can detect it. `messages.ts` turns the console events into lines; `redact.ts` hides secrets by name, by shape and on login addresses before anything is returned. Both are pure and unit-tested. Details: [inspect.md](../Status/How-it-works/inspect.md).
 
 ### Accessibility tree and refs (`read_page`)
 
