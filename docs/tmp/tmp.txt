@@ -2,7 +2,8 @@ WHERE I LEFT OFF  (2026-12-12)
 ==============================
 Branch feature/inspect-tools: read_network_requests and read_console_messages built and checked
 in Chrome (plan: docs/superpowers/plans/2026-12-12-inspect-tools.md, design:
-docs/Status/How-it-works/inspect.md). Code NOT committed yet (commit only when told).
+docs/Status/How-it-works/inspect.md). Committed and pushed in five commits (2026-12-12);
+commit and push only when told.
 Code review done (no correctness bugs); cleanup runs in small cycles, one file at a time,
 each checked by the user. Cycle 1 (cdp/network-log.ts: unused mimeType, MAX_REQUESTS not
 exported, constants together) done, waiting for the user's check.
@@ -10,7 +11,7 @@ Docs checked against the code and up to date (2026-12-12): README (13 tools), ar
 01/04/05, status README (125 tests), inspect.md, build step 10, roadmap. The format check fails
 only on the temporary diagnostic line in autowait.ts.
 Open: newTabs misses window.open tabs; a TEMPORARY diagnostic (debugCreated) is in
-extension/src/tools/page/autowait.ts and must be removed before committing.
+extension/src/tools/page/autowait.ts, NOT committed: remove it before committing that file.
 
 
 TO RESUME
@@ -36,7 +37,7 @@ TO RESUME
      - "Open the form in a new tab" link  -> newTabs with the form page (works)
      - "window.open the form" button      -> same (FAILS: tab opens, not reported)
      - "Do nothing"                       -> no newTabs
-7. Final whole-branch review, then commit + push when told, then a pull request
+7. Final whole-branch review, then commit + push the fixes when told, then a pull request
 
 
 NEXT TOOLS / FEATURES, in build order
