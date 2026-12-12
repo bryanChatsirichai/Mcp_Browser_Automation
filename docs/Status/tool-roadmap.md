@@ -15,7 +15,7 @@ This project uses short names (`tabs_list`, `tab_open`, `navigate`, ...). Claude
 - **Keep our names:** no work. Every description already refers to `tabs_list`.
 - **Switch to Claude in Chrome's names:** rename the three tab tools and every description that mentions them.
 
-`form_input` and `file_upload` already match the reference. `inspect`, `record` and `files` are this project's own.
+`form_input`, `file_upload`, `read_network_requests` and `read_console_messages` already match the reference. `record` and `files` are this project's own.
 
 ## How a model works on a page
 
@@ -80,11 +80,12 @@ All built. Only the browser checks in [README.md](README.md) remain.
 
 ## Debug, capture and files
 
-Not in Claude in Chrome; this project's own.
+`read_network_requests` and `read_console_messages` match Claude in Chrome's tools; `files` and `record` are this project's own.
 
-| Done | Tool                             | Difficulty | Usefulness         | Notes                                                                                                                                                                |
-| ---- | -------------------------------- | ---------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ⬜   | `files`: `downloads_list`, `pdf` | ★★☆☆☆      | Medium             | `chrome.downloads.search` and `Page.printToPDF`. Returns a URL fetched with the same Bearer token.                                                                   |
-| ⬜   | `files`: `download`              | ★★★☆☆      | Medium             | Saves a `url` with the browser's session. Needs size limits and path safety.                                                                                         |
-| ⬜   | `inspect`                        | ★★★★☆      | High for debugging | `mode`: `console`, `network`, `errors`, `cookies`, `storage`. Recording starts on first use, so reload to capture page load. Cookies and storage need policy checks. |
-| ⬜   | `record`                         | ★★★★★      | Low                | `start` / `stop` (returns WebM URL) / `frames` (a few JPEGs). One recording at a time. Lots of work for a nice-to-have.                                              |
+| Done | Tool                             | Difficulty | Usefulness         | Notes                                                                                                                                                                                                                                                                                   |
+| ---- | -------------------------------- | ---------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✅   | `read_network_requests`          | ★★★☆☆      | High for debugging | What the page asked servers for: a list (filters; successful images and scripts hidden by default), then one request in full with its reply. Passwords, login tokens and keys hidden (three layers). Checked in Chrome 2026-12-12. How it works: [inspect.md](How-it-works/inspect.md). |
+| ✅   | `read_console_messages`          | ★★★☆☆      | High for debugging | The page's console lines, JavaScript errors and Chrome's warnings, read from what Chrome stores for the current page. Checked in Chrome 2026-12-12. How it works: [inspect.md](How-it-works/inspect.md).                                                                                |
+| ⬜   | `files`: `downloads_list`, `pdf` | ★★☆☆☆      | Medium             | `chrome.downloads.search` and `Page.printToPDF`. Returns a URL fetched with the same Bearer token.                                                                                                                                                                                      |
+| ⬜   | `files`: `download`              | ★★★☆☆      | Medium             | Saves a `url` with the browser's session. Needs size limits and path safety.                                                                                                                                                                                                            |
+| ⬜   | `record`                         | ★★★★★      | Low                | `start` / `stop` (returns WebM URL) / `frames` (a few JPEGs). One recording at a time. Lots of work for a nice-to-have.                                                                                                                                                                 |

@@ -155,18 +155,20 @@ Two `tsconfig.json` files exist because the halves target different worlds: the 
 
 ## Tools
 
-| Tool              | Does                                                             |
-| ----------------- | ---------------------------------------------------------------- |
-| `tabs_list`       | Lists the tabs in the group, optionally creating the group       |
-| `tab_open`        | Opens a blank tab in the group                                   |
-| `tab_close`       | Closes a tab in the group                                        |
-| `navigate`        | Loads a URL, or goes back or forward, and waits up to 30 s       |
-| `get_page_text`   | The page's readable text, 50,000 characters at a time            |
-| `read_page`       | The accessibility tree as text, with a `ref_N` on each element   |
-| `computer`        | Screenshot, wait, clicks, hover, typing, keys and scrolling      |
-| `form_input`      | Sets a select, checkbox, radio, date, time or range field by ref |
-| `javascript_tool` | Runs JavaScript in the page, like the DevTools console           |
-| `handle_dialog`   | Answers an alert, confirm, prompt or leave-page dialog           |
-| `browser_batch`   | Runs up to 20 of the tools above in one call, in order           |
+| Tool                    | Does                                                               |
+| ----------------------- | ------------------------------------------------------------------ |
+| `tabs_list`             | Lists the tabs in the group, optionally creating the group         |
+| `tab_open`              | Opens a blank tab in the group                                     |
+| `tab_close`             | Closes a tab in the group                                          |
+| `navigate`              | Loads a URL, or goes back or forward, and waits up to 30 s         |
+| `get_page_text`         | The page's readable text, 50,000 characters at a time              |
+| `read_page`             | The accessibility tree as text, with a `ref_N` on each element     |
+| `computer`              | Screenshot, wait, wait_for, clicks, hover, typing, keys, scrolling |
+| `form_input`            | Sets a select, checkbox, radio, date, time or range field by ref   |
+| `javascript_tool`       | Runs JavaScript in the page, like the DevTools console             |
+| `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog             |
+| `read_network_requests` | The page's requests, or one in full with its reply, secrets hidden |
+| `read_console_messages` | The page's console lines, JavaScript errors and Chrome's warnings  |
+| `browser_batch`         | Runs up to 20 of the tools above in one call, in order             |
 
 Descriptions and argument schemas: `relay/mcp/tools.ts`. Handlers: `extension/src/tools/tools.ts`. `browser_batch` is defined and run in `relay/mcp/batch.ts`.

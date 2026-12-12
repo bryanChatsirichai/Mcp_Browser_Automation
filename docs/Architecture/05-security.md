@@ -133,9 +133,13 @@ Policy changes apply from the next call, without reconnecting.
 
 `javascript_tool` runs code the model writes, as the user, so it has a setting of its own in the popup, **Run code on websites**: **Never**, **Ask me first** (the default) or **Always allow**. In "Ask me first" an extension window shows the site and the code, and nothing runs until the user presses **Allow once**; Deny, closing the window, or 60 s without an answer refuse the run. After an Allow the call is checked again: the setting, the tab, an open dialog, the site policy, and that the tab is still on the site the user was shown. The window is never a tab in the group, so the agent's tools cannot press Allow. Details: [javascript-approval.md](../Status/How-it-works/javascript-approval.md).
 
+### Console and network tools
+
+`read_network_requests` and `read_console_messages` show what the page sends and receives, so they hide secrets before returning anything: by field name, by the shape of the value (login tokens, API keys, card numbers), and everything sent to a login address. This is best effort, because a site can send a password under any name; to approve each use, add the tool to `"ask"` in Claude Code's permissions. Cookies and site storage are not read. `read_console_messages` turns `Runtime` on for the milliseconds of a read and always off again, because sites can detect it. Details: [inspect.md](../Status/How-it-works/inspect.md#hiding-secrets).
+
 ### Output and resource limits
 
-Page text and the accessibility tree are capped at 50,000 characters per call, JavaScript results at 25,000, tab titles at 100 and URLs at 200. A page cannot force a huge screenshot by overwriting `devicePixelRatio`, because the value is clamped. These protect the model's context and bound how much a single call can extract.
+Page text and the accessibility tree are capped at 50,000 characters per call, JavaScript results at 25,000, a network reply at 10,000 per call and a console message at 1,000, tab titles at 100 and URLs at 200. A page cannot force a huge screenshot by overwriting `devicePixelRatio`, because the value is clamped. These protect the model's context and bound how much a single call can extract.
 
 ### Logs
 

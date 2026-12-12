@@ -1,6 +1,6 @@
 # Step 11: Iframes
 
-**Goal.** `read_page`, refs (clicks, `hover`, `scroll`, `form_input`) and `inspect` work inside iframes, including cross-site ones that run in another process.
+**Goal.** `read_page`, refs (clicks, `hover`, `scroll`, `form_input`) and the inspect tools (`read_network_requests`, `read_console_messages`) work inside iframes, including cross-site ones that run in another process.
 
 **Builds on.** Steps 7 and 10. The most intricate step: do it only when everything before it is solid, and change one layer at a time.
 
@@ -23,7 +23,7 @@
 extension/src/cdp/cdp.ts               + targets with a session id, auto-attach, sessions, frames
 extension/src/tools/page/page.ts       readPage walks into iframes; refs carry their session; refPoint adds the frame offset
 extension/src/tools/page/axtree.ts     printTree can be called per frame and nested
-extension/src/tools/inspect/inspect.ts network entries keep their session id
+extension/src/cdp/network-log.ts        request entries keep their session id
 ```
 
 ## Sub-tasks
@@ -71,7 +71,7 @@ extension/src/tools/inspect/inspect.ts network entries keep their session id
 
 `refPoint` (step 7) adds the frame offset of the element's target to the quad centre.
 
-**11.9 Inspect.** The `onAttach` hook now runs for child sessions, so their console and network events are recorded too. `bodyOf` sends `Network.getResponseBody` to the entry's session.
+**11.9 Inspect.** Child sessions' network notes are recorded too, each entry with its session id, and a request's details send `Network.getResponseBody` to that session. `read_console_messages` reads each session in turn.
 
 ## Interfaces
 
@@ -91,7 +91,7 @@ Build a local test page that embeds a same-origin iframe, a cross-origin iframe 
 - `[browser]` `left_click` with a `ref` on the button in each iframe triggers it, including the nested one. Scroll the outer page first and repeat: the click still lands.
 - `[browser]` `form_input` works on a select or checkbox in each iframe.
 - `[browser]` Reload an iframe: its old refs fail with `STALE_REF` or still resolve correctly, never to a wrong element.
-- `[browser]` `inspect network` lists requests made by the cross-origin iframe, and `bodyOf` returns one of their bodies.
+- `[browser]` `read_network_requests` lists requests made by the cross-origin iframe, and `requestId` shows one of their replies.
 - `[browser]` Navigating the top page away and back leaves no stale frame entries (no `NO_FRAME` on a fresh `read_page`).
 
 ## Pitfalls

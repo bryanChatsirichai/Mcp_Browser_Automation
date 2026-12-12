@@ -14,8 +14,11 @@
 //     form.ts           form_input: sets a field's value as a user's change would
 //   input/input.ts    mouse and keyboard input
 //   input/frame.ts    screenshot pixels to CSS pixels, for screenshots and clicks
-// axtree.ts, frame.ts and the files in injected/ make no `chrome` calls, so the tests can load
-// them; keep it that way.
+//   inspect/inspect.ts   read_console_messages and read_network_requests
+//   inspect/messages.ts  Chrome's console events as lines, filtered
+//   inspect/redact.ts    hides secrets: by name, by shape, and on login addresses
+// axtree.ts, frame.ts, messages.ts, redact.ts and the files in injected/ make no `chrome`
+// calls, so the tests can load them; keep it that way.
 // Native dialogs (../cdp/dialogs.ts): checkToolCall refuses a tab paused on one, runTool races
 // each tool against one opening, and handle_dialog answers it.
 // javascript_tool follows the user's JavaScript setting: checkToolCall refuses it when off, and in
@@ -44,6 +47,8 @@ import type {
   HandleDialogArgs,
   JavascriptToolArgs,
   NavigateArgs,
+  ReadConsoleMessagesArgs,
+  ReadNetworkRequestsArgs,
   ReadPageArgs,
   TabCloseArgs,
   TabsListArgs,
@@ -68,6 +73,7 @@ import {
   runJavaScript,
   setFormValue,
 } from "./page/page.js";
+import { readConsoleMessages, readNetworkRequests } from "./inspect/inspect.js";
 import { withAutoWait } from "./page/autowait.js";
 import { waitForText } from "./page/wait.js";
 import {
@@ -126,6 +132,16 @@ const handlers: Record<ToolName, Handler> = {
   async get_page_text(args) {
     const { tabId, offset } = args as unknown as GetPageTextArgs;
     return { tabId, ...(await getPageText(tabId, offset)) };
+  },
+
+  async read_console_messages(args) {
+    const consoleArgs = args as unknown as ReadConsoleMessagesArgs;
+    return readConsoleMessages(consoleArgs.tabId, consoleArgs);
+  },
+
+  async read_network_requests(args) {
+    const networkArgs = args as unknown as ReadNetworkRequestsArgs;
+    return readNetworkRequests(networkArgs.tabId, networkArgs);
   },
 
   async read_page(args) {

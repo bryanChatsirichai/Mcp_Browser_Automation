@@ -128,5 +128,5 @@ The last line matters most: the live URL is re-checked on every call, because pa
 - **A "let the agent use my other tabs" setting.** Every tool is limited to the group.
 - **An early `RESTRICTED_PAGE` refusal** for `chrome:`, `edge:`, `devtools:` and extension-store pages. Chrome refuses to attach there, which surfaces as `CDP_ERROR`.
 - **Blocking the whole link-local range** (`169.254.0.0/16`, `fe80::/10`) rather than the listed metadata hosts.
-- **Hooks for later steps:** an "on attach" listener list and an "on event" fan-out of `chrome.debugger.onEvent`, and CDP session ids for iframes. Steps 10, 11 and 13 need them.
+- **Hooks for later steps:** an "on attach" listener list and an "on event" fan-out of `chrome.debugger.onEvent`, and CDP session ids for iframes. Steps 11 and 13 need them; step 10 uses the existing listener.
 - **A short settle after attaching**, so the debugging bar's viewport change finishes before the first screenshot.

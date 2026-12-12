@@ -6,7 +6,7 @@ Let an AI agent (Claude Code or any other MCP client) use **your own browser**: 
 
 An AI agent can write code and run commands, but on its own it cannot use a website: it cannot sign in, click through a web app, or read a page that needs your account. This project gives it that ability through the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), the standard way to give an agent new tools.
 
-It connects the agent to the **Chrome or Edge you already use**, with your logins and cookies. The agent gets eleven tools (open a tab, load a page, read it, click, type, …) and works in its own tab group, alongside your normal browsing.
+It connects the agent to the **Chrome or Edge you already use**, with your logins and cookies. The agent gets thirteen tools (open a tab, load a page, read it, click, type, read the console and network, …) and works in its own tab group, alongside your normal browsing.
 
 It is only a bridge: there is no AI model and no API key inside. The agent runs in your MCP client; this project carries its tool calls to the browser and the results back.
 
@@ -53,19 +53,23 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 
 ## Tools
 
-| Tool              | What it does                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| `tabs_list`       | Lists the tabs in the agent's tab group                                               |
-| `tab_open`        | Opens a new blank tab in the group                                                    |
-| `tab_close`       | Closes a tab in the group                                                             |
-| `navigate`        | Loads a URL in a group tab, or goes back or forward, and waits for it to finish       |
-| `get_page_text`   | Reads a page's text, preferring the main content                                      |
-| `read_page`       | Lists the page's elements as an accessibility tree, each with a `ref` to act on       |
-| `computer`        | Screenshot, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
-| `form_input`      | Sets a select, checkbox, radio, date, time or range field                             |
-| `javascript_tool` | Runs JavaScript in the page, like the DevTools console                                |
+| Tool                    | What it does                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `tabs_list`             | Lists the tabs in the agent's tab group                                               |
+| `tab_open`              | Opens a new blank tab in the group                                                    |
+| `tab_close`             | Closes a tab in the group                                                             |
+| `navigate`              | Loads a URL in a group tab, or goes back or forward, and waits for it to finish       |
+| `get_page_text`         | Reads a page's text, preferring the main content                                      |
+| `read_page`             | Lists the page's elements as an accessibility tree, each with a `ref` to act on       |
+| `computer`              | Screenshot, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
+| `form_input`            | Sets a select, checkbox, radio, date, time or range field                             |
+| `javascript_tool`       | Runs JavaScript in the page, like the DevTools console                                |
+| `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog                                |
+| `read_network_requests` | Lists the page's requests, or shows one in full with its reply; secrets hidden        |
+| `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings          |
+| `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                |
 
-More are planned (find, file uploads and downloads, console and network inspection). See [docs/Status/tool-roadmap.md](docs/Status/tool-roadmap.md).
+More are planned (find, file uploads and downloads). See [docs/Status/tool-roadmap.md](docs/Status/tool-roadmap.md).
 
 ## Setup
 
