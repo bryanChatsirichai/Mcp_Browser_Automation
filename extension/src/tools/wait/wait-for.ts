@@ -14,6 +14,7 @@ import type { SitePolicy } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
 import { log } from "../../shared/log.js";
 import { loadSettings } from "../../shared/settings.js";
+import { sleep } from "../../shared/sleep.js";
 import { PROBE } from "./injected/probe.js";
 import type { ProbeResult } from "./injected/probe.js";
 import { callInWorld } from "./world.js";
@@ -105,7 +106,7 @@ export async function waitForText(
           " Look at the page with get_page_text, read_page or a screenshot, then wait_for again or tell the user what it shows.",
       );
     }
-    await new Promise((resolve) => setTimeout(resolve, PROBE_EVERY_MS));
+    await sleep(PROBE_EVERY_MS);
   }
   log(`[wait_for] tab ${tabId}: stopped by a dialog after ${seconds()} s`);
   return {};

@@ -1,5 +1,5 @@
 // The data requests an action started that still wait for their answer, for auto-wait
-// (tools/page/autowait.ts). cdp.ts feeds in Chrome's Network events. Pure, so the tests can load
+// (tools/wait/autowait.ts). cdp.ts feeds in Chrome's Network events. Pure, so the tests can load
 // this file. Design: docs/Status/How-it-works/auto-wait.md.
 
 /**

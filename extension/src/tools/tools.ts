@@ -1,24 +1,16 @@
-// The extension half of each tool. relay/mcp/tools.ts holds the name, description and argument
-// schema, and validates the arguments before they reach these handlers.
+// The extension half of each tool: runTool, which runs checkToolCall and then the tool's
+// handler. relay/mcp/tools.ts holds each tool's description and argument schema, and checks the
+// arguments before they reach these handlers.
 //
-// Files in tools/:
-//   tools.ts          the handler for each tool name, and checkToolCall, run before every handler
-//   tabs/tabs.ts      the "MCP Browser" tab group: open, close and navigate its tabs
-//   page/page.ts      reading a page: its text, accessibility tree, ref positions and screenshots
-//   page/axtree.ts    the accessibility tree printed as text with refs
-//   page/autowait.ts  auto-wait: an action that can change the page waits for it afterwards
-//   page/wait.ts      wait_for: waits for text to appear on the page or disappear
-//   page/world.ts     the extension's isolated world in a page, for its own scripts
-//   page/injected/    code that runs inside the web page, sent as a function's source:
-//     probe.ts          wait_for and auto-wait: counts the page's changes and finds text
-//     form.ts           form_input: sets a field's value as a user's change would
-//   input/input.ts    mouse and keyboard input
-//   input/frame.ts    screenshot pixels to CSS pixels, for screenshots and clicks
-//   inspect/inspect.ts   read_console_messages and read_network_requests
-//   inspect/messages.ts  Chrome's console events as lines, filtered
-//   inspect/redact.ts    hides secrets: by name, by shape, and on login addresses
-// axtree.ts, frame.ts, messages.ts, redact.ts and the files in injected/ make no `chrome`
-// calls, so the tests can load them; keep it that way.
+// The handlers call into:
+//   tabs/     the "MCP Browser" tab group: open, close and navigate its tabs
+//   page/     reading and acting on the page: text, refs, screenshots, JavaScript
+//   input/    mouse and keyboard
+//   inspect/  the page's console messages and network requests
+//   wait/     auto-wait after an action (runTool), and wait_for
+// The files that make no `chrome` calls (axtree, frame, messages, redact, the injected/ folders)
+// are loaded by the tests; keep it that way.
+//
 // Native dialogs (../cdp/dialogs.ts): checkToolCall refuses a tab paused on one, runTool races
 // each tool against one opening, and handle_dialog answers it.
 // javascript_tool follows the user's JavaScript setting: checkToolCall refuses it when off, and in
@@ -56,6 +48,7 @@ import type {
 } from "../shared/protocol.js";
 import { loadSettings } from "../shared/settings.js";
 import type { Settings } from "../shared/settings.js";
+import { sleep } from "../shared/sleep.js";
 import {
   click,
   cssPointOf,
@@ -65,20 +58,17 @@ import {
   typeText,
 } from "./input/input.js";
 import type { CssPoint } from "./input/input.js";
-import {
-  captureViewport,
-  getPageText,
-  readPage,
-  refPoint,
-  runJavaScript,
-  setFormValue,
-} from "./page/page.js";
 import { readConsoleMessages, readNetworkRequests } from "./inspect/inspect.js";
-import { withAutoWait } from "./page/autowait.js";
-import { waitForText } from "./page/wait.js";
+import { runJavaScript } from "./page/javascript.js";
+import { readPage, refPoint, setFormValue } from "./page/refs.js";
+import { captureViewport } from "./page/screenshot.js";
+import { getPageText } from "./page/text.js";
+import { withAutoWait } from "./wait/autowait.js";
+import { waitForText } from "./wait/wait-for.js";
 import {
   checkInGroup,
   closeTab,
+  currentUrl,
   ensureGroup,
   goThroughHistory,
   groupTabs,
@@ -86,6 +76,99 @@ import {
   openTab,
   tabContext,
 } from "./tabs/tabs.js";
+
+/**
+ * Runs the handler whose name matches `tool`, after checkToolCall, and returns its data.
+ * `deadline` is when the caller stops waiting for this call (ms since the epoch).
+ */
+export async function runTool(
+  tool: string,
+  args: Record<string, unknown>,
+  deadline: number,
+): Promise<object> {
+  const handler = Object.hasOwn(handlers, tool)
+    ? handlers[tool as ToolName]
+    : undefined;
+  if (!handler) {
+    throw new ToolError(
+      "UNKNOWN_TOOL",
+      `This browser does not support the tool "${tool}". Update the extension.`,
+    );
+  }
+  const settings = await checkToolCall(tool as ToolName, args);
+  if (tool === "javascript_tool" && settings.javascriptMode === "ask") {
+    await askBeforeRunning(args as unknown as JavascriptToolArgs, deadline);
+  }
+  log(`[flow] extension -> browser: ${tool}`);
+  // An action that can change the page waits for it after acting (wait/autowait.ts).
+  // The action that opens a dialog waits for the paused page, so return the dialog instead. That
+  // includes handle_dialog: a dialog that opens after it answers one is returned at once.
+  const { tabId } = args;
+  const run = () => withAutoWait(tool, args, deadline, () => handler(args));
+  const data =
+    typeof tabId === "number" ? await raceDialog(tabId, run) : await run();
+  log(`[flow] browser -> extension: ${tool} done`);
+  return data;
+}
+
+/**
+ * The per-call guard run before every handler: refuses javascript_tool while the user has it
+ * off (JS_OFF), a tab outside the group (NOT_IN_GROUP), and a URL the site policy blocks
+ * (BLOCKED), either the URL navigate loads or the page the tab is on now. Returns the settings
+ * it checked against.
+ */
+async function checkToolCall(
+  tool: ToolName,
+  args: Record<string, unknown>,
+): Promise<Settings> {
+  const settings = await loadSettings();
+
+  if (tool === "javascript_tool" && settings.javascriptMode === "off") {
+    throw javascriptOffError();
+  }
+
+  // navigate: check where the tab is going. It names the URL, so it can be checked before loading.
+  // Back and forward are checked in goThroughHistory, once the history entry's URL is known.
+  if (tool === "navigate" && !isHistoryStep(args.url)) {
+    checkUrl(addScheme(String(args.url)), settings);
+  }
+
+  if (typeof args.tabId !== "number") {
+    return settings;
+  }
+  const tab = await checkInGroup(args.tabId);
+
+  // A paused page would make the tool hang. handle_dialog answers the dialog, and tab_close
+  // stays available as a way out.
+  if (tool !== "handle_dialog" && tool !== "tab_close") {
+    checkNoDialog(args.tabId);
+  }
+
+  // Every other tool: check where the tab is now. Pages redirect and links get clicked, so the
+  // live URL is re-checked on every call. tab_close skips it, so the agent can always close its tab.
+  if (tool !== "navigate" && tool !== "tab_close") {
+    checkUrl(currentUrl(tab), settings);
+  }
+  return settings;
+}
+
+/**
+ * "ask" mode: returns once the user presses Allow in the approval window, else throws JS_DENIED.
+ * The wait can last a minute, so the call is checked again afterwards: the setting, the tab, an
+ * open dialog or the site may have changed meanwhile, and the user approved the code for the
+ * site they were shown.
+ */
+async function askBeforeRunning(
+  { tabId, text }: JavascriptToolArgs,
+  deadline: number,
+): Promise<void> {
+  const shownUrl = currentUrl(await checkInGroup(tabId));
+  await askToRunJavaScript(shownUrl, text, deadline);
+  await checkToolCall("javascript_tool", { tabId });
+  if (!sameOrigin(shownUrl, currentUrl(await checkInGroup(tabId)))) {
+    throw deniedError("site-changed");
+  }
+}
 
 /** Returns plain data; the relay turns it into JSON text for the model. */
 type Handler = (args: Record<string, unknown>) => Promise<object>;
@@ -123,7 +206,7 @@ const handlers: Record<ToolName, Handler> = {
       : await navigateTab(id, addScheme(url));
     return {
       tabId: id,
-      url: tab.url ?? tab.pendingUrl ?? "",
+      url: currentUrl(tab),
       stillLoading,
       ...(await tabContext(await groupTabs())),
     };
@@ -167,89 +250,86 @@ const handlers: Record<ToolName, Handler> = {
     } = args as unknown as ComputerArgs;
     // The relay's schema cannot make an argument required for one action alone, so the
     // per-action arguments are checked here.
-    if (
-      action === "left_click" ||
-      action === "right_click" ||
-      action === "double_click" ||
-      action === "triple_click"
-    ) {
-      await click(
-        tabId,
-        await targetOf(tabId, action, coordinate, ref),
-        action,
-      );
-      return { tabId };
-    }
-    if (action === "hover") {
-      await hover(tabId, await targetOf(tabId, action, coordinate, ref));
-      return { tabId };
-    }
-    if (action === "wait") {
-      if (duration === undefined) {
+    switch (action) {
+      case "left_click":
+      case "right_click":
+      case "double_click":
+      case "triple_click":
+        await click(
+          tabId,
+          await targetOf(tabId, action, coordinate, ref),
+          action,
+        );
+        return { tabId };
+      case "hover":
+        await hover(tabId, await targetOf(tabId, action, coordinate, ref));
+        return { tabId };
+      case "wait":
+        if (duration === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            "wait needs duration: the seconds to pause, up to 10.",
+          );
+        }
+        await sleep(duration * 1000);
+        return { tabId };
+      case "wait_for": {
+        // Refused when both or neither are given, or when blank: blank text would match every
+        // page at once.
+        const awaited = text ?? textGone;
+        if (
+          (text === undefined) === (textGone === undefined) ||
+          !awaited?.trim()
+        ) {
+          throw new ToolError(
+            "BAD_ARGS",
+            "wait_for needs exactly one of text (wait until it appears) or textGone (wait until it disappears), not blank.",
+          );
+        }
+        const gone = textGone !== undefined;
+        return { tabId, ...(await waitForText(tabId, awaited, gone, timeout)) };
+      }
+      case "type_text":
+        if (text === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            "type_text needs text: the text to type where the cursor is.",
+          );
+        }
+        await typeText(tabId, text, submitKey);
+        return { tabId };
+      case "press_key":
+        if (keys === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            'press_key needs keys, such as "Enter" or "ctrl+a".',
+          );
+        }
+        await pressKeys(tabId, keys);
+        return { tabId };
+      case "scroll": {
+        if (scrollDirection === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            'scroll needs scrollDirection: "up", "down", "left" or "right".',
+          );
+        }
+        const point = await targetOf(tabId, action, coordinate, ref);
+        await scroll(tabId, point, scrollDirection, scrollAmount ?? 3);
+        return { tabId };
+      }
+      case "screenshot":
+        return { tabId, ...(await captureViewport(tabId, scale)) };
+      default: {
+        // Every action has a case above. One added to ComputerArgs without a case makes this a
+        // compile error, and a call the relay let through anyway is refused instead of guessed at.
+        const unhandled: never = action;
         throw new ToolError(
           "BAD_ARGS",
-          "wait needs duration: the seconds to pause, up to 10.",
+          `Unknown computer action "${String(unhandled)}".`,
         );
       }
-      await new Promise((resolve) => setTimeout(resolve, duration * 1000));
-      return { tabId };
     }
-    if (action === "wait_for") {
-      // Blank text would match every page at once.
-      const awaited = text ?? textGone;
-      if (
-        (text === undefined) === (textGone === undefined) ||
-        !awaited?.trim()
-      ) {
-        throw new ToolError(
-          "BAD_ARGS",
-          "wait_for needs exactly one of text (wait until it appears) or textGone (wait until it disappears), not blank.",
-        );
-      }
-      const gone = textGone !== undefined;
-      return { tabId, ...(await waitForText(tabId, awaited, gone, timeout)) };
-    }
-    if (action === "type_text") {
-      if (text === undefined) {
-        throw new ToolError(
-          "BAD_ARGS",
-          "type_text needs text: the text to type where the cursor is.",
-        );
-      }
-      await typeText(tabId, text, submitKey);
-      return { tabId };
-    }
-    if (action === "press_key") {
-      if (keys === undefined) {
-        throw new ToolError(
-          "BAD_ARGS",
-          'press_key needs keys, such as "Enter" or "ctrl+a".',
-        );
-      }
-      await pressKeys(tabId, keys);
-      return { tabId };
-    }
-    if (action === "scroll") {
-      if (scrollDirection === undefined) {
-        throw new ToolError(
-          "BAD_ARGS",
-          'scroll needs scrollDirection: "up", "down", "left" or "right".',
-        );
-      }
-      const point = await targetOf(tabId, action, coordinate, ref);
-      await scroll(tabId, point, scrollDirection, scrollAmount ?? 3);
-      return { tabId };
-    }
-    if (action === "screenshot") {
-      return { tabId, ...(await captureViewport(tabId, scale)) };
-    }
-    // Every action is handled above. One added to ComputerArgs without a branch makes this a
-    // compile error, and a call the relay let through anyway is refused instead of guessed at.
-    const unhandled: never = action;
-    throw new ToolError(
-      "BAD_ARGS",
-      `Unknown computer action "${String(unhandled)}".`,
-    );
   },
 
   async form_input(args) {
@@ -296,104 +376,6 @@ async function targetOf(
   );
 }
 
-/**
- * The per-call guard run before every handler: refuses javascript_tool while the user has it
- * off (JS_OFF), a tab outside the group (NOT_IN_GROUP), and a URL the site policy blocks
- * (BLOCKED), either the URL navigate loads or the page the tab is on now. Returns the settings
- * it checked against.
- */
-async function checkToolCall(
-  tool: ToolName,
-  args: Record<string, unknown>,
-): Promise<Settings> {
-  const settings = await loadSettings();
-
-  if (tool === "javascript_tool" && settings.javascriptMode === "off") {
-    throw javascriptOffError();
-  }
-
-  // navigate: check where the tab is going. It names the URL, so it can be checked before loading.
-  // Back and forward are checked in goThroughHistory, once the history entry's URL is known.
-  if (tool === "navigate" && !isHistoryStep(args.url)) {
-    checkUrl(addScheme(String(args.url)), settings);
-  }
-
-  if (typeof args.tabId !== "number") {
-    return settings;
-  }
-  const tab = await checkInGroup(args.tabId);
-
-  // A paused page would make the tool hang. handle_dialog answers the dialog, and tab_close
-  // stays available as a way out.
-  if (tool !== "handle_dialog" && tool !== "tab_close") {
-    checkNoDialog(args.tabId);
-  }
-
-  // Every other tool: check where the tab is now. Pages redirect and links get clicked, so the
-  // live URL is re-checked on every call. tab_close skips it, so the agent can always close its tab.
-  if (tool !== "navigate" && tool !== "tab_close") {
-    checkUrl(currentUrl(tab), settings);
-  }
-  return settings;
-}
-
-/** The page the tab shows now, or the one it is loading when it has none yet. */
-function currentUrl(tab: chrome.tabs.Tab): string {
-  return tab.url ?? tab.pendingUrl ?? "";
-}
-
 function isHistoryStep(url: unknown): url is "back" | "forward" {
   return url === "back" || url === "forward";
-}
-
-/**
- * "ask" mode: returns once the user presses Allow in the approval window, else throws JS_DENIED.
- * The wait can last a minute, so the call is checked again afterwards: the setting, the tab, an
- * open dialog or the site may have changed meanwhile, and the user approved the code for the
- * site they were shown.
- */
-async function askBeforeRunning(
-  { tabId, text }: JavascriptToolArgs,
-  deadline: number,
-): Promise<void> {
-  const shownUrl = currentUrl(await checkInGroup(tabId));
-  await askToRunJavaScript(shownUrl, text, deadline);
-  await checkToolCall("javascript_tool", { tabId });
-  if (!sameOrigin(shownUrl, currentUrl(await checkInGroup(tabId)))) {
-    throw deniedError("site-changed");
-  }
-}
-
-/**
- * Runs the handler whose name matches `tool`, after checkToolCall, and returns its data.
- * `deadline` is when the caller stops waiting for this call (ms since the epoch).
- */
-export async function runTool(
-  tool: string,
-  args: Record<string, unknown>,
-  deadline: number,
-): Promise<object> {
-  const handler = Object.hasOwn(handlers, tool)
-    ? handlers[tool as ToolName]
-    : undefined;
-  if (!handler) {
-    throw new ToolError(
-      "UNKNOWN_TOOL",
-      `This browser does not support the tool "${tool}". Update the extension.`,
-    );
-  }
-  const settings = await checkToolCall(tool as ToolName, args);
-  if (tool === "javascript_tool" && settings.javascriptMode === "ask") {
-    await askBeforeRunning(args as unknown as JavascriptToolArgs, deadline);
-  }
-  log(`[flow] extension -> browser: ${tool}`);
-  // An action that can change the page waits for it after acting (page/autowait.ts).
-  // The action that opens a dialog waits for the paused page, so return the dialog instead. That
-  // includes handle_dialog: a dialog that opens after it answers one is returned at once.
-  const { tabId } = args;
-  const run = () => withAutoWait(tool, args, deadline, () => handler(args));
-  const data =
-    typeof tabId === "number" ? await raceDialog(tabId, run) : await run();
-  log(`[flow] browser -> extension: ${tool} done`);
-  return data;
 }

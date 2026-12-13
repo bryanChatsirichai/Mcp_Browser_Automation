@@ -9,7 +9,8 @@
 //   tools/tools.ts            the handler for each tool name
 //   approval/window.ts        javascript_tool in "ask" mode: the window where the user allows a run
 //   tools/tabs/tabs.ts        the Chrome work: the "MCP Browser" tab group and its tabs
-//   tools/page/page.ts        reading a page's content
+//   tools/page/               reading a page's content
+//   tools/wait/               waiting for the page after an action, and wait_for
 //   tools/input/input.ts      mouse and keyboard input
 //   policy/policy.ts          which URLs the agent may use (checked before every tool)
 //   cdp/cdp.ts                the DevTools Protocol link to each tab (chrome.debugger)

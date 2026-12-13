@@ -27,8 +27,9 @@ import type { SitePolicy } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
 import { log } from "../../shared/log.js";
 import { loadSettings } from "../../shared/settings.js";
+import { sleep } from "../../shared/sleep.js";
 import { groupTabs, tabContext } from "../tabs/tabs.js";
-import { countChanges } from "./wait.js";
+import { countChanges } from "./wait-for.js";
 
 /** How long to give the page to start reacting before checking that it is quiet. */
 const LOOK_MS = 100;
@@ -264,10 +265,6 @@ async function autoWait(
     }
     await sleep(POLL_MS);
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function loadingNote(seconds: number): string {

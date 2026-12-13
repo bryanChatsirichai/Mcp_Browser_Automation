@@ -8,7 +8,7 @@ import { deniedError, requestFor, settle, waitForAnswer } from "./approval.js";
 import type { ApprovalMessage } from "./approval.js";
 
 /**
- * Longest the user has to answer. With the 45 s JavaScript limit (page.ts) one run fits in the
+ * Longest the user has to answer. With the 45 s JavaScript limit (tools/page/javascript.ts) one run fits in the
  * 120 s call budget (calls.ts) when the call did not wait in the queue first.
  */
 const APPROVAL_TIME_LIMIT_MS = 60_000;

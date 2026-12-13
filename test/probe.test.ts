@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { PROBE } from "../extension/dist/tools/page/injected/probe.js";
-import type { ProbeResult } from "../extension/dist/tools/page/injected/probe.js";
+import { PROBE } from "../extension/dist/tools/wait/injected/probe.js";
+import type { ProbeResult } from "../extension/dist/tools/wait/injected/probe.js";
 
 type Probe = (
   needle?: string,
