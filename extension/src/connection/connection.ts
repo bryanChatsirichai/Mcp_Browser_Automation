@@ -266,16 +266,21 @@ function parseToExtension(data: unknown): ToExtension | null {
     case "pong":
       return message as unknown as ToExtension;
     case "call":
-      return typeof message.id === "string" &&
-        typeof message.tool === "string" &&
-        typeof message.args === "object" &&
-        message.args !== null &&
-        !Array.isArray(message.args)
-        ? (message as unknown as Call)
-        : null;
+      return isCall(message) ? (message as unknown as Call) : null;
     default:
       return null;
   }
+}
+
+/** The fields enqueueCall relies on: a string id and tool name, and args as a plain object. */
+function isCall(message: Record<string, unknown>): boolean {
+  return (
+    typeof message.id === "string" &&
+    typeof message.tool === "string" &&
+    typeof message.args === "object" &&
+    message.args !== null &&
+    !Array.isArray(message.args)
+  );
 }
 
 /** http://host:port -> ws://host:port/ext, https -> wss. Throws on an unparseable URL. */
