@@ -39,19 +39,7 @@ export function fromException(
     firstLine(details.exception?.description) ?? details.text ?? "Uncaught";
   return {
     level: "error",
-    // An error thrown from a timer comes without a stack trace, but with its own address and line.
-    text:
-      text +
-      location(
-        details.stackTrace?.callFrames[0] ??
-          (details.url
-            ? {
-                functionName: "",
-                url: details.url,
-                lineNumber: details.lineNumber,
-              }
-            : undefined),
-      ),
+    text: text + location(thrownAt(details)),
     time: event.timestamp,
   };
 }
@@ -128,10 +116,27 @@ function argumentText(argument: Protocol.Runtime.RemoteObject): string {
   );
 }
 
+type StackFrame = Pick<
+  Protocol.Runtime.CallFrame,
+  "functionName" | "url" | "lineNumber"
+>;
+
+/** Where an uncaught error was thrown, or undefined when Chrome does not say. */
+function thrownAt(
+  details: Protocol.Runtime.ExceptionDetails,
+): StackFrame | undefined {
+  const top = details.stackTrace?.callFrames[0];
+  if (top) {
+    return top;
+  }
+  // An error thrown from a timer comes without a stack trace, but with its own address and line.
+  return details.url
+    ? { functionName: "", url: details.url, lineNumber: details.lineNumber }
+    : undefined;
+}
+
 /** " at save (app.js:42)": a stack frame, with the file name only and a 1-based line. */
-function location(
-  frame: { functionName: string; url: string; lineNumber: number } | undefined,
-): string {
+function location(frame: StackFrame | undefined): string {
   if (!frame) {
     return "";
   }
