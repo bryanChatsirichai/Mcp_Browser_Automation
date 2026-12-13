@@ -21,7 +21,7 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
 
 ## Summary
 
-Steps 0 to 3 are built. Steps 4 to 8 have their core built: an agent can open tabs, load pages, read their text and accessibility tree, take screenshots, click, type, scroll, fill in forms, run JavaScript and send several actions in one call. Of the later steps, only dialog handling (step 10), browser auto-start (step 12) and argument validation (step 14) exist.
+Steps 0 to 3 are built. Steps 4 to 8 have their core built: an agent can open tabs, load pages, read their text and accessibility tree, take screenshots, click, type, scroll, fill in forms, run JavaScript and send several actions in one call. Of the later steps, step 10 (the request list, the console read and dialog handling), browser auto-start (step 12) and argument validation (step 14) exist, and so do auto-wait and `wait_for`, built outside the numbered steps.
 
 ```text
  FOUNDATION        0  Project skeleton                  BUILT
@@ -46,6 +46,8 @@ Each step file ends with a **Not built yet** list giving the details.
 ## Tools
 
 Thirteen tools are built: `tabs_list`, `tab_open`, `tab_close`, `navigate`, `get_page_text`, `read_page`, `computer` (screenshot, wait, wait_for, four clicks, hover, type_text, press_key, scroll), `form_input`, `javascript_tool`, `browser_batch` (several of the others in one call) `handle_dialog` (answers an alert, confirm, prompt or leave-page dialog), and `read_network_requests` and `read_console_messages` (what DevTools' Network and Console tabs show, with secrets hidden). Actions that can change the page wait for it to finish reacting ([auto-wait](How-it-works/auto-wait.md)) and list any tab they opened as `newTabs`. [tool-roadmap.md](tool-roadmap.md) has each one's notes and the planned tools.
+
+Known issues: `handle_dialog` times out without answering the dialog ([dialogs.md](How-it-works/dialogs.md)), and a tab opened with `window.open` is not listed in `newTabs` ([auto-wait.md](How-it-works/auto-wait.md#8-limits)).
 
 ## Verification
 

@@ -9,7 +9,7 @@
 3. **Use them:** a tool given a ref looks up the element, checks it is still on the same page, then acts on it.
 4. **When it fails:** a ref that no longer works returns `STALE_REF`, and the fix is always the same: call `read_page` again.
 
-Code: `extension/src/tools/page/page.ts` (`readPage`, `withRef`, `refPoint`, `setFormValue`) and `extension/src/tools/page/axtree.ts` (`printTree`).
+Code: `extension/src/tools/page/refs.ts` (`readPage`, `withRef`, `refPoint`, `setFormValue`) and `extension/src/tools/page/axtree.ts` (`printTree`).
 
 Contents:
 
@@ -254,9 +254,9 @@ runTool              tools/tools.ts           finds handlers.form_input
 checkToolCall        tools/tools.ts           tab in the group? URL not blocked?
 handlers.form_input  tools/tools.ts           unpacks { tabId, ref, value }
   ▼
-setFormValue         tools/page/page.ts
+setFormValue         tools/page/refs.ts
   ▼
-withRef              tools/page/page.ts       checks 1 to 4 (section 5)
+withRef              tools/page/refs.ts       checks 1 to 4 (section 5)
   ├─ refsByTab[12].backendNodeIdByRef["ref_3"]   → 42
   ├─ Page.getFrameTree                           same loaderId?
   ├─ DOM.resolveNode(42)                         → objectId, a handle on the live <select>
