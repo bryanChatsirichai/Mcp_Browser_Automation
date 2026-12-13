@@ -116,33 +116,40 @@ export async function runBatch(
     // Spread, not push(result.content): the parts must stay flat, so a screenshot is still
     // an image part the model can see, not a list nested inside the reply.
     content.push(...result.content);
+    const notRun = steps.length - n;
     if (result.isError) {
       log(`[runBatch:] batch ${id}: stopped at step ${n}`);
-      // Earlier replies stay in content, so the model still sees what already happened.
-      const notRun = steps.length - n;
-      content.push({
-        type: "text",
-        text:
-          notRun > 0
-            ? `Stopped at step ${n}: ${notRun} of ${steps.length} steps were not run.`
-            : `Stopped at step ${n}, the last step.`,
-      });
-      return { isError: true, content };
+      return stopped(
+        content,
+        notRun > 0
+          ? `Stopped at step ${n}: ${notRun} of ${steps.length} steps were not run.`
+          : `Stopped at step ${n}, the last step.`,
+      );
     }
     // Auto-wait stopped with the page still loading or waiting for data. Later steps were planned
     // for a finished page, so stop here too; the step's own note says what to do next.
-    if (result._meta?.pageBusy === true && n < steps.length) {
+    if (result._meta?.pageBusy === true && notRun > 0) {
       log(`[runBatch:] batch ${id}: stopped at step ${n}, page busy`);
-      content.push({
-        type: "text",
-        text: `Stopped at step ${n}: the page was still busy, so ${steps.length - n} of ${steps.length} steps were not run.`,
-      });
-      return { isError: true, content };
+      return stopped(
+        content,
+        `Stopped at step ${n}: the page was still busy, so ${notRun} of ${steps.length} steps were not run.`,
+      );
     }
   }
   log(`[runBatch:] batch ${id}: done`);
-  // return the whole list of replies, each after its label, to the model as one reply.
   return { content };
+}
+
+/**
+ * Ends the batch early as an error result. The replies so far stay in `content`, so the model
+ * still sees what already happened; `why` is added after them.
+ */
+function stopped(
+  content: CallToolResult["content"],
+  why: string,
+): CallToolResult {
+  content.push({ type: "text", text: why });
+  return { isError: true, content };
 }
 
 /**
