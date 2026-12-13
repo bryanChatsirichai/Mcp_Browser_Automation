@@ -21,7 +21,7 @@
 
 ```text
 extension/src/cdp/cdp.ts               + targets with a session id, auto-attach, sessions, frames
-extension/src/tools/page/page.ts       readPage walks into iframes; refs carry their session; refPoint adds the frame offset
+extension/src/tools/page/refs.ts       readPage walks into iframes; refs carry their session; refPoint adds the frame offset
 extension/src/tools/page/axtree.ts     printTree can be called per frame and nested
 extension/src/cdp/network-log.ts        request entries keep their session id
 ```

@@ -6,7 +6,7 @@
 
 ## Sub-tasks
 
-**14.1 Validate tool arguments at the relay.** Each tool's Zod schema in `relay/mcp/tools.ts` is both the JSON Schema served by `tools/list` and the validator the SDK runs on every call, so a malformed call is rejected with an `isError` result naming the field before it reaches the browser, and the two cannot drift apart. For `browser_batch` (if built), validate each item's input against its own tool's schema.
+**14.1 Validate tool arguments at the relay.** Each tool's Zod schema in `relay/mcp/tools.ts` is both the JSON Schema served by `tools/list` and the validator the SDK runs on every call, so a malformed call is rejected with an `isError` result naming the field before it reaches the browser, and the two cannot drift apart. `browser_batch` validates each item's input against its own tool's schema.
 
 **14.2 Complete the unit tests.** `test/` should cover every pure function, with cases on both the accept and the refuse side:
 

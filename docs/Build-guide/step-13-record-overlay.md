@@ -12,7 +12,7 @@ extension/src/tools/record/offscreen.ts   WebM encoder in the offscreen document
 extension/pages/offscreen.html            loads dist/tools/record/offscreen.js             (new)
 extension/src/tools/overlay/overlay.ts    glow, cursor, hide during capture                 (new)
 extension/src/tools/input/input.ts        + mouse events move the drawn cursor
-extension/src/tools/page/page.ts          + captures run with the overlay hidden
+extension/src/tools/page/screenshot.ts    + captures run with the overlay hidden
 extension/src/tools/tools.ts              + activate the overlay in runTool; record handler
 extension/src/background.ts               + clear the overlay on Disconnect
 extension/manifest.json                   + "offscreen"
