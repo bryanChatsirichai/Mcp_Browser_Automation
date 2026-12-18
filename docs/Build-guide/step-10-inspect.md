@@ -6,8 +6,6 @@
 
 **Built:** all of it, checked in Chrome on 2026-12-12. Dialogs (10.5) are described in [dialogs.md](../Status/How-it-works/dialogs.md), the two tools in [inspect.md](../Status/How-it-works/inspect.md).
 
-**Known issue:** `handle_dialog` times out after 120 s without answering the dialog. The cause is not confirmed; the lead is that auto-wait sends `Page.getFrameTree` before the handler answers, while the page is paused. Until it is fixed, close the tab with `tab_close`, which works while a dialog is open.
-
 **Design:** [inspect.md](../Status/How-it-works/inspect.md): the tools' arguments, sizes, limits and safety.
 
 ## Files
@@ -56,7 +54,7 @@ test/server.ts, test/pages/test_network.html   + a failing request and console c
 
 - `[auto]` `npm run check` and `npm test` pass.
 - `[browser]` The checks in each section of [inspect.md](../Status/How-it-works/inspect.md) pass.
-- `[browser]` Dialogs: on `test_dynamic.html`, an alert, a confirm and a prompt each return the dialog at once, other tools return `DIALOG_OPEN`, and `handle_dialog` answers them ([dialogs.md](../Status/How-it-works/dialogs.md#5-checks)). The last part fails at present: see Known issue.
+- `[browser]` Dialogs: on `test_dynamic.html`, an alert, a confirm and a prompt each return the dialog at once, other tools return `DIALOG_OPEN`, and `handle_dialog` answers them ([dialogs.md](../Status/How-it-works/dialogs.md#5-checks)).
 
 ## Pitfalls
 

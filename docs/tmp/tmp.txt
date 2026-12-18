@@ -1,121 +1,81 @@
-WHERE I LEFT OFF  (2026-12-13)
+WHERE I LEFT OFF  (2026-12-18)
 ==============================
-Branch feature/inspect-tools. On top of the five inspect commits (pushed 2026-12-12), a cleanup
-of the extension, the relay and the docs is done but NOT committed (most of it is staged).
-It was meant to change no behaviour, and the checks say it did not:
-- extension: compiled JavaScript compared declaration by declaration with the pre-cleanup
-  build; every difference is an intended refactor
-- relay: a real relay replayed a recorded session (an MCP client and a fake extension) with
-  byte-identical replies
-- npm run check, npm test (125 pass) and Prettier: clean
-- Chrome (2026-12-13): every tool works except handle_dialog, which fails the same way on the
-  pre-cleanup build (A/B tested), so the cleanup did not cause it (KNOWN ISSUE 1)
-What moved: tools/page/page.ts is split into text.ts, refs.ts, screenshot.ts and javascript.ts;
-tools/wait/ holds autowait.ts, wait-for.ts (was page/wait.ts), world.ts and injected/probe.ts;
-shared/sleep.ts is new; currentUrl() lives in tabs.ts. The docs (Architecture, Build guide,
-Status, README) match the new layout and list the known issues below.
+Branch: fix/handle-dialog-hang, from main. Pushed, no pull request yet.
+The inspect tools and the code cleanup are merged into main.
+
+ON THIS BRANCH: the handle_dialog fix.
+  Problem  the tool hung for 120 s and never answered the pop-up: auto-wait asked the page a
+           question first and waited, but a page with a pop-up is frozen and cannot reply
+  Fix      auto-wait still asks, but no longer waits for the reply
+  Files    tools/wait/autowait.ts, cdp/requests.ts, test/autowait.test.ts (new),
+           test/requests.test.ts, and the docs
+  Checked  127 unit tests pass; pop-ups, clicks, typing and slow requests pass in Chrome
 
 
-TO RESUME
----------
-1. /resume this conversation, or start fresh and point Claude at this note
-2. npm run build, reload the extension (chrome://extensions), restart the relay (npm run relay);
-   then /mcp in Claude Code and reconnect the browser server: Claude Code keeps the tool list
-   from when it connected, so new tools appear only after a reconnect
-3. node test/server.ts for the test pages (http://127.0.0.1:8123/test_network.html,
-   test_dynamic.html, test_form.html)
-4. Commit the cleanup when told, as three commits: extension code, relay code, docs.
-   Check the staged set first with git status
-5. Fix handle_dialog (KNOWN ISSUE 1), only if the user agrees
-6. Fix newTabs for window.open (KNOWN ISSUE 2), only if the user agrees
-7. Behaviour changes found in review (below), only if the user agrees, one at a time
-8. Final whole-branch review, then push when told, then a pull request
+TO DO NEXT
+----------
+1. Open a pull request for fix/handle-dialog-hang when told, then merge it
+2. Decide on the two open bugs below
+3. Pick the next tool
 
 
-KNOWN ISSUES
-------------
-1  Major  handle_dialog times out (120 s) and never answers the dialog: alert and prompt alike,
-          also with no other command pending. Found 2026-12-13.
-          Repro on test_dynamic.html: click "alert in 1 s", computer wait 3 (returns the
-          dialog), then handle_dialog accept -> TIMEOUT. Way out meanwhile: tab_close.
-          Lead (strong, not yet proven by a test): handle_dialog is in auto-wait's WAITS_AFTER
-          (tools/wait/autowait.ts), so watchTab sends Page.getFrameTree BEFORE the handler
-          answers, while the page is paused. Commit 9a8aa92 (page watching, 2026-12-09) had no
-          CDP call in watchTab and handle_dialog passed its check that day; 5acc943 (network
-          watching, same day) added the call, and no dialog case was checked after it.
-          To confirm: make handle_dialog answer before watchTab reads the frame tree (or skip
-          that read for it), rebuild, reload, repeat the repro; then fix with a test where
-          possible.
-          Suggested fix: answer the pop-up first, then continue. handle_dialog sends
-          Page.handleJavaScriptDialog before anything else asks the page for something; only
-          after the answer does auto-wait start watching (read the frame tree) and wait for
-          the page as for any other action. If the pop-up cannot be answered, close the tab
-          (tab_close works while a dialog is open) and continue in a new tab.
-2  Minor  newTabs misses window.open tabs: the tab opens and joins the group, but the action's
-          result does not list it (test_dynamic.html section 5). Cause not found yet: either
-          Chrome leaves openerTabId unset for window.open tabs, or the tab joins the group
-          after the click returns. To find it, temporarily add the created tabs' id,
-          openerTabId and groupId to the result in tools/wait/autowait.ts (onCreated),
-          rebuild, reload, click; then fix, and remove the diagnostic before committing
-            - "Open the form in a new tab" link  -> newTabs with the form page (works)
-            - "window.open the form" button      -> same (FAILS: tab opens, not reported)
-            - "Do nothing"                       -> no newTabs
+OPEN BUGS  (fix only if the user agrees)
+----------------------------------------
+1  handle_dialog: OK with no text sends an empty answer to a prompt, not the text the site had
+   filled in. Fix: send the dialog's defaultPrompt when promptText is missing.
+2  newTabs misses tabs opened with window.open: the tab opens and joins the group, but the
+   result does not list it ("window.open the form" on test_dynamic.html, section 5).
+   Cause not known: either Chrome leaves openerTabId unset, or the tab joins the group after the
+   click returns. To find out, add the new tab's openerTabId and groupId to the result in
+   autowait.ts (onCreated) for one run, then take it out again.
+3  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered.
+4  CSS :hover styles do not show in the agent's tab.
 
 
-BEHAVIOUR CHANGES TO DECIDE (found in reviews; none done)
----------------------------------------------------------
-B1  request lists of tabs closed after a Disconnect are never freed (up to 500 entries
-    each) -> forget them in detachCdpFromAllTabs too
-B2  JSON replies come back compacted even when nothing was hidden -> return the original
-    text then
-B3  sentBody's "[no longer kept by Chrome]" -> a note, like replies (was cleanup cycle 3; it
-    changes the output, so it is a behaviour change)
-B4  read_network_requests description ~1,200 chars -> trim (was cleanup cycle 4; the model
-    reads it, so it is a behaviour change)
-B5  a call that times out keeps acting on the tab while the next call starts
-    (connection/calls.ts races the tool against the budget; nothing cancels it)
-B6  element refs (refsByTab in tools/page/refs.ts) are never freed when a tab closes or the
-    debugger detaches
-B7  createGroup and openTab (tabs.ts) throw a plain Error, so the model gets code ERROR
-    instead of a specific one
-B8  checkToolCall skips the tab and site checks when tabId is not a number; safe today only
-    because every tab tool's relay schema requires it (written up in 05-security.md)
-The hello token is not checked by the relay: that is part of step 12, not a fix on its own.
+SMALL CHANGES TO DECIDE  (found in reviews, none done)
+------------------------------------------------------
+B1  Request lists of tabs closed after a Disconnect are never freed (up to 500 entries each)
+B2  JSON replies come back compacted even when nothing was hidden
+B3  A request body Chrome dropped shows as text in the body; replies use a separate note
+B4  The read_network_requests description is long (about 1,300 characters)
+B5  A call that times out keeps acting on the tab while the next call starts
+B6  Element refs are never freed when a tab closes
+B7  Two errors in tabs.ts reach the model as plain ERROR, with no specific code
+B8  The tab and site checks are skipped when tabId is not a number; safe only while every tab
+    tool's schema requires one (see 05-security.md)
 
 
-DOCS STILL OUT OF DATE
-----------------------
-- docs/Status/tool-roadmap.md, "Actions: report new tabs": says "Not yet checked in Chrome"
-  and lists window.open as working (see KNOWN ISSUE 2)
-
-
-NEXT TOOLS / FEATURES, in build order
--------------------------------------
-   file_upload                    ***     safe local file paths are the real work
-   computer -> zoom               **-***  sharper screenshot of one area
-   files -> downloads_list, pdf   **      needs the step-12 access token
-   files -> download              ***     size limits, safe save paths
-   computer -> scroll_to          *       clicking by ref already scrolls into view
-   computer -> left_click_drag    ****    sites handle drag-and-drop differently
-   find                           ****    read_page covers most cases
-   record                         *****   lots of work for a nice-to-have
-Details: docs/Status/tool-roadmap.md
-
-
-OPEN ISSUES (minor, not investigated)
--------------------------------------
-Minor   Dialog opened on mouse-DOWN: the mouse release still goes through after it is answered
-Minor   CSS :hover styles don't show in the agent's tab
+NEXT TOOLS  (suggested order, not agreed yet)
+---------------------------------------------
+1  find                 plain text search of the page's elements; small, useful on big pages
+2  file_upload          needs "Allow access to file URLs" on (on by default when unpacked);
+                        ask the user before each upload; refuse it inside browser_batch
+3  iframes              read_page, get_page_text and wait_for cannot see inside them; missing
+                        from tool-roadmap.md. Same-site frames first, then cross-site
+4  downloads_list, pdf  return a local file path, so the step-12 token is not needed
+5  zoom                 sharper screenshot of one area
+Later: files download, left_click_drag, scroll_to, record
+Details: docs/Status/tool-roadmap.md (still in the older order)
 
 
 NOT CHECKED YET
 ---------------
-- javascript_tool and the approval window after the cleanup (needs a person to press Allow)
-- The popup after the cleanup (two constants moved; the compiled code is otherwise the same)
-- That Runtime is off after each console read (needs the extension's background console)
+- javascript_tool's approval window and the popup since the cleanup (need a person)
+- A pop-up already open before the extension attached, or when its worker restarts
+- That Runtime is off after each console read (needs the extension's own console)
 - A request answered from the memory cache, in Chrome (unit-tested only)
-- "Leave this page?" (beforeunload) dialog; a dialog open before the extension attached
-- Extension worker restarted while a dialog is open
-- Whether Claude Code limits how long one tool call may take (a 20-step batch)
-- Memory use with network events on over a long session
-- Older Chrome checks for steps 2-6 ("Not run" list in docs/Status/README.md)
+- Whether Claude Code limits how long one call may take (a 20-step batch)
+- Memory use over a long session
+- The "Not run" list in docs/Status/README.md (steps 2 to 6)
+
+Doc to correct: tool-roadmap.md, "Actions: report new tabs", says "Not yet checked in Chrome" and
+lists window.open as working (see open bug 2).
+
+
+HOW TO RUN
+----------
+1. npm run build, then reload Browser Bridge in chrome://extensions
+2. npm run relay
+3. /mcp in Claude Code and reconnect, or new tools do not show up
+4. Test pages: node test/server.ts, then http://127.0.0.1:8123/test_dynamic.html
+   (also test_network.html and test_form.html)

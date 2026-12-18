@@ -6,8 +6,6 @@ Code: [extension/src/cdp/dialogs.ts](../../../extension/src/cdp/dialogs.ts) (pur
 
 **Status:** built, checked in Chrome on 2026-12-05 ([results](#5-checks)). This covers step 10.5 of the build guide; the rest of step 10, the inspect tools, is in [inspect.md](inspect.md).
 
-**Known issue:** `handle_dialog` times out after 120 s without answering the dialog, for an alert and a prompt alike, and also when no other command is pending; found in Chrome on 2026-12-13. The cause is not confirmed. The lead: `handle_dialog` is one of the actions auto-wait watches, so `watchTab` sends `Page.getFrameTree` before the handler answers, while the page is paused. Until it is fixed, close the tab with `tab_close`, which works while a dialog is open.
-
 ## The idea in four lines
 
 1. **Notice:** the extension enables page events when it attaches, so Chrome reports `Page.javascriptDialogOpening` with the type and message.
@@ -46,7 +44,7 @@ The two can share one batch when the model knows a dialog will open: `[left_clic
 - **The race.** `runTool` calls `raceDialog(tabId, run)`, which sets its waiter before the tool starts, so no dialog is missed. The click that opened the dialog is abandoned, not stopped: once the dialog is answered it finishes in the background, and its result is dropped.
 - **Leftover keys.** `type_text` and `press_key` check `dialogSince` before each key. Typing "ab!cd" where "!" opens an alert leaves "ab!": the rest is dropped instead of landing after the model has moved on.
 - **The guard.** `checkToolCall` runs `checkNoDialog` for every tool except `handle_dialog` and `tab_close`.
-- **Answering.** `handle_dialog` sends `Page.handleJavaScriptDialog` even with no record, so a dialog is still answerable after the service worker restarts; with no dialog, Chrome refuses and it fails as `CDP_ERROR`. It is not raced, so a dialog opening straight after is reported by the next call.
+- **Answering.** `handle_dialog` sends `Page.handleJavaScriptDialog` even with no record, so a dialog is still answerable after the service worker restarts; with no dialog, Chrome refuses and it fails as `CDP_ERROR`. It is raced too, so a dialog that opens straight after is returned at once. Auto-wait does not wait for the page before the answer, because a paused page does not reply.
 
 ## 3. Security
 
@@ -76,9 +74,11 @@ All on [test_dynamic.html](../../../test/pages/test_dynamic.html), in Chrome thr
 | Type "ab!cd" where "!" opens an alert, answer it, read the box   | Value "ab!"                                                                                                                   |
 | `handle_dialog` with no dialog open                              | `CDP_ERROR`: "No dialog is showing"                                                                                           |
 
-Not run: a `beforeunload` dialog, and a dialog open before the extension attached to its tab (whether `Page.enable` reports it is not checked).
+The dialog types, the late alert and the no-dialog check were run again on 2026-12-18 in headless Chrome 159, with three more: a second dialog that opens on the answer is returned at once, a request the page sends on OK is waited for, and Leave on a `beforeunload` dialog moves the tab on. All pass.
+
+Not run: a dialog open before the extension attached to its tab (whether `Page.enable` reports it is not checked).
 
 ## 6. Limits
 
 - **A click is not stopped mid-way.** A dialog opened by `mousedown` leaves the release to be sent once the dialog is answered, which can still fire the page's `click`. Only multi-key input drops what is left.
-- **A record is lost if the service worker restarts** while a dialog is open. Unless Chrome reports the dialog again when the tab is re-attached (not checked), tools on that tab hang until their limit. `handle_dialog` sends its answer even with no record, but see the known issue above.
+- **A record is lost if the service worker restarts** while a dialog is open. Unless Chrome reports the dialog again when the tab is re-attached (not checked), tools on that tab hang until their limit. `handle_dialog` sends its answer even with no record.
