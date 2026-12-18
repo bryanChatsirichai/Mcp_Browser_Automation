@@ -29,6 +29,10 @@ import {
   STATUS_COPY,
 } from "./view.js";
 
+/** The values of the radio buttons, so an input's value can be read back as a typed setting. */
+const TAB_WINDOWS: readonly TabWindow[] = ["current", "separate", "incognito"];
+const JAVASCRIPT_MODES: readonly JavaScriptMode[] = ["off", "ask", "allow"];
+
 const urlInput = document.querySelector<HTMLInputElement>("#url")!;
 const connectButton = document.querySelector<HTMLButtonElement>("#connect")!;
 const statusTitle =
@@ -48,7 +52,6 @@ const tabWindowInputs = [
 ];
 const incognitoWarning =
   document.querySelector<HTMLParagraphElement>("#incognito-warning")!;
-const TAB_WINDOWS: readonly TabWindow[] = ["current", "separate", "incognito"];
 const blockedSitesInput =
   document.querySelector<HTMLTextAreaElement>("#blocked-sites")!;
 const allowedSitesInput =
@@ -63,7 +66,6 @@ const javascriptInputs = [
     'input[name="javascriptMode"]',
   ),
 ];
-const JAVASCRIPT_MODES: readonly JavaScriptMode[] = ["off", "ask", "allow"];
 const javascriptSummary = document.querySelector<HTMLSpanElement>(
   "#javascript-summary",
 )!;

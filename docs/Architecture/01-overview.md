@@ -81,18 +81,29 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/connection/calls.ts       runs calls one at a time within a time budget
   src/tools/tools.ts            one handler per tool, and checkToolCall before each
   src/tools/tabs/tabs.ts        the "MCP Browser" tab group, navigation, history
-  src/tools/page/page.ts        page text, accessibility tree, refs, forms, screenshots, JavaScript
+  src/tools/page/text.ts        get_page_text: the page's readable text
+  src/tools/page/refs.ts        read_page's refs: the tree, and clicks and form_input by ref
   src/tools/page/axtree.ts      prints the accessibility tree as text (pure)
+  src/tools/page/screenshot.ts  screenshots, in the frame the model clicks in
+  src/tools/page/javascript.ts  javascript_tool: runs the model's code in the page
+  src/tools/page/injected/      form.ts: form_input's code that runs inside the page (pure)
+  src/tools/wait/autowait.ts    auto-wait: an action that changes the page waits for it
+  src/tools/wait/wait-for.ts    wait_for: waits for text to appear or disappear
+  src/tools/wait/world.ts       the extension's isolated world, for its own page scripts
+  src/tools/wait/injected/      probe.ts: counts the page's changes and finds text (pure)
+  src/tools/inspect/            read_console_messages, read_network_requests; redact.ts hides secrets
   src/tools/input/input.ts      mouse and keyboard through CDP
   src/tools/input/frame.ts      screenshot pixels to CSS pixels (pure)
   src/cdp/cdp.ts                the only caller of chrome.debugger: attach, send, detach, dialog events
   src/cdp/dialogs.ts            open dialogs per tab, raceDialog, checkNoDialog (pure)
+  src/cdp/requests.ts           open requests during an action, for auto-wait (pure)
+  src/cdp/network-log.ts        each tab's requests, for read_network_requests (pure)
   src/policy/policy.ts          site policy: which URLs may be used (pure)
   src/approval/window.ts        opens javascript_tool's approval window and ties the answer to the run
   src/approval/approval.ts      waiting requests, refusal messages, same-site check (pure)
   src/approval/page.ts          the approval window's page: shows the code, sends Allow or Deny
   src/popup/popup.ts, view.ts   popup logic and its text
-  src/shared/                   protocol.ts (wire format), settings.ts, errors.ts, log.ts
+  src/shared/                   protocol.ts (wire format), settings.ts, errors.ts, log.ts, sleep.ts
 
 stamp.ts                        build step: records relay.ts's path for the popup
 test/                           node --test unit tests for the pure modules
@@ -136,13 +147,14 @@ Two `tsconfig.json` files exist because the halves target different worlds: the 
 
 ## Configuration
 
-| Where               | Setting                                       | Default                 | Effect                                                                                           |
-| ------------------- | --------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| Environment         | `PORT`                                        | `8787`                  | Relay port. The host is always `127.0.0.1`.                                                      |
-| Environment         | `BROWSER_LAUNCH`                              | Chrome for the platform | Shell command run when a call arrives and no extension is connected. `off` or empty disables it. |
-| Popup › Advanced    | Relay URL                                     | `http://127.0.0.1:8787` | Where the extension connects                                                                     |
-| Popup › Advanced    | Open agent tabs in                            | Separate window         | Main window, separate window or incognito, for a new tab group                                   |
-| Popup › Site access | Blocked sites, allowed sites, allow `file://` | None, none, off         | The site policy; applies from the next tool call, without reconnecting                           |
+| Where                        | Setting                                       | Default                 | Effect                                                                                           |
+| ---------------------------- | --------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
+| Environment                  | `PORT`                                        | `8787`                  | Relay port. The host is always `127.0.0.1`.                                                      |
+| Environment                  | `BROWSER_LAUNCH`                              | Chrome for the platform | Shell command run when a call arrives and no extension is connected. `off` or empty disables it. |
+| Popup › Advanced             | Relay URL                                     | `http://127.0.0.1:8787` | Where the extension connects                                                                     |
+| Popup › Advanced             | Open agent tabs in                            | Separate window         | Main window, separate window or incognito, for a new tab group                                   |
+| Popup › Site access          | Blocked sites, allowed sites, allow `file://` | None, none, off         | The site policy; applies from the next tool call, without reconnecting                           |
+| Popup › Run code on websites | Never, Ask me first, Always allow             | Ask me first            | Whether `javascript_tool` runs, and whether each run waits for the user's Allow                  |
 
 ### Extension permissions
 

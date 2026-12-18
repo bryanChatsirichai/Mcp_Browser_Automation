@@ -12,7 +12,8 @@ Chrome builds an **accessibility tree** for every page, the tree a screen reader
 
 ```text
 extension/src/tools/page/axtree.ts   printTree (pure)                              (new)
-extension/src/tools/page/page.ts     + getPageText, readPage, refPoint, withRef
+extension/src/tools/page/text.ts     getPageText                                   (new)
+extension/src/tools/page/refs.ts     readPage, refPoint, withRef                   (new)
 extension/src/shared/protocol.ts     + GetPageTextArgs, ReadPageArgs; ref on computer
 extension/src/tools/tools.ts         + get_page_text, read_page; clicks, hover and scroll accept ref
 relay/mcp/tools.ts                   + get_page_text, read_page; ref on computer
@@ -63,11 +64,11 @@ The four clicks, `hover` and `scroll` now take **exactly one** of `coordinate` o
 
 | Name          | Where                  | Takes → returns                                      |
 | ------------- | ---------------------- | ---------------------------------------------------- |
-| `getPageText` | `tools/page/page.ts`   | tab id, offset → `{ url, title, text, nextOffset? }` |
-| `readPage`    | `tools/page/page.ts`   | tab id, options → text                               |
+| `getPageText` | `tools/page/text.ts`   | tab id, offset → `{ url, title, text, nextOffset? }` |
+| `readPage`    | `tools/page/refs.ts`   | tab id, options → text                               |
 | `printTree`   | `tools/page/axtree.ts` | nodes, root, ref function, options → text            |
-| `withRef`     | `tools/page/page.ts`   | tab id, ref, function of an object id → its result   |
-| `refPoint`    | `tools/page/page.ts`   | tab id, ref → CSS point                              |
+| `withRef`     | `tools/page/refs.ts`   | tab id, ref, function of an object id → its result   |
+| `refPoint`    | `tools/page/refs.ts`   | tab id, ref → CSS point                              |
 
 ## Done when
 

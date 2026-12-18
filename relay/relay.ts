@@ -2,39 +2,25 @@
 // browser extension over a WebSocket on the same port. Importing this file starts the server (main()).
 // Run with `npm run relay`, i.e. `node relay/relay.ts` (Node 22.18+ strips the types itself).
 //
-// Flow of one tool call, by file. Every log line starts with the function that wrote it ([name:]), and every
-// line about a call contains `call <shortId> <tool>`. The extension's service-worker console logs
-// the same short id:
+// Flow of one tool call, by file. Every log line starts with the function that wrote it ([name:]),
+// and every line about a call contains `call <shortId> <tool>`. The extension's service-worker
+// console logs the same short id:
 //
 //   relay.ts           POST /mcp → route: local-only gate → handleMcp
 //   mcp/server.ts      handleMcp → McpServer validates args (mcp/tools.ts) → runToolCall
 //   ext/socket.ts      requireExtension (browser/launch.ts starts the browser if needed)
-//   ext/calls.ts       sendCall → WebSocket {type:'call', id} → extension background.ts
+//   ext/calls.ts       sendCall → WebSocket {type:'call', id} → the extension's connection.ts
 //   ext/socket.ts      {type:'result', id} frame → ext/calls.ts finishCallWithResult
 //   mcp/server.ts      runToolCall → fence (relay-lib.ts) → MCP response
 //
 // Folders: mcp/ is what the MCP client sees; ext/ is the link to the extension (the /ext WebSocket);
 // browser/ starts the browser process.
-
-// main() starts
-//   → log "starting"
-//   → build the server, register its 3 handlers (request, upgrade, error)
-//   → ask the OS to open the port (doesn't wait)
-//   → register the Ctrl+C / SIGTERM handler
-// main() ends
-//   → port opens  → log "listening" and "browser auto-start"
-//   → relay waits
-
-// later:
-//   Claude Code request  → handleRequest
-//   extension connects   → handleUpgrade
-//   port busy            → handleServerError → exit(1)
-//   Ctrl+C               → shutdown → exit(0)
-
-// Claude Code ──── MCP over HTTP ────► relay ◄──── WebSocket ──── Chrome extension
-//            POST /mcp                         ws://…/ext
-//            handleRequest                     handleUpgrade
-//            mcp/server.ts                     ext/socket.ts
+//
+// main() only registers the handlers below and opens the port; each handler runs on an event:
+//   an HTTP request (the MCP client)       → handleRequest → route
+//   a WebSocket upgrade (the extension)    → handleUpgrade
+//   the port cannot be opened              → handleServerError, exit 1
+//   Ctrl+C or SIGTERM                      → shutdown, exit 0
 
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";

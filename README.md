@@ -71,6 +71,8 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 
 More are planned (find, file uploads and downloads). See [docs/Status/tool-roadmap.md](docs/Status/tool-roadmap.md).
 
+**Known issues:** `handle_dialog` times out without answering the dialog; until it is fixed, close the tab with `tab_close`, which works while a dialog is open. A tab opened by a page's `window.open` is not listed in the action's `newTabs`; `tabs_list` finds it. Details: [docs/Status/README.md](docs/Status/README.md).
+
 ## Setup
 
 **You need:** Node.js 22.18 or newer, and Chrome or Edge 125 or newer.
@@ -106,15 +108,16 @@ If a call arrives while the browser is closed, the relay starts Chrome and waits
 
 ### Settings
 
-| Where               | Setting                                                                                                                 | Default                  |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| Environment         | `PORT`: relay port                                                                                                      | `8787`                   |
-| Environment         | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` or empty disables it | Chrome for your platform |
-| Popup › Advanced    | Relay URL                                                                                                               | `http://127.0.0.1:8787`  |
-| Popup › Advanced    | Open agent tabs in: your main window, a separate window, or incognito                                                   | Separate window          |
-| Popup › Site access | Blocked sites, allowed sites (one per line; an empty allowed list allows every site), allow `file://` URLs              | None, none, off          |
+| Where                        | Setting                                                                                                                                             | Default                  |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Environment                  | `PORT`: relay port                                                                                                                                  | `8787`                   |
+| Environment                  | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` or empty disables it                             | Chrome for your platform |
+| Popup › Advanced             | Relay URL                                                                                                                                           | `http://127.0.0.1:8787`  |
+| Popup › Advanced             | Open agent tabs in: your main window, a separate window, or incognito                                                                               | Separate window          |
+| Popup › Site access          | Blocked sites, allowed sites (one per line; an empty allowed list allows every site), allow `file://` URLs                                          | None, none, off          |
+| Popup › Run code on websites | Whether `javascript_tool` runs: Never, Ask me first (a window shows the site and the code, and nothing runs until you press Allow), or Always allow | Ask me first             |
 
-Site access changes apply from the next tool call, without reconnecting.
+Site access and "Run code on websites" changes apply from the next tool call, without reconnecting.
 
 ## Safety and limits
 
@@ -156,12 +159,14 @@ relay/                 the MCP server (Node, no build step)
 extension/             the browser extension (TypeScript, compiled to dist/)
   src/connection/      the WebSocket to the relay, one call at a time
   src/tools/           tool handlers; tabs/ (the tab group), page/ (reading,
-                       screenshots, forms, JavaScript), input/ (mouse and keyboard)
+                       screenshots, forms, JavaScript), input/ (mouse and keyboard),
+                       wait/ (waiting for the page after actions, and wait_for),
+                       inspect/ (the console and network tools)
   src/policy/          the site policy: which URLs are allowed
   src/approval/        the window where you allow or deny a javascript_tool run
   src/cdp/             the Chrome DevTools Protocol link to each tab
   src/popup/           the popup window
-  src/shared/          wire format, settings, errors
+  src/shared/          wire format, settings, errors, logging
 test/                  unit tests (node --test)
 docs/                  architecture notes, build guide, status
 ```

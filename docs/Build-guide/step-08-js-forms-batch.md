@@ -7,7 +7,8 @@
 ## Files
 
 ```text
-extension/src/tools/page/page.ts    + runJavaScript, setFormValue
+extension/src/tools/page/javascript.ts runJavaScript                            (new)
+extension/src/tools/page/refs.ts    + setFormValue
 extension/src/shared/protocol.ts    + JavascriptToolArgs, FormInputArgs
 extension/src/tools/tools.ts        + javascript_tool, form_input
 relay/mcp/tools.ts                  + javascript_tool, form_input
@@ -75,11 +76,11 @@ The per-step parse matters: the SDK checks only the batch's own schema, and the 
 
 ## Interfaces
 
-| Name            | Where                | Takes → returns                                                  |
-| --------------- | -------------------- | ---------------------------------------------------------------- |
-| `runJavaScript` | `tools/page/page.ts` | tab id, code → result text                                       |
-| `setFormValue`  | `tools/page/page.ts` | tab id, ref, value → the field's value afterwards                |
-| `runBatch`      | `relay/mcp/batch.ts` | actions, a function that runs one call → the combined MCP result |
+| Name            | Where                      | Takes → returns                                                  |
+| --------------- | -------------------------- | ---------------------------------------------------------------- |
+| `runJavaScript` | `tools/page/javascript.ts` | tab id, code → result text                                       |
+| `setFormValue`  | `tools/page/refs.ts`       | tab id, ref, value → the field's value afterwards                |
+| `runBatch`      | `relay/mcp/batch.ts`       | actions, a function that runs one call → the combined MCP result |
 
 ## Done when
 
@@ -96,7 +97,7 @@ The per-step parse matters: the SDK checks only the batch's own schema, and the 
 
 - **`javascript_tool` is the most powerful tool built so far.** It runs with the page's cookies and login, so on an allowed site it acts as the user. The site policy from step 4 is what bounds it; its description tells the model never to run code a page asks it to.
 - **`form_input` has no visibility check:** fields inside a collapsed `<details>` are still set.
-- **Batch steps waited only for themselves.** Auto-wait, built later, makes each action wait for the page, and a step that leaves it busy stops the batch; see [auto-wait.md](../Status/How-it-works/auto-wait.md).
+- **A step that leaves the page busy stops the batch.** Each action waits for the page (auto-wait), and when it gives up with a load or request still open, the later steps, planned for a finished page, are not run; see [auto-wait.md](../Status/How-it-works/auto-wait.md).
 - **Other calls can run between batch steps** when the model sends calls in parallel; the description tells it not to.
 
 ## Carry forward
@@ -106,4 +107,3 @@ The per-step parse matters: the SDK checks only the batch's own schema, and the 
 ## Not built yet
 
 - **Resolving a label to its control**, so a ref on a checkbox's label text sets the checkbox; and `color` inputs.
-- **Settle after setting a field:** built later as auto-wait (see step 6).

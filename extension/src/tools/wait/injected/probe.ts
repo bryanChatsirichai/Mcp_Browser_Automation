@@ -1,4 +1,4 @@
-// The page side of wait_for and of auto-wait's quiet check. wait.ts sends probe's source (PROBE)
+// The page side of wait_for and of auto-wait's quiet check. wait-for.ts sends probe's source (PROBE)
 // to the page and runs it in the extension's isolated world (world.ts) for each check.
 // Design: docs/Status/How-it-works/auto-wait.md.
 //

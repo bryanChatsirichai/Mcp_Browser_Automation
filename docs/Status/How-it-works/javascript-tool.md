@@ -2,7 +2,7 @@
 
 `javascript_tool` runs JavaScript in one of the agent's tabs and returns the result, like typing into the DevTools console. It follows [step 8 of the build guide](../../Build-guide/step-08-js-forms-batch.md).
 
-Code: `runJavaScript` in [page.ts](../../../extension/src/tools/page/page.ts), the `javascript_tool` handler in [tools.ts](../../../extension/src/tools/tools.ts), and the definition the model sees in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts). Whether the code may run at all, and the window where the user allows it: [javascript-approval.md](javascript-approval.md).
+Code: `runJavaScript` in [javascript.ts](../../../extension/src/tools/page/javascript.ts), the `javascript_tool` handler in [tools.ts](../../../extension/src/tools/tools.ts), and the definition the model sees in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts). Whether the code may run at all, and the window where the user allows it: [javascript-approval.md](javascript-approval.md).
 
 **Status:** done, checked in Chrome on 2026-12-01 ([results](#7-browser-checks)).
 
@@ -95,7 +95,7 @@ model ◄── relay ◄── extension ◄── result ───┘
 | `returnByValue: true` | Returns the value as JSON, not a handle to an object in the page.     |
 | `userGesture: true`   | Lets code do things that need a user action, such as opening a popup. |
 
-`returnByValue` and the `exceptionDetails` check work as in `setFormValue` in [page.ts](../../../extension/src/tools/page/page.ts).
+`returnByValue` and the `exceptionDetails` check work as in `setFormValue` in [refs.ts](../../../extension/src/tools/page/refs.ts).
 
 ### REPL mode
 
@@ -123,11 +123,11 @@ Models often write `return x`, which is a syntax error at the top level. When th
 
 CDP sets no time limit by default. The limit is this project's choice.
 
-| Limit                     | Where                                                                                 | Value |
-| ------------------------- | ------------------------------------------------------------------------------------- | ----- |
-| `javascript_tool`         | `JS_TIME_LIMIT_MS` in [page.ts](../../../extension/src/tools/page/page.ts)            | 45 s  |
-| One call in the extension | `CALL_BUDGET_MS` in [connection/calls.ts](../../../extension/src/connection/calls.ts) | 120 s |
-| One call in the relay     | `CALL_TIMEOUT_MS` in [relay/ext/calls.ts](../../../relay/ext/calls.ts)                | 180 s |
+| Limit                     | Where                                                                                  | Value |
+| ------------------------- | -------------------------------------------------------------------------------------- | ----- |
+| `javascript_tool`         | `JS_TIME_LIMIT_MS` in [javascript.ts](../../../extension/src/tools/page/javascript.ts) | 45 s  |
+| One call in the extension | `CALL_BUDGET_MS` in [connection/calls.ts](../../../extension/src/connection/calls.ts)  | 120 s |
+| One call in the relay     | `CALL_TIMEOUT_MS` in [relay/ext/calls.ts](../../../relay/ext/calls.ts)                 | 180 s |
 
 45 s stays well under the call limits, so the model gets a clear timeout message, not a general `TIMEOUT`.
 
@@ -227,6 +227,6 @@ Runtime.callFunctionOn({
 }); // → that checkbox is ticked
 ```
 
-**`this` comes from `objectId`.** Our code never sets `this`. Chrome runs the function with `this` set to the element `objectId` names, like JavaScript's `check.call(box)`. Same element, two names: `objectId` outside the page, `this` inside the function. In this project, `withRef` in [page.ts](../../../extension/src/tools/page/page.ts) turns a ref from `read_page` into an `objectId`, checks the element is still on the page, and releases the handle afterwards.
+**`this` comes from `objectId`.** Our code never sets `this`. Chrome runs the function with `this` set to the element `objectId` names, like JavaScript's `check.call(box)`. Same element, two names: `objectId` outside the page, `this` inside the function. In this project, `withRef` in [refs.ts](../../../extension/src/tools/page/refs.ts) turns a ref from `read_page` into an `objectId`, checks the element is still on the page, and releases the handle afterwards.
 
 **Input goes in `arguments`, not the code.** With `evaluate`, a value has to be pasted into the code text, and a value such as `'); doSomethingBad(); ('` can break out and run as code. `callFunctionOn` keeps the two apart, so our own functions always take values through `arguments`.

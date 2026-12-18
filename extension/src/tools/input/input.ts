@@ -48,6 +48,9 @@ const MODIFIERS: Record<string, number> = {
   shift: 8,
 };
 
+/** With ctrl or cmd, these keys zoom the page, which would move every coordinate on the last screenshot. */
+const ZOOM_KEYS = ["=", "+", "-", "0"];
+
 /**
  * Types text into the focused element, key by key like a real keyboard, so pages listening for
  * keydown see it. Characters a US keyboard has no key for (emoji, Thai, accents) are inserted
@@ -99,10 +102,9 @@ export async function pressKeys(tabId: number, keys: string): Promise<void> {
       }
       modifiers |= bit;
     }
-    // Zooming the page would move every coordinate read off the last screenshot.
     if (
       modifiers & (MODIFIERS.ctrl | MODIFIERS.cmd) &&
-      ["=", "+", "-", "0"].includes(key.key)
+      ZOOM_KEYS.includes(key.key)
     ) {
       throw new ToolError(
         "BAD_ARGS",
@@ -119,12 +121,14 @@ function keyOf(name: string): Key {
   if (named) {
     return named;
   }
+  // Counted by character, not by UTF-16 unit, so an emoji is one key.
   if ([...name].length !== 1) {
     throw new ToolError(
       "BAD_ARGS",
       `Unknown key "${name}". Use a single character or one of: ${Object.keys(NAMED_KEYS).join(", ")}.`,
     );
   }
+  // A letter's or digit's Windows key code is its upper-case character code; other keys get 0.
   const upper = name.toUpperCase();
   return {
     key: name,

@@ -133,6 +133,7 @@ export function hideUrl(url: string): string {
 
 /** True when a part of the URL's path, without a file extension, is a login word. */
 export function isLoginUrl(url: string): boolean {
+  // Drop the scheme and host: "https://a.com/api/login?next=/" gives "/api/login".
   const path = url
     .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "")
     .split(/[?#]/)[0];
@@ -217,6 +218,7 @@ function hideMultipart(body: string, boundary: string): string {
       }
       const head = part.slice(0, gap);
       const content = part.slice(gap + 4);
+      // The line break before the next boundary belongs to the format, not to the value.
       const end = content.endsWith("\r\n")
         ? content.length - 2
         : content.length;

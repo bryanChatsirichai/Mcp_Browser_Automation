@@ -26,6 +26,7 @@ const waiters = new Map<number, (dialog: OpenDialog) => void>();
 /** How many dialogs each tab has opened, for dialogSince. */
 const openedCounts = new Map<number, number>();
 
+/** Page.javascriptDialogOpening: records the dialog and wakes the tool racing it, if any. */
 export function dialogOpened(tabId: number, dialog: OpenDialog): void {
   openDialogs.set(tabId, dialog);
   openedCounts.set(tabId, (openedCounts.get(tabId) ?? 0) + 1);

@@ -2,8 +2,9 @@
 // Chrome's Network events, the same ones auto-wait counts. Pure, so the tests can load this file.
 // Design: docs/Status/How-it-works/inspect.md.
 //
-// Only what the notes carry is kept: no reply contents, which stay in Chrome's own buffer until a
-// request's details are asked for. Secrets are hidden by the caller, which passes `hide` in.
+// Only each request's summary is kept here (RequestEntry). Reply contents stay in Chrome's own
+// buffer, and inspect.ts asks for one only when the agent asks for that request's details.
+// Secrets are hidden by the caller, which passes `hide` in.
 
 import type { Protocol } from "devtools-protocol/types/protocol.js";
 
@@ -215,8 +216,9 @@ export function requestLine(
 }
 
 /**
- * Why a request's reply cannot be shown, for when Chrome has none: from what the notes say when
- * they can tell, else because Chrome's 10 MB buffer has moved on or the page has changed.
+ * Why a request's reply cannot be shown, for when Chrome has none: from the entry when it tells
+ * (still loading, failed, too large, no content), else because Chrome's 10 MB buffer has moved
+ * on or the page has changed.
  */
 export function missingReplyReason(entry: RequestEntry): string {
   if (!entry.done) {

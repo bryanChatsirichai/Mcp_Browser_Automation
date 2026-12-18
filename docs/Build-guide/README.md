@@ -58,13 +58,13 @@ Two design choices shape everything that follows:
 | 7    | [step-07-read-page.md](step-07-read-page.md)                   | Page text, accessibility tree, element refs                | `get_page_text`, `read_page`                                      | Partly  |
 | 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls, batches                    | `javascript_tool`, `form_input`, `browser_batch`                  | Partly  |
 | 9    | [step-09-files.md](step-09-files.md)                           | File side channel, PDF, downloads, safe uploads            | `files`, `file_upload`                                            | Planned |
-| 10   | [step-10-inspect.md](step-10-inspect.md)                       | Request list, console read, dialogs                        | `read_network_requests`, `read_console_messages`, `handle_dialog` | Partly  |
+| 10   | [step-10-inspect.md](step-10-inspect.md)                       | Request list, console read, dialogs                        | `read_network_requests`, `read_console_messages`, `handle_dialog` | Built   |
 | 11   | [step-11-iframes.md](step-11-iframes.md)                       | Sessions and frames                                        |                                                                   | Planned |
 | 12   | [step-12-remote-access.md](step-12-remote-access.md)           | Token auth, tunnels, browser auto-start                    |                                                                   | Partly  |
 | 13   | [step-13-record-overlay.md](step-13-record-overlay.md)         | Video, visual feedback                                     | `record`                                                          | Planned |
 | 14   | [step-14-hardening.md](step-14-hardening.md)                   | Tests, validation, cleanup, release checks                 |                                                                   | Partly  |
 
-**Partly** means the step's core is built and some of its sub-tasks are not; each step file ends with a **Not built yet** list. You have a usable product after step 8. After that, step 10 adds the CDP hooks that steps 11 and 13 build on, and step 13 also needs step 9's upload route; steps 9, 10 and 12 can be done in any order.
+**Partly** means the step's core is built and some of its sub-tasks are not; each step file ends with a **Not built yet** list. You have a usable product after step 8. Auto-wait and `wait_for`, built after step 8 and outside the numbered steps, are described in [auto-wait.md](../Status/How-it-works/auto-wait.md). After that, step 10 adds the CDP hooks that steps 11 and 13 build on, and step 13 also needs step 9's upload route; steps 9, 10 and 12 can be done in any order.
 
 ## Tool design
 
@@ -83,6 +83,7 @@ relay/
   log.ts                          timestamped log lines                                      step 1
   mcp/server.ts                   the MCP endpoint, runToolCall                              steps 1, 3
   mcp/tools.ts                    tool names, descriptions, Zod schemas                      every tool step
+  mcp/batch.ts                    browser_batch: checks the list, runs each step             step 8
   ext/socket.ts                   the extension's WebSocket                                  steps 2, 3
   ext/calls.ts                    calls waiting for a result                                 step 3
   browser/launch.ts               starts the browser when needed                             step 12
@@ -96,14 +97,24 @@ extension/
     shared/settings.ts            settings and status storage                                step 2
     shared/errors.ts              ToolError                                                  step 3
     shared/log.ts                 log lines                                                  step 2
+    shared/sleep.ts               sleep(ms), for the polling loops                           steps 3, 4
     tools/tools.ts                handlers and checkToolCall                                 steps 3, 4, every tool
     tools/tabs/tabs.ts            tab group, navigation, history                             steps 3, 4
     policy/policy.ts              URL rules (pure)                                           step 4
     cdp/cdp.ts                    debugger wrapper                                           steps 4, 11
+    cdp/dialogs.ts                open dialogs per tab (pure)                                step 10
+    cdp/requests.ts               open requests during an action, for auto-wait (pure)       auto-wait
+    cdp/network-log.ts            each tab's request list (pure)                             step 10
     tools/input/frame.ts          coordinate arithmetic (pure)                               step 5
     tools/input/input.ts          mouse and keyboard                                         step 6
-    tools/page/page.ts            text, tree, refs, forms, screenshots, JavaScript           steps 5, 7, 8
+    tools/page/screenshot.ts      screenshots                                                step 5
+    tools/page/text.ts            page text                                                  step 7
+    tools/page/refs.ts            tree, refs, forms                                          steps 7, 8
+    tools/page/javascript.ts      javascript_tool                                            step 8
     tools/page/axtree.ts          prints the accessibility tree (pure)                       step 7
+    tools/page/injected/form.ts   form_input's code that runs inside the page (pure)         step 8
+    tools/wait/                   auto-wait and wait_for, with their in-page probe           auto-wait
+    tools/inspect/                read_console_messages, read_network_requests, redact.ts    step 10
     approval/*.ts                 javascript_tool's approval window                          step 8
     popup/popup.ts, popup/view.ts popup logic and text                                       steps 2, 4
 test/*.test.ts                    node --test                                                every step
@@ -114,7 +125,7 @@ Planned files for later steps are named in those steps.
 Two rules keep this testable:
 
 - **Pure relay functions live in `relay/relay-lib.ts`.** Importing `relay/relay.ts` starts a server, so nothing inside it can be unit-tested.
-- **Pure extension logic lives in modules that never touch `chrome`** (`policy.ts`, `frame.ts`, `axtree.ts`, `popup/view.ts`, `shared/settings.ts`'s pure functions). A module such as `cdp.ts` registers `chrome.*` listeners when it loads, so a test that imports it, or anything that imports it, fails under Node with "chrome is not defined".
+- **Pure extension logic lives in modules that never touch `chrome`** (`policy.ts`, `frame.ts`, `axtree.ts`, `dialogs.ts`, `requests.ts`, `network-log.ts`, `messages.ts`, `redact.ts`, `approval/approval.ts`, `popup/view.ts`, the files in `injected/`, and `shared/settings.ts`'s pure functions). A module such as `cdp.ts` registers `chrome.*` listeners when it loads, so a test that imports it, or anything that imports it, fails under Node with "chrome is not defined".
 
 ## How each step file is laid out
 

@@ -89,13 +89,14 @@ The per-step parse matters. The MCP SDK checks only the batch's own schema (a li
 
 ## 4. Results and errors
 
-| Case                                                                                         | Result                                                                                                                                                       |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| All steps succeed                                                                            | `Step N: tool` before each step's own result; not an error                                                                                                   |
-| A malformed item                                                                             | One error listing every problem; nothing runs                                                                                                                |
-| A step fails while running (`BLOCKED`, `STALE_REF`, `NOT_VISIBLE`, `TIMEOUT`, disconnect, …) | Earlier results, then the failure, then `Stopped at step N: M of T steps were not run.` (`Stopped at step N, the last step.` when nothing is left); an error |
-| A step opens a dialog                                                                        | That step returns the dialog; the next step fails with `DIALOG_OPEN` unless it is `handle_dialog` ([dialogs.md](dialogs.md))                                 |
-| Empty `actions`, or more than 20                                                             | Refused by the schema before anything runs                                                                                                                   |
+| Case                                                                                               | Result                                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| All steps succeed                                                                                  | `Step N: tool` before each step's own result; not an error                                                                                                   |
+| A malformed item                                                                                   | One error listing every problem; nothing runs                                                                                                                |
+| A step fails while running (`BLOCKED`, `STALE_REF`, `NOT_VISIBLE`, `TIMEOUT`, disconnect, …)       | Earlier results, then the failure, then `Stopped at step N: M of T steps were not run.` (`Stopped at step N, the last step.` when nothing is left); an error |
+| A step leaves the page busy (auto-wait stopped with a page load or request open), and steps remain | Earlier results, that step's result with its note, then `Stopped at step N: the page was still busy, so M of T steps were not run.`; an error                |
+| A step opens a dialog                                                                              | That step returns the dialog; the next step fails with `DIALOG_OPEN` unless it is `handle_dialog` ([dialogs.md](dialogs.md))                                 |
+| Empty `actions`, or more than 20                                                                   | Refused by the schema before anything runs                                                                                                                   |
 
 Steps that already ran stay done: a click is not undone.
 

@@ -41,10 +41,9 @@ const SENT_CHARS = 2_000;
 /**
  * The current page's console messages, JavaScript errors and Chrome's warnings.
  *
- * Runtime stays off: sites can detect it while it is on. Chrome keeps the current page's messages
- * anyway and sends them all when Runtime and Log are turned on, so this read turns both on,
- * collects what arrives, and turns both off again, within milliseconds. Nothing is kept between
- * calls.
+ * Runtime is left off between reads, because sites can detect it. Chrome keeps the page's
+ * messages anyway and replays them all when Runtime and Log are turned on, so each read turns
+ * both on, collects the replay and turns both off again. Nothing is kept between calls.
  */
 export async function readConsoleMessages(
   tabId: number,
@@ -94,13 +93,7 @@ export async function readNetworkRequests(
       args,
       hideUrl,
     );
-    const result: Record<string, unknown> = { tabId, total, requests };
-    if (hiddenStatic > 0) {
-      result.note =
-        `${hiddenStatic} successful images, fonts, style sheets and scripts are not shown; ` +
-        "set all to see them.";
-    }
-    return result;
+    return { tabId, total, requests, ...hiddenStaticNote(hiddenStatic) };
   }
   const entry = findRequest(tabId, args.requestId);
   if (!entry) {
@@ -110,21 +103,29 @@ export async function readNetworkRequests(
         "without requestId for the list.",
     );
   }
-  const result: Record<string, unknown> = {
+  return {
     tabId,
     request: requestLine(entry, hideUrl),
+    ...(entry.statusText ? { statusText: entry.statusText } : {}),
+    requestHeaders: hideHeaders(entry.requestHeaders),
+    ...(entry.hasPostData ? { requestBody: await sentBody(tabId, entry) } : {}),
+    ...(entry.responseHeaders
+      ? { responseHeaders: hideHeaders(entry.responseHeaders) }
+      : {}),
+    ...(await reply(tabId, entry, args.offset ?? 0)),
   };
-  if (entry.statusText) {
-    result.statusText = entry.statusText;
+}
+
+/** A note on the successful static requests left out of the list, when there are any. */
+function hiddenStaticNote(count: number): { note?: string } {
+  if (count === 0) {
+    return {};
   }
-  result.requestHeaders = hideHeaders(entry.requestHeaders);
-  if (entry.hasPostData) {
-    result.requestBody = await sentBody(tabId, entry);
-  }
-  if (entry.responseHeaders) {
-    result.responseHeaders = hideHeaders(entry.responseHeaders);
-  }
-  return { ...result, ...(await reply(tabId, entry, args.offset ?? 0)) };
+  return {
+    note:
+      `${count} successful images, fonts, style sheets and scripts are not shown; ` +
+      "set all to see them.",
+  };
 }
 
 /**
@@ -171,6 +172,7 @@ async function reply(
     return { note: missingReplyReason(entry) };
   }
   if (base64Encoded) {
+    // Base64 spends 4 characters on every 3 bytes.
     const bytes = Math.floor((body.length * 3) / 4);
     return { note: `binary reply, ${bytes} bytes, not shown` };
   }

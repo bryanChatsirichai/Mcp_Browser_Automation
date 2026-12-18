@@ -56,7 +56,7 @@ export function checkUrl(url: string, policy: SitePolicy): void {
   }
   if (parsed.protocol === "file:") {
     if (!policy.allowFileUrls) {
-      block(url, "file:// URLs are turned off");
+      return block(url, "file:// URLs are turned off");
     }
     return;
   }

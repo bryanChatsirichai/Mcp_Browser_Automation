@@ -8,7 +8,7 @@
 
 ```text
 extension/src/tools/input/frame.ts   frameOf, toCss (pure)                     (new)
-extension/src/tools/page/page.ts     captureViewport                           (new; grows in steps 7 and 8)
+extension/src/tools/page/screenshot.ts captureViewport                         (new)
 extension/src/shared/protocol.ts     + ComputerArgs, ToolImage
 extension/src/tools/tools.ts         + computer handler: screenshot, wait
 relay/mcp/tools.ts                   + computer
@@ -35,7 +35,7 @@ Put this in `tools/input/frame.ts`, which imports only `shared/errors.ts`, so te
 - `frameOf(cssWidth, cssHeight)` → `{ ratio, width, height }`, rounded.
 - `toCss(frame, x, y)` → CSS point: divide each coordinate by the ratio. Throw `BAD_ARGS` for a point outside the frame, naming the frame's size and reminding the model to use full-frame coordinates.
 
-**5.2 Capture the viewport** (`captureViewport(tabId, scale = 1)` in `page.ts`). Measure fresh on every call, because scrolling and resizing change the result:
+**5.2 Capture the viewport** (`captureViewport(tabId, scale = 1)` in `screenshot.ts`). Measure fresh on every call, because scrolling and resizing change the result:
 
 1. `Page.getLayoutMetrics` → `cssVisualViewport`: the visible width and height in CSS px, and the scroll position (`pageX`, `pageY`).
 2. `devicePixelRatio`, read with `Runtime.evaluate`. The page can overwrite that value, and a tiny one would make Chrome render an enormous image, so clamp it to 0.25–10 (what real screens and zoom levels give).
@@ -58,13 +58,13 @@ The relay's schema bounds the values; the extension checks what the schema canno
 
 ## Interfaces
 
-| Name              | Where                  | Takes → returns                                                     |
-| ----------------- | ---------------------- | ------------------------------------------------------------------- |
-| `Frame`           | `tools/input/frame.ts` | `{ ratio, width, height }`                                          |
-| `frameOf`         | `tools/input/frame.ts` | CSS width, CSS height → frame                                       |
-| `toCss`           | `tools/input/frame.ts` | frame, x, y → CSS point, or throws `BAD_ARGS`                       |
-| `captureViewport` | `tools/page/page.ts`   | tab id, scale → `{ image, width, height, frameWidth, frameHeight }` |
-| `ToolImage`       | `shared/protocol.ts`   | `{ data, mimeType }`                                                |
+| Name              | Where                      | Takes → returns                                                     |
+| ----------------- | -------------------------- | ------------------------------------------------------------------- |
+| `Frame`           | `tools/input/frame.ts`     | `{ ratio, width, height }`                                          |
+| `frameOf`         | `tools/input/frame.ts`     | CSS width, CSS height → frame                                       |
+| `toCss`           | `tools/input/frame.ts`     | frame, x, y → CSS point, or throws `BAD_ARGS`                       |
+| `captureViewport` | `tools/page/screenshot.ts` | tab id, scale → `{ image, width, height, frameWidth, frameHeight }` |
+| `ToolImage`       | `shared/protocol.ts`       | `{ data, mimeType }`                                                |
 
 ## Done when
 
@@ -87,4 +87,4 @@ The relay's schema bounds the values; the extension checks what the schema canno
 ## Not built yet
 
 - **Region capture (`zoom`):** a sharper crop of a frame region (`x0, y0, x1, y1`), captured as PNG at device resolution but with its longer edge kept within 1,568 px. Refuse an empty rectangle with `BAD_ARGS`.
-- **A shared `evaluate` helper** that turns `exceptionDetails` into `JS_ERROR`; each caller in `page.ts` handles them itself.
+- **A shared `evaluate` helper** that turns `exceptionDetails` into `JS_ERROR`; each caller in `tools/page/` handles them itself.
