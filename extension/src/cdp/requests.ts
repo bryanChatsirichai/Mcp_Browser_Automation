@@ -9,16 +9,15 @@
 const COUNTED_TYPES = new Set(["Document", "XHR", "Fetch"]);
 
 interface Watcher {
-  mainFrameId: string;
   /** Requests that start after this time (ms since the epoch) are not counted. */
   countUntil: number;
-  /** Counted requests still waiting for their answer, by request id. */
-  open: Set<string>;
+  /** Requests still waiting for their answer: the frame each came from, by request id. */
+  open: Map<string, string>;
 }
 
 export interface RequestWatch {
-  /** How many counted requests still wait for their answer. */
-  openCount(): number;
+  /** How many of the frame's requests still wait for their answer; 0 for an unknown frame. */
+  openCount(frameId: string | undefined): number;
   /** Stops counting requests that start after `time`; ones already counted still count. */
   countUntil(time: number): void;
   stop(): void;
@@ -28,18 +27,11 @@ export interface RequestWatch {
 const watchers = new Map<number, Set<Watcher>>();
 
 /**
- * Starts counting the main frame's page loads and data requests on the tab. Requests from
- * embedded frames, such as ads, are left out.
+ * Starts recording the tab's page loads and data requests, from every frame. openCount takes the
+ * main frame, so that requests from embedded frames, such as ads, are not waited for.
  */
-export function watchRequests(
-  tabId: number,
-  mainFrameId: string,
-): RequestWatch {
-  const watcher: Watcher = {
-    mainFrameId,
-    countUntil: Infinity,
-    open: new Set(),
-  };
+export function watchRequests(tabId: number): RequestWatch {
+  const watcher: Watcher = { countUntil: Infinity, open: new Map() };
   let tabWatchers = watchers.get(tabId);
   if (!tabWatchers) {
     tabWatchers = new Set();
@@ -47,7 +39,8 @@ export function watchRequests(
   }
   tabWatchers.add(watcher);
   return {
-    openCount: () => watcher.open.size,
+    openCount: (frameId) =>
+      [...watcher.open.values()].filter((id) => id === frameId).length,
     countUntil: (time) => {
       watcher.countUntil = time;
     },
@@ -68,12 +61,12 @@ export function requestStarted(
   type: string | undefined,
   now = Date.now(),
 ): void {
-  if (type === undefined || !COUNTED_TYPES.has(type)) {
+  if (!frameId || !type || !COUNTED_TYPES.has(type)) {
     return;
   }
   for (const watcher of watchers.get(tabId) ?? []) {
-    if (frameId === watcher.mainFrameId && now <= watcher.countUntil) {
-      watcher.open.add(requestId);
+    if (now <= watcher.countUntil) {
+      watcher.open.set(requestId, frameId);
     }
   }
 }

@@ -71,7 +71,7 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 
 More are planned (find, file uploads and downloads). See [docs/Status/tool-roadmap.md](docs/Status/tool-roadmap.md).
 
-**Known issues:** `handle_dialog` times out without answering the dialog; until it is fixed, close the tab with `tab_close`, which works while a dialog is open. A tab opened by a page's `window.open` is not listed in the action's `newTabs`; `tabs_list` finds it. Details: [docs/Status/README.md](docs/Status/README.md).
+**Known issue:** a tab opened by a page's `window.open` is not listed in the action's `newTabs`; `tabs_list` finds it. Details: [docs/Status/README.md](docs/Status/README.md).
 
 ## Setup
 

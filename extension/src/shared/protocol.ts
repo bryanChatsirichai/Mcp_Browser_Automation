@@ -163,7 +163,7 @@ export interface HandleDialogArgs {
   tabId: number;
   /** true presses OK (Leave on a leave-page dialog), false presses Cancel (Stay). */
   accept: boolean;
-  /** prompt only: the text the page receives when accept is true. */
+  /** prompt only: the text the page receives when accept is true. Defaults to the text it filled in. */
   promptText?: string;
 }
 
