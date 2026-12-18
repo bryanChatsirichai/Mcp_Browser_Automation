@@ -1,35 +1,34 @@
 WHERE I LEFT OFF  (2026-12-18)
 ==============================
-Branch: fix/handle-dialog-hang, from main. Pushed, no pull request yet.
+Branch: fix/handle-dialog-hang, from main. Pull request #9, not merged yet.
 The inspect tools and the code cleanup are merged into main.
 
 ON THIS BRANCH: the handle_dialog fix.
   Problem  the tool hung for 120 s and never answered the pop-up: auto-wait asked the page a
            question first and waited, but a page with a pop-up is frozen and cannot reply
   Fix      auto-wait still asks, but no longer waits for the reply
-  Files    tools/wait/autowait.ts, cdp/requests.ts, test/autowait.test.ts (new),
+  Also     OK on a prompt with no text now sends the text the site had filled in, not nothing
+  Files    tools/wait/autowait.ts, tools/tools.ts, cdp/requests.ts, test/autowait.test.ts (new),
            test/requests.test.ts, and the docs
-  Checked  127 unit tests pass; pop-ups, clicks, typing and slow requests pass in Chrome
+  Checked  128 unit tests pass; pop-ups, clicks, typing and slow requests pass in Chrome
 
 
 TO DO NEXT
 ----------
-1. Open a pull request for fix/handle-dialog-hang when told, then merge it
-2. Decide on the two open bugs below
+1. Merge pull request #9, then npm run build, reload the extension and restart the relay
+2. Decide on the open bugs below
 3. Pick the next tool
 
 
 OPEN BUGS  (fix only if the user agrees)
 ----------------------------------------
-1  handle_dialog: OK with no text sends an empty answer to a prompt, not the text the site had
-   filled in. Fix: send the dialog's defaultPrompt when promptText is missing.
-2  newTabs misses tabs opened with window.open: the tab opens and joins the group, but the
+1  newTabs misses tabs opened with window.open: the tab opens and joins the group, but the
    result does not list it ("window.open the form" on test_dynamic.html, section 5).
    Cause not known: either Chrome leaves openerTabId unset, or the tab joins the group after the
    click returns. To find out, add the new tab's openerTabId and groupId to the result in
    autowait.ts (onCreated) for one run, then take it out again.
-3  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered.
-4  CSS :hover styles do not show in the agent's tab.
+2  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered.
+3  CSS :hover styles do not show in the agent's tab.
 
 
 SMALL CHANGES TO DECIDE  (found in reviews, none done)
@@ -69,7 +68,7 @@ NOT CHECKED YET
 - The "Not run" list in docs/Status/README.md (steps 2 to 6)
 
 Doc to correct: tool-roadmap.md, "Actions: report new tabs", says "Not yet checked in Chrome" and
-lists window.open as working (see open bug 2).
+lists window.open as working (see open bug 1).
 
 
 HOW TO RUN

@@ -31,12 +31,12 @@ handle_dialog { tabId: 12, accept: false }
 
 The two can share one batch when the model knows a dialog will open: `[left_click, handle_dialog]`.
 
-| `type`         | `accept: true` | `accept: false`               | `promptText`                                         |
-| -------------- | -------------- | ----------------------------- | ---------------------------------------------------- |
-| `alert`        | OK             | closes it too                 | —                                                    |
-| `confirm`      | OK             | Cancel                        | —                                                    |
-| `prompt`       | OK             | Cancel (the page gets `null`) | the text the page receives; `defaultPrompt` is shown |
-| `beforeunload` | Leave          | Stay                          | —                                                    |
+| `type`         | `accept: true` | `accept: false`               | `promptText`                                            |
+| -------------- | -------------- | ----------------------------- | ------------------------------------------------------- |
+| `alert`        | OK             | closes it too                 | —                                                       |
+| `confirm`      | OK             | Cancel                        | —                                                       |
+| `prompt`       | OK             | Cancel (the page gets `null`) | the text the page receives; without it, `defaultPrompt` |
+| `beforeunload` | Leave          | Stay                          | —                                                       |
 
 ## 2. How it runs
 
@@ -74,7 +74,7 @@ All on [test_dynamic.html](../../../test/pages/test_dynamic.html), in Chrome thr
 | Type "ab!cd" where "!" opens an alert, answer it, read the box   | Value "ab!"                                                                                                                   |
 | `handle_dialog` with no dialog open                              | `CDP_ERROR`: "No dialog is showing"                                                                                           |
 
-The dialog types, the late alert and the no-dialog check were run again on 2026-12-18 in headless Chrome 159, with three more: a second dialog that opens on the answer is returned at once, a request the page sends on OK is waited for, and Leave on a `beforeunload` dialog moves the tab on. All pass.
+The dialog types, the late alert and the no-dialog check were run again on 2026-12-18 in headless Chrome 159, with four more: OK on a prompt with no `promptText` sends the text the page had filled in, a second dialog that opens on the answer is returned at once, a request the page sends on OK is waited for, and Leave on a `beforeunload` dialog moves the tab on. All pass.
 
 Not run: a dialog open before the extension attached to its tab (whether `Page.enable` reports it is not checked).
 

@@ -1,5 +1,5 @@
-// withAutoWait with a stand-in for `chrome`, which autowait.ts and cdp.ts call. It copies the one
-// behaviour tested here: a page that is paused by a dialog, or loading, does not reply.
+// withAutoWait and handle_dialog with a stand-in for `chrome`. It copies the one behaviour they
+// depend on here: a page that is paused by a dialog, or loading, does not reply.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,6 +18,7 @@ let updateTab!: (tabId: number, change: object) => void;
 let unpause!: () => void;
 const unpaused = new Promise<void>((resolve) => (unpause = resolve));
 let requestDone = false;
+let lastAnswer: { promptText?: string } | undefined;
 
 /** The page sends a request the moment its dialog is answered, before it replies to anything. */
 function answerDialog() {
@@ -44,8 +45,9 @@ Object.assign(globalThis, {
         addListener: (listener: typeof sendEvent) => (sendEvent = listener),
       },
       attach: async () => {},
-      sendCommand: async (_tab: object, method: string) => {
+      sendCommand: async (_tab: object, method: string, params: object) => {
         if (method === "Page.handleJavaScriptDialog") {
+          lastAnswer = params;
           answerDialog();
         } else if (method in PAGE_REPLIES) {
           await unpaused;
@@ -60,8 +62,13 @@ Object.assign(globalThis, {
       },
       onCreated: noEvents,
       get: async () => ({ url: "https://example.com/" }),
+      query: async () => [{ id: TAB, url: "https://example.com/" }],
     },
-    storage: { local: { get: async () => ({}) } },
+    tabGroups: { query: async () => [{ id: 1 }] },
+    storage: {
+      local: { get: async () => ({}) },
+      session: { get: async () => ({}), set: async () => {} },
+    },
   },
 });
 
@@ -69,6 +76,7 @@ Object.assign(globalThis, {
 const { sendCdpCommand } = await import("../extension/dist/cdp/cdp.js");
 const { withAutoWait } =
   await import("../extension/dist/tools/wait/autowait.js");
+const { runTool } = await import("../extension/dist/tools/tools.js");
 
 const hung = () => sleep(3_000, "hung", { ref: false });
 
@@ -104,4 +112,19 @@ test("handle_dialog answers a paused page, then waits for the request the page s
   );
   assert.deepEqual(await Promise.race([call, hung()]), { accepted: true });
   assert.ok(requestDone, "returned before the request was answered");
+});
+
+test("handle_dialog sends a prompt's pre-filled text unless the model gives its own, even empty", async () => {
+  const answerPrompt = async (args: object) => {
+    sendEvent({ tabId: TAB }, "Page.javascriptDialogOpening", {
+      type: "prompt",
+      message: "Rename file:",
+      defaultPrompt: "report.pdf",
+    });
+    const call = { tabId: TAB, accept: true, ...args };
+    await runTool("handle_dialog", call, Date.now() + 30_000);
+    return lastAnswer?.promptText;
+  };
+  assert.equal(await answerPrompt({}), "report.pdf");
+  assert.equal(await answerPrompt({ promptText: "" }), "");
 });
