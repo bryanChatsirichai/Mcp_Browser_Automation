@@ -6,7 +6,7 @@
 
 ## Sub-tasks
 
-**14.1 Validate tool arguments at the relay.** Each tool's Zod schema in `relay/mcp/tools.ts` is both the JSON Schema served by `tools/list` and the validator the SDK runs on every call, so a malformed call is rejected with an `isError` result naming the field before it reaches the browser, and the two cannot drift apart. For `browser_batch` (if built), validate each item's input against its own tool's schema.
+**14.1 Validate tool arguments at the relay.** Each tool's Zod schema in `relay/mcp/tools.ts` is both the JSON Schema served by `tools/list` and the validator the SDK runs on every call, so a malformed call is rejected with an `isError` result naming the field before it reaches the browser, and the two cannot drift apart. `browser_batch` validates each item's input against its own tool's schema.
 
 **14.2 Complete the unit tests.** `test/` should cover every pure function, with cases on both the accept and the refuse side:
 
@@ -19,7 +19,7 @@
 | `shared/settings.ts`   | `connectionChanged`                                                                                                                       |
 | `shared/errors.ts`     | `toErrorBody`                                                                                                                             |
 | `popup/view.ts`        | `siteAccessSummary`, `claudeCodeCommand`, the status text                                                                                 |
-| From later steps       | key handling (once moved out of `input.ts`), `find`'s parsing and scoring, the inspect buffers                                            |
+| From later steps       | key handling (once moved out of `input.ts`), `find`'s parsing and scoring, the request list (`network-log.ts`)                            |
 
 **14.3 An end-to-end smoke test for the relay.** Start the relay as a child process on a free port, connect a **fake extension** with the `ws` client (it sends `hello` and answers every `call` with a canned `result`), and check over HTTP that:
 
@@ -97,7 +97,7 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 
 **Output bounds**
 
-- [ ] `read_page`, `get_page_text`, `javascript_tool`, `inspect` and `find` on a very large page each return a bounded result with a note.
+- [ ] `read_page`, `get_page_text`, `javascript_tool`, `read_network_requests`, `read_console_messages` and `find` on a very large page each return a bounded result with a note.
 
 ## Done when
 

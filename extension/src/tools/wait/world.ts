@@ -2,18 +2,20 @@
 // page's DOM but not its globals, so the page's scripts can neither see nor change what runs
 // there. Puppeteer and Playwright run their internal scripts the same way.
 //
-// Used by wait.ts for wait_for's probe. Design: docs/Status/How-it-works/auto-wait.md.
+// Used by wait-for.ts for wait_for's probe. Design: docs/Status/How-it-works/auto-wait.md.
 //
 // Chrome keeps one world per name (Blink's EnsureInspectorIsolatedWorldWithName), so
 // Page.createIsolatedWorld returns the same world on every call, in the document the tab shows
 // now: state a script leaves on globalThis lasts until the page navigates, and no context id
-// needs caching. Runtime.enable is never sent: anti-bot services detect it, and the context id
-// comes from Page.createIsolatedWorld instead.
+// needs caching. Runtime.enable is not used here: anti-bot services detect it, and the context id
+// comes from Page.createIsolatedWorld instead. Only read_console_messages turns it on, for the
+// moment of a read (inspect/inspect.ts).
 
 import { sendCdpCommand } from "../../cdp/cdp.js";
 import { checkUrl } from "../../policy/policy.js";
 import type { SitePolicy } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
+import { currentUrl } from "../tabs/tabs.js";
 
 const WORLD_NAME = "MCP Browser";
 
@@ -61,8 +63,7 @@ export async function callInWorld(
   return result.value;
 }
 
-/** The URL checkToolCall checks: the page the tab shows, or the one it is loading when it has none. */
+/** Checks the tab's URL against the policy, as checkToolCall does. */
 async function checkTabUrl(tabId: number, policy: SitePolicy): Promise<void> {
-  const tab = await chrome.tabs.get(tabId);
-  checkUrl(tab.url ?? tab.pendingUrl ?? "", policy);
+  checkUrl(currentUrl(await chrome.tabs.get(tabId)), policy);
 }

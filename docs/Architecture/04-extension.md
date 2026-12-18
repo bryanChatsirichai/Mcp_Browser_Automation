@@ -17,21 +17,24 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
         |                     (approval.ts: waiting requests, pure; page.ts: the window's page)
         +---------------------+----------------------+----------------------+
         |                     |                      |                      |
-  tools/tabs/tabs.ts    tools/page/page.ts     tools/input/input.ts   policy/policy.ts
-  tab group, navigate   text, tree, refs,      mouse, keyboard        which URLs are allowed
-  history               forms, screenshots,    (frame.ts: pixels)
-                        JavaScript
-                        (wait.ts: wait_for;
-                        autowait.ts: auto-wait;
-                        world.ts: own scripts;
-                        injected/: code run
-                        inside the page)
-  (axtree.ts: prints the tree)
+  tools/tabs/tabs.ts    tools/page/            tools/input/input.ts   policy/policy.ts
+  tab group, navigate   text.ts, refs.ts,      mouse, keyboard        which URLs are allowed
+  history               screenshot.ts,         (frame.ts: pixels)
+                        javascript.ts
+                        (axtree.ts: prints
+                        the tree)
+                        tools/wait/: auto-wait
+                        and wait_for
+                        tools/inspect/: the
+                        console and network
+                        tools
         |                     |                      |
         +----------+----------+----------------------+
                    |
              cdp/cdp.ts                the only caller of chrome.debugger
              cdp/dialogs.ts            open dialogs per tab (pure), fed by cdp.ts
+             cdp/requests.ts           open requests during an action, for auto-wait (pure)
+             cdp/network-log.ts        each tab's requests, for read_network_requests (pure)
 ```
 
 `shared/` sits beside all of these: `protocol.ts` (wire format and argument types), `settings.ts` (storage), `errors.ts` (`ToolError`), `log.ts`.
@@ -86,35 +89,37 @@ The current URL is checked on every call because pages redirect and links get cl
 
 **JavaScript approval.** With the JavaScript setting on "Ask me first", `runTool` calls `askBeforeRunning` between `checkToolCall` and the handler. It opens the approval window (`approval/window.ts`), waits for the user's Allow, then runs `checkToolCall` again and checks the tab is still on the site the user was shown, because the wait can last a minute. The wait ends after 60 s, or earlier when the call's budget would run out; `calls.ts` passes that deadline to `runTool`. Details: [javascript-approval.md](../Status/How-it-works/javascript-approval.md).
 
-**Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` except `handle_dialog` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/How-it-works/dialogs.md).
+**Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first; that includes `handle_dialog`, so a dialog that opens right after it answers one is returned at once. The model answers with `handle_dialog`, which at present times out without answering (the known issue in [dialogs.md](../Status/How-it-works/dialogs.md)). Details: [dialogs.md](../Status/How-it-works/dialogs.md).
 
-**`computer`** maps each action to a function and checks the arguments only one action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`; `wait_for` takes exactly one of `text` or `textGone`. The final branch is typed `never`, so an action added to `ComputerArgs` without a branch fails to compile.
+**`computer`** is a `switch` on the action. Each case checks the arguments only that action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`; `wait_for` takes exactly one of `text` or `textGone`. The `default` case is typed `never`, so an action added to `ComputerArgs` without a case fails to compile.
 
 ## The debugger layer (`cdp/cdp.ts`)
 
-Every other file reaches Chrome's debugger through two functions:
+Every other file reaches Chrome's debugger through these functions:
 
 | Function                                | Does                                                                             |
 | --------------------------------------- | -------------------------------------------------------------------------------- |
 | `sendCdpCommand(tabId, method, params)` | Attaches if needed, runs one typed CDP command, turns a failure into `CDP_ERROR` |
 | `detachCdpFromAllTabs()`                | Waits for attaches in progress, then detaches from every tab (on Disconnect)     |
+| `tapEvents(tabId, listener)`            | Passes the tab's events to a listener until removed (the console read)           |
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
 
-**Dialog and request events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`, and `Network.enable` with response buffers capped at 10 MB, so it reports requests. One `chrome.debugger.onEvent` listener, registered at the top level, passes dialog events to `dialogs.ts` and request events to `requests.ts`; `onDetach` clears the tab's dialog record.
+**Dialog and request events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`, and `Network.enable` with response buffers capped at 10 MB, so it reports requests. One `chrome.debugger.onEvent` listener, registered at the top level, passes each event through `routeEvent`: dialog events to `dialogs.ts`, and request events to `requests.ts` (auto-wait) and `network-log.ts` (the request list); `onDetach` clears the tab's dialog record and its request list.
 
 ## The tab group (`tools/tabs/tabs.ts`)
 
 The agent works only in an orange "MCP Browser" tab group, kept visibly apart from the user's tabs.
 
-| Function                 | Does                                                           |
-| ------------------------ | -------------------------------------------------------------- |
-| `groupTabs`              | The group's tabs; never creates the group                      |
-| `ensureGroup`, `openTab` | Create the group with a blank tab when there is none           |
-| `checkInGroup`           | Refuses any other tab with `NOT_IN_GROUP`                      |
-| `navigateTab`            | Loads a URL through CDP `Page.navigate` and waits for the load |
-| `goThroughHistory`       | Back or forward one entry, policy-checking the target first    |
-| `tabContext`             | The tab list returned to the model; titles and URLs cut short  |
+| Function                 | Does                                                            |
+| ------------------------ | --------------------------------------------------------------- |
+| `groupTabs`              | The group's tabs; never creates the group                       |
+| `ensureGroup`, `openTab` | Create the group with a blank tab when there is none            |
+| `checkInGroup`           | Refuses any other tab with `NOT_IN_GROUP`                       |
+| `currentUrl`             | The URL a tab shows, or is loading; every policy check reads it |
+| `navigateTab`            | Loads a URL through CDP `Page.navigate` and waits for the load  |
+| `goThroughHistory`       | Back or forward one entry, policy-checking the target first     |
+| `tabContext`             | The tab list returned to the model; titles and URLs cut short   |
 
 **Finding the group.** Its id is cached in `storage.session`, but ids change when the browser restarts while the group can survive, so it falls back to finding the group by title.
 
@@ -124,23 +129,11 @@ The agent works only in an orange "MCP Browser" tab group, kept visibly apart fr
 
 ## Reading the page (`tools/page/`)
 
-### Text (`get_page_text`)
+### Text (`text.ts`: `get_page_text`)
 
 A script in the page returns the `innerText` of `<main>`, `<article>` or `[role=main]`, else of `<body>`. Runs of blank lines are collapsed and the text is returned 50,000 characters at a time, with `nextOffset` while more remains. Text inside iframes is not included.
 
-### Code that runs inside the page (`tools/page/injected/`)
-
-Code the page itself must run is written as normal TypeScript functions in `injected/`, one file per job: `probe.ts` (counts changes and finds text, for `wait_for` and auto-wait) and `form.ts` (sets a field, for `form_input`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
-
-### Waiting for text (`wait_for`)
-
-`wait.ts` checks the page every 100 ms until the text appears, or with `textGone` disappears, for up to `timeout` seconds (default 10, at most 30), then fails with `WAIT_TIMEOUT`. It searches all of `<body>` and its open shadow roots, not only the main area `get_page_text` reads, ignoring case and runs of spaces. Its probe counts the page's changes with `MutationObserver`s and reads the text only after a change, or once a second, because reading the text makes the browser lay the page out. The probe runs in the extension's isolated world (`world.ts`), out of the page's reach, and the site policy is checked before and after each probe, so a page that moves to a blocked site ends the wait with `BLOCKED`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
-
-### Auto-wait (`autowait.ts`)
-
-`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits while a page load runs, while the main frame's data requests it started are open (`cdp/requests.ts`, at most 5 s), and until the page has gone 0.1 s without a change (the same probe as `wait_for`, at most 3 s; typing waits at least 0.5 s), 10 s in all. A dialog, a closed tab, a cancelled debugging bar or a blocked site ends the wait early. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs the action opened (`chrome.tabs.onCreated` with the acting tab as `openerTabId`) are listed in the result as `newTabs`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
-
-### Accessibility tree and refs (`read_page`)
+### Accessibility tree and refs (`refs.ts`, `axtree.ts`: `read_page`)
 
 The accessibility tree (CDP `Accessibility.getFullAXTree`) is used rather than the DOM because it already names elements the way a user perceives them (role, accessible name, state) and leaves out layout wrappers.
 
@@ -181,11 +174,11 @@ form [ref_6]
 
 A ref stays valid across reads of the same document, because it is keyed by `backendNodeId`, which lasts for the element's life. Refs are lost when the worker restarts; the error then tells the model to call `read_page` again.
 
-### Forms (`form_input`)
+### Forms (`refs.ts`, `injected/form.ts`: `form_input`)
 
 `SET_FORM_VALUE` runs inside the page with the element as `this`. It handles `<select>` (by option value or visible text, arrays for multi-select), checkboxes, radios, and date, time, month, week and range inputs. It refuses anything else, and disabled or read-only fields, with `WRONG_ELEMENT`, naming the right tool. Values are set through the prototype's `value` setter, because frameworks such as React wrap the element's own setter and would ignore the change; then `input` and `change` events are fired. A value the browser silently rejects is rolled back and reported as `BAD_VALUE`, with the expected format.
 
-### Screenshots and the coordinate frame
+### Screenshots and the coordinate frame (`screenshot.ts`)
 
 Screens differ in pixel density, and large viewports would make images too big for the model. So everything the model sees and sends uses one **frame**:
 
@@ -198,9 +191,27 @@ Screens differ in pixel density, and large viewports would make images too big f
 
 `captureViewport` measures the viewport fresh on every call (scrolling and resizing change it) and captures a JPEG of the visible area at the frame size times `scale`. `devicePixelRatio` is read from the page, which can overwrite it, so it is clamped to what real screens and zoom levels give. Coordinates from the model are always in the full frame, even for a screenshot taken with `scale` below 1; `toCss` converts them and refuses points outside the frame with `BAD_ARGS`.
 
-### JavaScript (`javascript_tool`)
+### JavaScript (`javascript.ts`: `javascript_tool`)
 
 Code runs through `Runtime.evaluate` in REPL mode, like the DevTools console: top-level `await` works and the last expression's value is returned. Code with a top-level `return` is retried inside an async function. Results are text (strings as they are, other values as JSON), cut at 25,000 characters with a note on reading the rest. After 45 s the call returns `TIMEOUT`; CDP's own timeout stops a busy loop, and the race covers a promise that never settles.
+
+## Waiting for the page (`tools/wait/`)
+
+### Waiting for text (`wait-for.ts`: `wait_for`)
+
+`wait-for.ts` checks the page every 100 ms until the text appears, or with `textGone` disappears, for up to `timeout` seconds (default 10, at most 30), then fails with `WAIT_TIMEOUT`. It searches all of `<body>` and its open shadow roots, not only the main area `get_page_text` reads, ignoring case and runs of spaces. Its probe counts the page's changes with `MutationObserver`s and reads the text only after a change, or once a second, because reading the text makes the browser lay the page out. The probe runs in the extension's isolated world (`world.ts`), out of the page's reach, and the site policy is checked before and after each probe, so a page that moves to a blocked site ends the wait with `BLOCKED`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+
+### Auto-wait (`autowait.ts`)
+
+`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits while a page load runs, while the main frame's data requests it started are open (`cdp/requests.ts`, at most 5 s), and until the page has gone 0.1 s without a change (the same probe as `wait_for`, at most 3 s; typing waits at least 0.5 s), 10 s in all. A dialog, a closed tab, a cancelled debugging bar or a blocked site ends the wait early. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs the action opened (`chrome.tabs.onCreated` with the acting tab as `openerTabId`) are listed in the result as `newTabs`; a tab opened with `window.open` is not, for a reason not yet found. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+
+## Code that runs inside the page (`injected/` folders)
+
+Code the page itself must run is written as normal TypeScript functions in an `injected/` folder beside the code that sends it, one file per job: `tools/wait/injected/probe.ts` (counts changes and finds text, for `wait_for` and auto-wait) and `tools/page/injected/form.ts` (sets a field, for `form_input`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
+
+## Inspect (`tools/inspect/`)
+
+`read_network_requests` lists the requests `network-log.ts` recorded from the network events above (the newest 500 per tab), and for one request asks Chrome for what the page sent (`Network.getRequestPostData`) and the reply (`Network.getResponseBody`). `read_console_messages` turns `Runtime` and `Log` on, collects the stored messages Chrome sends at once through `tapEvents`, and turns both off again in a `finally`: `Runtime` is never left on, because sites can detect it. `messages.ts` turns the console events into lines; `redact.ts` hides secrets by name, by shape and on login addresses before anything is returned. Both are pure and unit-tested. Details: [inspect.md](../Status/How-it-works/inspect.md).
 
 ## Input (`tools/input/input.ts`)
 

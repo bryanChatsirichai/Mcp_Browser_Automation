@@ -59,12 +59,13 @@ Limit: a raw TCP forward can forge `Host` and omit `Origin`, and is not detected
 **Shaping a result (`runToolCall`).**
 
 ```text
- data from the extension          { tabId: 12, width: 1280, ..., image: { data, mimeType } }
+ data from the extension          { tabId: 12, width: 1280, ..., image: { data, mimeType }, pageBusy }
         |
-        |  take out `image`
+        |  take out `image` and `pageBusy`
         v
  text part:   fence(JSON.stringify(rest, null, 2))     <untrusted-browser-content id="…">…</…>
  image part:  { type: "image", data, mimeType }         only if there was an image
+ _meta:       { pageBusy: true }                        only if auto-wait left the page busy
 ```
 
 `runToolCall` never throws: every failure becomes an `isError` result with `Error <code>: <message>`. Browser messages are fenced; the relay's own are not. How the fence works is in [05-security.md](05-security.md).
@@ -85,6 +86,8 @@ Registered in `buildServer` apart from `TOOLS`, because the relay runs it instea
  for each step:  "Step N: tool" text part, then runToolCall(tool, args)'s parts
                  stop at the first isError with "Stopped at step N: M of T steps were not run."
                  (or "Stopped at step N, the last step.")
+                 also stop after a step whose _meta.pageBusy is set, when steps remain:
+                 "Stopped at step N: the page was still busy, so M of T steps were not run."
 ```
 
 Each step is an ordinary `runToolCall`, so it gets the extension's guard, fencing, its own image part and its own time limit. Details: [browser-batch.md](../Status/How-it-works/browser-batch.md).

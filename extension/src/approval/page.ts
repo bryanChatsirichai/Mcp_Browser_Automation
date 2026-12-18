@@ -58,6 +58,8 @@ function tick(deadline: number): void {
 }
 
 async function answer(allow: boolean): Promise<void> {
+  // end() disables both buttons, so only the first answer is sent (a double click, or Escape
+  // after a click, does nothing).
   if (denyButton.disabled) {
     return;
   }

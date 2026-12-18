@@ -4,6 +4,7 @@
 // Used by tools.ts:
 //   groupTabs     the group's tabs (never creates the group)
 //   ensureGroup   the group's tabs, creating the group when there is none
+//   currentUrl    the URL a tab shows, the one every policy check uses
 //   openTab       a new tab in the group, creating the group when there is none
 //   checkInGroup  refuses any tab outside the group with NOT_IN_GROUP (used by checkToolCall)
 //   closeTab      closes a tab
@@ -16,6 +17,7 @@ import { sendCdpCommand } from "../../cdp/cdp.js";
 import { checkUrl } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
 import { loadSettings } from "../../shared/settings.js";
+import { sleep } from "../../shared/sleep.js";
 import type { TabWindow } from "../../shared/settings.js";
 
 const GROUP_TITLE = "MCP Browser";
@@ -57,6 +59,17 @@ async function findGroup(): Promise<chrome.tabGroups.TabGroup | undefined> {
 export async function groupTabs(): Promise<chrome.tabs.Tab[]> {
   const group = await findGroup();
   return group ? chrome.tabs.query({ groupId: group.id }) : [];
+}
+
+/** The group's tabs, creating the group with one blank tab when it has none. */
+export async function ensureGroup(): Promise<chrome.tabs.Tab[]> {
+  const tabs = await groupTabs();
+  return tabs.length > 0 ? tabs : [await createGroup()];
+}
+
+/** The page the tab shows now, or the one it is loading when it has none yet. */
+export function currentUrl(tab: chrome.tabs.Tab): string {
+  return tab.url ?? tab.pendingUrl ?? "";
 }
 
 /**
@@ -150,7 +163,7 @@ async function waitForBlankLoad(tabId: number): Promise<void> {
     if ((await chrome.tabs.get(tabId)).status === "complete") {
       return;
     }
-    await new Promise((resolve) => setTimeout(resolve, NEW_TAB_POLL_MS));
+    await sleep(NEW_TAB_POLL_MS);
   }
 }
 
@@ -294,15 +307,9 @@ export async function goThroughHistory(
     ) {
       return { tab, stillLoading: false };
     }
-    await new Promise((resolve) => setTimeout(resolve, HISTORY_POLL_MS));
+    await sleep(HISTORY_POLL_MS);
   }
   return { tab: await chrome.tabs.get(tabId), stillLoading: true };
-}
-
-/** The group's tabs, creating the group with one blank tab when it has none. */
-export async function ensureGroup(): Promise<chrome.tabs.Tab[]> {
-  const tabs = await groupTabs();
-  return tabs.length > 0 ? tabs : [await createGroup()];
 }
 
 /**
@@ -317,7 +324,7 @@ export async function tabContext(tabs: chrome.tabs.Tab[]): Promise<TabContext> {
       .map((tab) => ({
         tabId: tab.id!,
         title: (tab.title ?? "").slice(0, MAX_TITLE),
-        url: (tab.url ?? tab.pendingUrl ?? "").slice(0, MAX_URL),
+        url: currentUrl(tab).slice(0, MAX_URL),
       })),
     tabGroupId: group?.id ?? null,
   };

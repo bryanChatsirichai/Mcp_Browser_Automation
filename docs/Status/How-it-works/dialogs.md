@@ -4,7 +4,9 @@ A page can open a native dialog: `alert`, `confirm`, `prompt`, or the leave-page
 
 Code: [extension/src/cdp/dialogs.ts](../../../extension/src/cdp/dialogs.ts) (pure, tested in [test/dialogs.test.ts](../../../test/dialogs.test.ts)), the event listener and `Page.enable` in [cdp.ts](../../../extension/src/cdp/cdp.ts), the race, the refusal and the `handle_dialog` handler in [tools.ts](../../../extension/src/tools/tools.ts), and the definition in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts). Test page: [test_dynamic.html](../../../test/pages/test_dynamic.html).
 
-**Status:** built, checked in Chrome on 2026-12-05 ([results](#5-checks)). This covers step 10.5 of the build guide; the rest of step 10 is not built.
+**Status:** built, checked in Chrome on 2026-12-05 ([results](#5-checks)). This covers step 10.5 of the build guide; the rest of step 10, the inspect tools, is in [inspect.md](inspect.md).
+
+**Known issue:** `handle_dialog` times out after 120 s without answering the dialog, for an alert and a prompt alike, and also when no other command is pending; found in Chrome on 2026-12-13. The cause is not confirmed. The lead: `handle_dialog` is one of the actions auto-wait watches, so `watchTab` sends `Page.getFrameTree` before the handler answers, while the page is paused. Until it is fixed, close the tab with `tab_close`, which works while a dialog is open.
 
 ## The idea in four lines
 
@@ -79,4 +81,4 @@ Not run: a `beforeunload` dialog, and a dialog open before the extension attache
 ## 6. Limits
 
 - **A click is not stopped mid-way.** A dialog opened by `mousedown` leaves the release to be sent once the dialog is answered, which can still fire the page's `click`. Only multi-key input drops what is left.
-- **A record is lost if the service worker restarts** while a dialog is open. Unless Chrome reports the dialog again when the tab is re-attached (not checked), tools on that tab hang until their limit. `handle_dialog` still answers it.
+- **A record is lost if the service worker restarts** while a dialog is open. Unless Chrome reports the dialog again when the tab is re-attached (not checked), tools on that tab hang until their limit. `handle_dialog` sends its answer even with no record, but see the known issue above.

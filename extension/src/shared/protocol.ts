@@ -20,7 +20,9 @@ export type ToolName =
   | "computer"
   | "form_input"
   | "javascript_tool"
-  | "handle_dialog";
+  | "handle_dialog"
+  | "read_console_messages"
+  | "read_network_requests";
 
 export interface Hello {
   type: "hello";
@@ -163,6 +165,32 @@ export interface HandleDialogArgs {
   accept: boolean;
   /** prompt only: the text the page receives when accept is true. */
   promptText?: string;
+}
+
+export interface ReadConsoleMessagesArgs {
+  tabId: number;
+  /** Only errors: console.error and console.assert, uncaught errors, and Chrome's errors. */
+  onlyErrors?: boolean;
+  /** Only messages containing this text, capitals ignored. Plain text, not a regular expression. */
+  pattern?: string;
+  /** The newest N messages, 1 to 1,000 (the relay rejects other values). Defaults to 100. */
+  limit?: number;
+}
+
+export interface ReadNetworkRequestsArgs {
+  tabId: number;
+  /** Only requests whose URL contains this text, capitals ignored. Plain text. */
+  urlPattern?: string;
+  /** Only requests that failed or got a status of 400 or more. */
+  onlyFailed?: boolean;
+  /** Also successful images, fonts, style sheets, scripts and media, hidden by default. */
+  all?: boolean;
+  /** The newest N requests, 1 to 500 (the relay rejects other values). Defaults to 50. */
+  limit?: number;
+  /** A request's number from the list: that request in full, instead of the list. */
+  requestId?: number;
+  /** With requestId: the reply character to start from, the nextOffset of the previous call. */
+  offset?: number;
 }
 
 /**

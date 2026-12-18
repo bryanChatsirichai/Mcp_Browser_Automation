@@ -23,7 +23,7 @@ relay/mcp/server.ts                  + upload path checks before sending; absolu
 relay/mcp/tools.ts                   + files, file_upload; save on screenshot
 extension/src/tools/files/upload.ts  PUT a blob to the relay                             (new)
 extension/src/tools/files/files.ts   download, list, PDF, path                           (new)
-extension/src/tools/page/page.ts     + set files on a file input
+extension/src/tools/page/refs.ts     + set files on a file input
 extension/src/tools/tools.ts         + files, file_upload; checkToolCall checks download URLs
 extension/src/connection/connection.ts + mark the session start on ready, clear it on disconnect
 extension/manifest.json              + "downloads"

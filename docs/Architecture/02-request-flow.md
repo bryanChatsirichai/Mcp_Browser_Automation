@@ -21,29 +21,31 @@ The call: `computer { action: "left_click", ref: "ref_6", tabId: 12 }`.
  10  |                 |                                        | checkToolCall: in group? URL ok?    |
  11  |                 |                                        | refPoint: ref -> element centre     |
  12  |                 |                                        | click: moved, pressed, released --->|
- 13  |                 |<-- {type:"result", id, ok, data} ------|                                     |
- 14  |                 | finishCallWithResult -> finishCall      |                                     |
- 15  |                 | fence(JSON text), image as its own part |                                     |
- 16  |<-- JSON-RPC ----| server and transport closed            |                                     |
+ 13  |                 |                                        | auto-wait until the page settles    |
+ 14  |                 |<-- {type:"result", id, ok, data} ------|                                     |
+ 15  |                 | finishCallWithResult -> finishCall      |                                     |
+ 16  |                 | fence(JSON text), image as its own part |                                     |
+ 17  |<-- JSON-RPC ----| server and transport closed            |                                     |
 ```
 
-| Step | What happens                                                                                                | Code                                                                     |
-| ---- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 1    | Every HTTP request passes the local-only gate; only `POST /mcp` is routed further.                          | `relay/relay.ts` `route`, `relay/relay-lib.ts` `isLocal`                 |
-| 2    | A fresh MCP server and transport are built for this one request.                                            | `relay/mcp/server.ts` `handleMcp`, `buildServer`                         |
-| 3    | The MCP SDK checks the arguments against the tool's Zod schema; a malformed call never reaches the browser. | `relay/mcp/tools.ts`                                                     |
-| 4    | The call gets a UUID; logs show its first 8 characters, on both sides.                                      | `runToolCall`, `log.ts` `shortId`                                        |
-| 5    | If no extension is connected, the relay may start the browser and wait up to 20 s for it.                   | `relay/ext/socket.ts` `requireExtension`, `relay/browser/launch.ts`      |
-| 6–7  | The call is stored with its socket and a 180 s timer, then sent as JSON.                                    | `relay/ext/calls.ts` `sendCall`                                          |
-| 8    | Calls run one at a time, in arrival order.                                                                  | `extension/src/connection/calls.ts` `enqueueCall`                        |
-| 9    | The 120 s budget counts from arrival, so time spent queued is included.                                     | `resultOf`                                                               |
-| 10   | The tab must be in the "MCP Browser" group and its current URL must pass the site policy.                   | `extension/src/tools/tools.ts` `checkToolCall`                           |
-| 11   | The ref is resolved to a live element, scrolled into view and measured.                                     | `extension/src/tools/page/page.ts` `refPoint`, `withRef`                 |
-| 12   | Real mouse events go through CDP; the debugger attaches on first use.                                       | `extension/src/tools/input/input.ts` `click`, `extension/src/cdp/cdp.ts` |
-| 13   | The result is sent back on the socket the call came from, if it is still open.                              | `runCall`                                                                |
-| 14   | The relay accepts the result only from the socket it sent the call on.                                      | `relay/ext/calls.ts` `finishCallWithResult`                              |
-| 15   | Page-derived text is wrapped in an `<untrusted-browser-content>` fence; screenshots become image parts.     | `runToolCall`, `relay-lib.ts` `fence`                                    |
-| 16   | The response is written; closing it closes the per-request server.                                          | `handleMcp`                                                              |
+| Step | What happens                                                                                                                                                                                                                              | Code                                                                                               |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1    | Every HTTP request passes the local-only gate; only `POST /mcp` is routed further.                                                                                                                                                        | `relay/relay.ts` `route`, `relay/relay-lib.ts` `isLocal`                                           |
+| 2    | A fresh MCP server and transport are built for this one request.                                                                                                                                                                          | `relay/mcp/server.ts` `handleMcp`, `buildServer`                                                   |
+| 3    | The MCP SDK checks the arguments against the tool's Zod schema; a malformed call never reaches the browser.                                                                                                                               | `relay/mcp/tools.ts`                                                                               |
+| 4    | The call gets a UUID; logs show its first 8 characters, on both sides.                                                                                                                                                                    | `runToolCall`, `log.ts` `shortId`                                                                  |
+| 5    | If no extension is connected, the relay may start the browser and wait up to 20 s for it.                                                                                                                                                 | `relay/ext/socket.ts` `requireExtension`, `relay/browser/launch.ts`                                |
+| 6–7  | The call is stored with its socket and a 180 s timer, then sent as JSON.                                                                                                                                                                  | `relay/ext/calls.ts` `sendCall`                                                                    |
+| 8    | Calls run one at a time, in arrival order.                                                                                                                                                                                                | `extension/src/connection/calls.ts` `enqueueCall`                                                  |
+| 9    | The 120 s budget counts from arrival, so time spent queued is included.                                                                                                                                                                   | `resultOf`                                                                                         |
+| 10   | The tab must be in the "MCP Browser" group and its current URL must pass the site policy.                                                                                                                                                 | `extension/src/tools/tools.ts` `checkToolCall`                                                     |
+| 11   | The ref is resolved to a live element, scrolled into view and measured.                                                                                                                                                                   | `extension/src/tools/page/refs.ts` `refPoint`, `withRef`                                           |
+| 12   | Real mouse events go through CDP; the debugger attaches on first use.                                                                                                                                                                     | `extension/src/tools/input/input.ts` `click`, `extension/src/cdp/cdp.ts`                           |
+| 13   | A click can change the page, so the call waits until the page is done reacting: a page load, the data requests the click started and changes on the page, for up to 10 s. If a dialog opens instead, the call returns the dialog at once. | `extension/src/tools/wait/autowait.ts` `withAutoWait`, `extension/src/cdp/dialogs.ts` `raceDialog` |
+| 14   | The result is sent back on the socket the call came from, if it is still open.                                                                                                                                                            | `runCall`                                                                                          |
+| 15   | The relay accepts the result only from the socket it sent the call on.                                                                                                                                                                    | `relay/ext/calls.ts` `finishCallWithResult`                                                        |
+| 16   | Page-derived text is wrapped in an `<untrusted-browser-content>` fence; screenshots become image parts.                                                                                                                                   | `runToolCall`, `relay-lib.ts` `fence`                                                              |
+| 17   | The response is written; closing it closes the per-request server.                                                                                                                                                                        | `handleMcp`                                                                                        |
 
 ## Wire protocol
 
@@ -64,7 +66,7 @@ Ping and pong are JSON messages, not WebSocket control frames, because the brows
 
 **Validation at each end.** The relay parses every frame with a Zod schema (`parseToRelay`) and drops anything that does not match, including oversized hello fields. The extension checks frames by hand (`parseToExtension`), to stay free of runtime dependencies. Tool arguments are validated once, by the relay; the extension re-checks only what the schema cannot express, such as `duration` being required for `wait`.
 
-**Results.** `data` is plain JSON. An `image` field (`{data, mimeType}`) is taken out by the relay and sent as an MCP image part, so base64 never reaches the text or the log.
+**Results.** `data` is plain JSON. Two fields are taken out by the relay: an `image` field (`{data, mimeType}`) is sent as an MCP image part, so base64 never reaches the text or the log, and `pageBusy` (auto-wait stopped with a page load or request still open) moves to the result's `_meta`, where `browser_batch` reads it to stop.
 
 ## Timeouts
 
@@ -74,7 +76,10 @@ The limits are nested so the innermost one fires first and gives the most specif
 | ----------------------------------- | ------ | ---------------------------------------------------- | ---------------------------------------------------- |
 | Relay call timeout                  | 180 s  | `relay/ext/calls.ts` `CALL_TIMEOUT_MS`               | `TIMEOUT`: the browser did not answer                |
 | Extension call budget, from arrival | 120 s  | `extension/src/connection/calls.ts` `CALL_BUDGET_MS` | `TIMEOUT` (abandoned), or `BUSY` if it never started |
-| `javascript_tool`                   | 45 s   | `page.ts` `JS_TIME_LIMIT_MS`                         | `TIMEOUT`: code may still be running                 |
+| `javascript_tool`                   | 45 s   | `javascript.ts` `JS_TIME_LIMIT_MS`                   | `TIMEOUT`: code may still be running                 |
+| `javascript_tool` approval          | 60 s   | `approval/window.ts` `APPROVAL_TIME_LIMIT_MS`        | `JS_DENIED`: the code was not run                    |
+| Auto-wait after an action           | 10 s   | `autowait.ts` `MAX_WAIT_MS`                          | Returns with a note, and `pageBusy` if still loading |
+| `computer` `wait_for`               | ≤ 30 s | Relay schema; default 10 s                           | `WAIT_TIMEOUT`                                       |
 | Navigation load                     | 30 s   | `tabs.ts` `LOAD_TIMEOUT_MS`                          | Returns `stillLoading: true`, not an error           |
 | `computer` `wait`                   | ≤ 10 s | Relay schema                                         | Rejected by the schema                               |
 | Browser auto-start wait             | 20 s   | `launch.ts` `LAUNCH_WAIT_MS`                         | `NO_EXTENSION` with a hint to check the extension    |
@@ -175,6 +180,9 @@ Errors from the browser are fenced, because they can quote page content. Errors 
 | `STALE_REF`, `NOT_VISIBLE`                | Extension        | The ref's element is gone, or has no box on screen                                             |
 | `WRONG_ELEMENT`, `NO_OPTION`, `BAD_VALUE` | Extension        | `form_input` on the wrong field, or with a value the field refuses                             |
 | `JS_ERROR`, `SCRIPT_ERROR`                | Extension        | The model's code threw, or an internal page script failed                                      |
+| `JS_OFF`, `JS_DENIED`                     | Extension        | `javascript_tool` is set to Never, or the user did not allow this run                          |
+| `DIALOG_OPEN`                             | Extension        | The tab is paused on a dialog; answer it with `handle_dialog`                                  |
+| `WAIT_TIMEOUT`                            | Extension        | `wait_for` text did not appear, or disappear, in time                                          |
 | `CDP_ERROR`                               | Extension        | Chrome refused a debugger command, for example on the extension store                          |
 | `INCOGNITO_NOT_ALLOWED`                   | Extension        | Tabs set to open in incognito, but the extension is not allowed there                          |
 | `ERROR`                                   | Either           | Anything unexpected                                                                            |

@@ -84,11 +84,11 @@ All return `{ tabId }`; the model takes a screenshot to see the result. The hand
 
 - `click`, `hover` and `scroll` take a CSS point. Step 7 produces such points from element refs and reuses everything here.
 - Step 13's overlay hooks into the mouse events to draw a cursor.
+- Every action that can change the page then waits until the page is done reacting (auto-wait, `tools/wait/autowait.ts`; see [auto-wait.md](../Status/How-it-works/auto-wait.md)).
 
 ## Not built yet
 
 - **Drag** (`left_click_drag`): move to the start, press, about 12 moves toward the end with the button held, a short pause, release. Drop targets often ignore a drag that jumps straight to the end.
-- **Settle after an action:** built later as auto-wait: every action that can change the page waits for page loads, data requests and changes. See [auto-wait.md](../Status/How-it-works/auto-wait.md).
 - **More keys:** `F1`–`F12`, aliases (`return`, `esc`, `option`, `win`, `command`), the physical `code` field, upper-casing with Shift, and editing commands (`selectAll`, `copy`, `paste`, `cut`, `undo`) for Ctrl or Meta shortcuts, which a page's editor may need.
 - **Reload chords** (`F5`, `ctrl+r`) through `chrome.tabs.reload`, since key events do not trigger browser shortcuts.
 - **A pure `keys.ts` module with tests.** Key and modifier logic lives in `input.ts`, which imports `cdp.ts`, so it cannot be loaded by `node --test`.

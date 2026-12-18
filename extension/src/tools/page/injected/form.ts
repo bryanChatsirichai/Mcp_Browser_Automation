@@ -1,4 +1,4 @@
-// The page side of form_input. page.ts sends setFieldValue's source (SET_FORM_VALUE) and calls it
+// The page side of form_input. refs.ts sends setFieldValue's source (SET_FORM_VALUE) and calls it
 // with `this` as the field, in the page's main world, where the field's element handle lives.
 //
 // Like every file in injected/: the function must use nothing from outside itself, not even a

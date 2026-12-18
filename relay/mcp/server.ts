@@ -118,10 +118,10 @@ async function runToolCall(
     const data = await sendCall(socket, id, tool, args);
 
     log(`${tag}: ok in ${Date.now() - started}ms`);
-    // the relay does not know what the tool did, so it just returns the data to the MCP client.
-    // An `image` field (ToolImage) becomes an image part, so base64 never reaches the text or the log.
-    // `pageBusy` (auto-wait stopped with the page still loading) moves to _meta, where runBatch
-    // reads it; the note in the text already tells the model.
+    // The relay does not know what the tool did: the data goes to the model as JSON, apart from
+    // two fields. `image` (a ToolImage) becomes an image part, so base64 never reaches the text or
+    // the log. `pageBusy` (auto-wait stopped with the page still busy) moves to _meta, where
+    // runBatch reads it; the data's note already tells the model.
     const { image, pageBusy, ...rest } = data as {
       image?: ToolImage;
       pageBusy?: boolean;
@@ -132,21 +132,17 @@ async function runToolCall(
       `[flow] relay -> agent: call ${shortId(id)} ok in ${Date.now() - started}ms`,
     );
 
-    return {
-      content: [
-        { type: "text", text: fence(JSON.stringify(rest, null, 2)) },
-        ...(image
-          ? [
-              {
-                type: "image" as const,
-                data: image.data,
-                mimeType: image.mimeType,
-              },
-            ]
-          : []),
-      ],
-      ...(pageBusy ? { _meta: { pageBusy: true } } : {}),
-    };
+    const content: CallToolResult["content"] = [
+      { type: "text", text: fence(JSON.stringify(rest, null, 2)) },
+    ];
+    if (image) {
+      content.push({
+        type: "image",
+        data: image.data,
+        mimeType: image.mimeType,
+      });
+    }
+    return { content, ...(pageBusy ? { _meta: { pageBusy: true } } : {}) };
   } catch (error) {
     const known =
       error instanceof ExtensionError

@@ -6,12 +6,23 @@
 //   sendCdpCommand        runs one CDP command on a tab, attaching first
 //   detachCdpFromAllTabs  detaches from every tab, so the debugging bar goes away
 //   isAttached            whether this worker is attached to a tab now
-// It also passes each tab's dialog events to dialogs.ts and its request events to requests.ts.
+//   tapEvents             passes a tab's events to a listener until removed, for a read that
+//                         collects what Chrome sends while it runs (read_console_messages)
+// It also passes each tab's dialog events to dialogs.ts, and its request events to requests.ts
+// (auto-wait) and network-log.ts (read_network_requests).
 
 import type { Protocol } from "devtools-protocol/types/protocol.js";
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping.js";
 import { ToolError } from "../shared/errors.js";
 import { dialogClosed, dialogOpened } from "./dialogs.js";
+import {
+  forgetTab,
+  recordFailed,
+  recordFinished,
+  recordFromCache,
+  recordResponse,
+  recordStart,
+} from "./network-log.js";
 import { requestFinished, requestStarted } from "./requests.js";
 
 type Commands = ProtocolMapping.Commands;
@@ -25,13 +36,18 @@ const NETWORK_RESOURCE_BUFFER_BYTES = 5_000_000;
 const attached = new Set<number>();
 /** Attaches in progress, so two calls on one tab share a single attach. */
 const attaching = new Map<number, Promise<void>>();
+/** Listeners added by tapEvents, per tab. */
+const taps = new Map<number, Set<CdpEventListener>>();
+
+type CdpEventListener = (method: string, params: object) => void;
 
 // Chrome detaches by itself when the tab closes or the user cancels the debugging bar.
 chrome.debugger.onDetach.addListener((source) => {
   if (source.tabId !== undefined) {
     attached.delete(source.tabId);
-    // No more dialog events arrive for this tab, so a record kept now could only go stale.
+    // No more events arrive for this tab, so a record kept now could only go stale.
     dialogClosed(source.tabId);
+    forgetTab(source.tabId);
   }
 });
 
@@ -41,37 +57,75 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (source.tabId === undefined) {
     return;
   }
-  if (method === "Network.requestWillBeSent") {
-    const { requestId, frameId, type } =
-      params as unknown as Protocol.Network.RequestWillBeSentEvent;
-    requestStarted(source.tabId, requestId, frameId, type);
-  } else if (
-    method === "Network.loadingFinished" ||
-    method === "Network.loadingFailed" ||
-    // Served from the memory cache: done at once. Stagehand counts it as finished too.
-    method === "Network.requestServedFromCache"
-  ) {
-    requestFinished(source.tabId, (params as { requestId: string }).requestId);
-  } else if (method === "Network.responseReceived") {
-    // Stagehand finishes a data: URL at its response, in case Chrome sends no loadingFinished
-    // for it; finishing twice costs nothing.
-    const { requestId, response } =
-      params as unknown as Protocol.Network.ResponseReceivedEvent;
-    if (response.url.startsWith("data:")) {
-      requestFinished(source.tabId, requestId);
-    }
-  } else if (method === "Page.javascriptDialogOpening") {
-    const { type, message, defaultPrompt } =
-      params as unknown as Protocol.Page.JavascriptDialogOpeningEvent;
-    // Chrome sends defaultPrompt, often "", for every type; it means something only for a prompt.
-    dialogOpened(
-      source.tabId,
-      type === "prompt" ? { type, message, defaultPrompt } : { type, message },
-    );
-  } else if (method === "Page.javascriptDialogClosed") {
-    dialogClosed(source.tabId);
+  routeEvent(source.tabId, method, params);
+  for (const listener of taps.get(source.tabId) ?? []) {
+    listener(method, params ?? {});
   }
 });
+
+/**
+ * Passes one CDP event to the files that track it: request events to requests.ts (auto-wait)
+ * and network-log.ts (read_network_requests), dialog events to dialogs.ts.
+ */
+function routeEvent(
+  tabId: number,
+  method: string,
+  params: object | undefined,
+): void {
+  switch (method) {
+    case "Network.requestWillBeSent": {
+      const event =
+        params as unknown as Protocol.Network.RequestWillBeSentEvent;
+      requestStarted(tabId, event.requestId, event.frameId, event.type);
+      recordStart(tabId, event);
+      return;
+    }
+    case "Network.responseReceived": {
+      const event = params as unknown as Protocol.Network.ResponseReceivedEvent;
+      recordResponse(tabId, event);
+      // Stagehand finishes a data: URL at its response, in case Chrome sends no loadingFinished
+      // for it; finishing twice costs nothing.
+      if (event.response.url.startsWith("data:")) {
+        requestFinished(tabId, event.requestId);
+      }
+      return;
+    }
+    case "Network.loadingFinished": {
+      const event = params as unknown as Protocol.Network.LoadingFinishedEvent;
+      requestFinished(tabId, event.requestId);
+      recordFinished(tabId, event);
+      return;
+    }
+    case "Network.loadingFailed": {
+      const event = params as unknown as Protocol.Network.LoadingFailedEvent;
+      requestFinished(tabId, event.requestId);
+      recordFailed(tabId, event);
+      return;
+    }
+    // Served from the memory cache: done at once. Stagehand counts it as finished too.
+    case "Network.requestServedFromCache": {
+      const { requestId } = params as { requestId: string };
+      requestFinished(tabId, requestId);
+      recordFromCache(tabId, requestId);
+      return;
+    }
+    case "Page.javascriptDialogOpening": {
+      const { type, message, defaultPrompt } =
+        params as unknown as Protocol.Page.JavascriptDialogOpeningEvent;
+      // Chrome sends defaultPrompt, often "", for every type; it means something only for a prompt.
+      dialogOpened(
+        tabId,
+        type === "prompt"
+          ? { type, message, defaultPrompt }
+          : { type, message },
+      );
+      return;
+    }
+    case "Page.javascriptDialogClosed":
+      dialogClosed(tabId);
+      return;
+  }
+}
 
 /** Runs a CDP command on a tab and returns its typed result. Throws CDP_ERROR on failure. */
 export async function sendCdpCommand<M extends keyof Commands>(
@@ -112,6 +166,28 @@ export async function detachCdpFromAllTabs(): Promise<void> {
       ),
   );
   attached.clear();
+}
+
+/**
+ * Passes every CDP event from the tab to `listener` until the returned function is called. The
+ * caller must call it, in a `finally`, or the listener keeps receiving events.
+ */
+export function tapEvents(
+  tabId: number,
+  listener: CdpEventListener,
+): () => void {
+  let tabTaps = taps.get(tabId);
+  if (!tabTaps) {
+    tabTaps = new Set();
+    taps.set(tabId, tabTaps);
+  }
+  tabTaps.add(listener);
+  return () => {
+    tabTaps.delete(listener);
+    if (tabTaps.size === 0) {
+      taps.delete(tabId);
+    }
+  };
 }
 
 /**
@@ -171,11 +247,11 @@ async function attachCdpNow(tabId: number): Promise<void> {
   await chrome.debugger
     .sendCommand({ tabId }, "Page.enable")
     .catch(() => undefined);
-  // Request events, so auto-wait can wait for the data requests an action starts. While Network
-  // is on, Chrome keeps response bodies for DevTools, up to 200 MB a tab on desktop; auto-wait
-  // needs none, so the buffers are capped at Chrome's own Android defaults (experimental
-  // parameters). Without the cap if Chrome refuses it; without Network, actions still wait for
-  // page loads and changes.
+  // Request events, for auto-wait and read_network_requests. While Network is on, Chrome keeps
+  // response bodies, up to 200 MB a tab on desktop; read_network_requests needs only recent ones,
+  // so the buffers are capped at Chrome's own Android defaults (experimental parameters). If
+  // Chrome refuses the cap, Network is turned on without it; without Network, actions still wait
+  // for page loads and changes.
   await chrome.debugger
     .sendCommand({ tabId }, "Network.enable", {
       maxTotalBufferSize: NETWORK_BUFFER_BYTES,

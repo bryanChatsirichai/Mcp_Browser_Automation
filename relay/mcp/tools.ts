@@ -349,6 +349,108 @@ export const TOOLS: ToolDefinition[] = [
     }),
   },
   {
+    name: "read_console_messages",
+    description:
+      `Read the console of the page in a tab of ${GROUP}, as the DevTools Console shows it: the page's console ` +
+      "messages, uncaught JavaScript errors and unhandled promise rejections, and the browser's own warnings, " +
+      'such as a failed load, marked "(Chrome)". Use it when the page does not show why something failed, or to ' +
+      "debug a page; not after every step. Covers the current page only: messages from before the tab's last " +
+      'navigation are gone. Logged objects show only their type, such as "Object". Returns { tabId, total, ' +
+      "messages }, oldest first, with total counting every message before the filters. Secret-looking values, such as " +
+      'login tokens and card numbers, show as "[hidden]". Fails with BLOCKED, CDP_ERROR for pages the ' +
+      "browser does not let extensions read, or NOT_IN_GROUP for any tab outside the group. " +
+      BLOCKED,
+    inputSchema: z.object({
+      tabId: z
+        .number()
+        .int()
+        .describe("Id of the tab to read, from availableTabs."),
+      onlyErrors: z
+        .boolean()
+        .optional()
+        .describe("Only errors. Defaults to false."),
+      pattern: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Only messages containing this text, capitals ignored. Plain text, not a regular expression.",
+        ),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(1000)
+        .optional()
+        .describe("The newest N messages to return. Defaults to 100."),
+    }),
+  },
+  {
+    name: "read_network_requests",
+    description:
+      `List the network requests of the page in a tab of ${GROUP}, as the DevTools Network panel shows ` +
+      "them, or show one in full. Use it when the page does not show why something failed, or to debug a " +
+      "page; not after every step. Without requestId: { tabId, total, requests }, one line per request, " +
+      'oldest first, such as "#33 POST https://shop.com/api/save → 500 (fetch, 0.4 s, 0.2 KB)"; successful ' +
+      "images, fonts, style sheets, scripts and media are left out unless all is set, and a note says how " +
+      "many. Requests are recorded from when the extension first used the tab, across its pages. With " +
+      "requestId, a number from the list: { tabId, request, statusText, requestHeaders, requestBody, " +
+      "responseHeaders, responseBody }, the reply up to 10,000 characters at a time; when nextOffset is " +
+      "present, call again with offset set to it. When the reply is not available, a note says why. " +
+      'Passwords, login tokens and keys show as "[hidden]", and what the page sent to a login address is ' +
+      "hidden whole. Fails with BAD_ARGS for a number not in the list, BLOCKED, or NOT_IN_GROUP for any " +
+      "tab outside the group. " +
+      BLOCKED,
+    inputSchema: z.object({
+      tabId: z
+        .number()
+        .int()
+        .describe("Id of the tab to read, from availableTabs."),
+      urlPattern: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Only requests whose URL contains this text, capitals ignored. Plain text, not a regular expression.",
+        ),
+      onlyFailed: z
+        .boolean()
+        .optional()
+        .describe(
+          "Only requests that failed or got a status of 400 or more. Defaults to false.",
+        ),
+      all: z
+        .boolean()
+        .optional()
+        .describe(
+          "Also list successful images, fonts, style sheets, scripts and media. Defaults to false.",
+        ),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(500)
+        .optional()
+        .describe("The newest N requests to list. Defaults to 50."),
+      requestId: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          "A request's number from the list, such as 33 for #33: show that request in full instead of the list.",
+        ),
+      offset: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe(
+          "With requestId: the reply character to start from, the nextOffset of the previous call. Defaults to 0.",
+        ),
+    }),
+  },
+  {
     name: "handle_dialog",
     description:
       `Answer the dialog that paused the page in a tab of ${GROUP}: an alert, confirm, prompt or leave-page ` +
