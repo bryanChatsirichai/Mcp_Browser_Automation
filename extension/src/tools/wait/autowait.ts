@@ -74,8 +74,9 @@ interface Watch {
   /** Whether the tab is loading a page, as chrome.tabs.onUpdated last said. */
   loading: boolean;
   dialogOpened: () => boolean;
-  /** Absent when the frame tree could not be read: the wait then skips requests. */
-  requests?: RequestWatch;
+  requests: RequestWatch;
+  /** Undefined until the page replies; its requests are not waited for until then. */
+  mainFrameId?: string;
   /** Tabs opened from the watched tab, in the order they opened. */
   newTabIds: number[];
   stop: () => void;
@@ -106,10 +107,10 @@ export async function withAutoWait(
   if (!kind || typeof tabId !== "number") {
     return run();
   }
-  const watch = await watchTab(tabId);
+  const watch = watchTab(tabId);
   try {
     const data = await run();
-    watch.requests?.countUntil(Date.now() + REQUEST_WINDOW_MS);
+    watch.requests.countUntil(Date.now() + REQUEST_WINDOW_MS);
     // navigate already waited 30 s for its page; a page that slow is reported as stillLoading.
     if ((data as { stillLoading?: boolean }).stillLoading) {
       return data;
@@ -146,7 +147,7 @@ export async function withAutoWait(
   }
 }
 
-async function watchTab(tabId: number): Promise<Watch> {
+function watchTab(tabId: number): Watch {
   const onUpdated = (id: number, change: { status?: string }) => {
     if (id === tabId && change.status) {
       watch.loading = change.status === "loading";
@@ -161,23 +162,22 @@ async function watchTab(tabId: number): Promise<Watch> {
     loading: false,
     // Created before the action, so a dialog the action itself opens counts.
     dialogOpened: dialogSince(tabId),
+    requests: watchRequests(tabId),
     newTabIds: [],
     stop: () => {
       chrome.tabs.onUpdated.removeListener(onUpdated);
       chrome.tabs.onCreated.removeListener(onCreated);
-      watch.requests?.stop();
+      watch.requests.stop();
     },
   };
   chrome.tabs.onUpdated.addListener(onUpdated);
   chrome.tabs.onCreated.addListener(onCreated);
-  // Requests are counted for the main frame only, so its id is needed first. It stays the same
-  // when the tab navigates.
-  try {
-    const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
-    watch.requests = watchRequests(tabId, frameTree.frame.id);
-  } catch {
-    // No CDP on this page (such as chrome://): the action will fail or not need the wait.
-  }
+  // Not awaited: a page paused by a dialog replies only once handle_dialog has answered it. Sent
+  // before the action, because a tab that is loading a new page does not reply either. The id
+  // stays the same when the tab navigates.
+  sendCdpCommand(tabId, "Page.getFrameTree")
+    .then(({ frameTree }) => (watch.mainFrameId = frameTree.frame.id))
+    .catch(() => undefined);
   return watch;
 }
 
@@ -211,7 +211,7 @@ async function autoWait(
     if (!isAttached(tabId)) {
       return finish("stopped: tab closed or debugger detached");
     }
-    const open = watch.requests?.openCount() ?? 0;
+    const open = watch.requests.openCount(watch.mainFrameId);
     if (Date.now() >= endBy) {
       if (watch.loading) {
         return finish("load limit reached", loadingNote(seconds()), true);
