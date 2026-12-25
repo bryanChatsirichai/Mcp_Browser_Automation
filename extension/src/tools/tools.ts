@@ -111,11 +111,18 @@ export async function runTool(
   return data;
 }
 
+/** The tools that work without a tabId. Any other must name its tab, or it is refused. */
+const TAB_OPTIONAL: ReadonlySet<ToolName> = new Set<ToolName>([
+  "tabs_list",
+  "tab_open",
+  "navigate",
+]);
+
 /**
  * The per-call guard run before every handler: refuses javascript_tool while the user has it
- * off (JS_OFF), a tab outside the group (NOT_IN_GROUP), and a URL the site policy blocks
- * (BLOCKED), either the URL navigate loads or the page the tab is on now. Returns the settings
- * it checked against.
+ * off (JS_OFF), a missing or malformed tabId (BAD_ARGS), a tab outside the group (NOT_IN_GROUP),
+ * and a URL the site policy blocks (BLOCKED), either the URL navigate loads or the page the tab
+ * is on now. Returns the settings it checked against.
  */
 async function checkToolCall(
   tool: ToolName,
@@ -133,8 +140,15 @@ async function checkToolCall(
     checkUrl(addScheme(String(args.url)), settings);
   }
 
-  if (typeof args.tabId !== "number") {
+  if (args.tabId === undefined && TAB_OPTIONAL.has(tool)) {
     return settings;
+  }
+  // The relay's schemas refuse this first. Checked here too, because the checks below need a tab.
+  if (typeof args.tabId !== "number") {
+    throw new ToolError(
+      "BAD_ARGS",
+      `${tool} needs tabId to be a tab's number, from tabs_list.`,
+    );
   }
   const tab = await checkInGroup(args.tabId);
 
