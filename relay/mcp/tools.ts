@@ -459,7 +459,8 @@ export const TOOLS: ToolDefinition[] = [
       "until it is answered. accept: true presses OK (Leave on a leave-page dialog), false presses Cancel " +
       '(Stay); an alert only has OK. Read the message first: OK on a confirm such as "Delete this?" does what ' +
       "it says, so accept only what the user's task calls for. promptText: the text a prompt receives with " +
-      "accept: true. Returns { tabId, accepted, dialog }. Fails with CDP_ERROR when no dialog is open, " +
+      "accept: true; without it, the prompt receives defaultPrompt, the text already in its box. " +
+      "Returns { tabId, accepted, dialog }. Fails with CDP_ERROR when no dialog is open, " +
       "BLOCKED, or NOT_IN_GROUP for any tab outside the group. " +
       BLOCKED,
     inputSchema: z.object({
@@ -470,7 +471,9 @@ export const TOOLS: ToolDefinition[] = [
       promptText: z
         .string()
         .optional()
-        .describe("prompt only: the text to enter before pressing OK."),
+        .describe(
+          "prompt only: the text to enter before pressing OK. Defaults to defaultPrompt.",
+        ),
     }),
   },
 ];

@@ -349,7 +349,8 @@ const handlers: Record<ToolName, Handler> = {
     // dialog stays open. With no dialog, Chrome refuses the command and it fails as CDP_ERROR.
     await sendCdpCommand(tabId, "Page.handleJavaScriptDialog", {
       accept,
-      promptText,
+      // As when a person presses OK: without new text, the page gets what it had filled in.
+      promptText: promptText ?? dialog?.defaultPrompt,
     });
     dialogClosed(tabId);
     return { tabId, accepted: accept, dialog };
