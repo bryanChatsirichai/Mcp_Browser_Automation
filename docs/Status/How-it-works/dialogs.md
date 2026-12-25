@@ -52,12 +52,13 @@ The message is set by the page, so it is untrusted text. It travels inside the n
 
 ## 4. Other things that look like pop-ups
 
-| Kind                                            | Handled by                                                                                    |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| In-page modal (an HTML `<dialog>` or overlay)   | `read_page` and clicks; while a modal `<dialog>` is open, `read_page` lists only its controls |
-| New tab from `target="_blank"` or `window.open` | Chrome adds it to the "MCP Browser" group; the click result lists it in `newTabs` (auto-wait) |
-| File picker                                     | Not handled; `file_upload` (step 9)                                                           |
-| HTTP login box, browser permission prompts      | Not handled                                                                                   |
+| Kind                                                                     | Handled by                                                                                                                   |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| In-page modal (an HTML `<dialog>` or overlay)                            | `read_page` and clicks; while a modal `<dialog>` is open, `read_page` lists only its controls                                |
+| New tab from `target="_blank"` or `window.open`                          | Chrome adds it to the "MCP Browser" group; the click result lists it in `newTabs` (auto-wait)                                |
+| Pop-up window (`window.open` with a size), such as "Sign in with Google" | Outside the group, so the agent cannot use it; the click result's `note` names its site and says to ask the user (auto-wait) |
+| File picker                                                              | Not handled; `file_upload` (step 9)                                                                                          |
+| HTTP login box, browser permission prompts                               | Not handled                                                                                                                  |
 
 ## 5. Checks
 

@@ -70,7 +70,8 @@ The alarm is created only when missing, because `alarms.create` with an existing
  navigate with a URL?  -------- yes -->  checkUrl(target)          (back/forward: checked later,
         |                                                            once the history entry is known)
         v
- tabId given?  ---------------- no --->  done
+ tabId a number?  ------------- no --->  done for tabs_list, tab_open and navigate without one;
+        |                                BAD_ARGS for anything else
         |
         v
  checkInGroup(tabId)  --------- not in group --> NOT_IN_GROUP
@@ -203,7 +204,7 @@ Code runs through `Runtime.evaluate` in REPL mode, like the DevTools console: to
 
 ### Auto-wait (`autowait.ts`)
 
-`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits while a page load runs, while the main frame's data requests it started are open (`cdp/requests.ts`, at most 5 s), and until the page has gone 0.1 s without a change (the same probe as `wait_for`, at most 3 s; typing waits at least 0.5 s), 10 s in all. A dialog, a closed tab, a cancelled debugging bar or a blocked site ends the wait early. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs the action opened (`chrome.tabs.onCreated` with the acting tab as `openerTabId`) are listed in the result as `newTabs`; a tab opened with `window.open` is not, for a reason not yet found. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits while a page load runs, while the main frame's data requests it started are open (`cdp/requests.ts`, at most 5 s), and until the page has gone 0.1 s without a change (the same probe as `wait_for`, at most 3 s; typing waits at least 0.5 s), 10 s in all. A dialog, a closed tab, a cancelled debugging bar or a blocked site ends the wait early. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs that opened in the group meanwhile (`chrome.tabs.onCreated`) are listed in the result as `newTabs`; a pop-up window the page opened outside it is only named in the result's note, for the user to complete. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
 
 ## Code that runs inside the page (`injected/` folders)
 

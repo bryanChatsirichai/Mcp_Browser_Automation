@@ -69,12 +69,13 @@ A reply longer than one call comes in parts, as `get_page_text` does: the result
 
 ### Sizes
 
-| What                    | Value                                         | Why                                                     |
-| ----------------------- | --------------------------------------------- | ------------------------------------------------------- |
-| Requests kept per tab   | The newest 500                                | Several pages' worth, little memory                     |
-| Reply text per call     | 10,000 characters, then `offset` for the rest | About 2,500 tokens; Chrome DevTools MCP uses 10,000 too |
-| What the page sent      | 2,000 characters                              | Usually a small form or JSON                            |
-| Reply buffer (Chrome's) | 10 MB per tab, at most 5 MB per reply         | Set in `cdp.ts` for auto-wait; shared, not changed      |
+| What                    | Value                                                                                          | Why                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Requests kept per tab   | The newest 500                                                                                 | Several pages' worth, little memory                     |
+| Reply text per call     | 10,000 characters, then `offset` for the rest                                                  | About 2,500 tokens; Chrome DevTools MCP uses 10,000 too |
+| What the page sent      | 2,000 characters                                                                               | Usually a small form or JSON                            |
+| A URL                   | 300 characters in the list, 2,000 with `requestId`; a longer one ends in `… (5188 characters)` | An inline `data:` image can be megabytes long           |
+| Reply buffer (Chrome's) | 10 MB per tab, at most 5 MB per reply                                                          | Set in `cdp.ts` for auto-wait; shared, not changed      |
 
 **When a reply is not available**, the details still show the status and headers, and say why: still loading, no reply (with the failure reason), too large to keep (over 5 MB), no content (a 204 or a redirect), or no longer kept by Chrome. A binary reply, such as an image, is noted with its size instead of shown. Replies do not survive the tab moving to another page, even on the same site: Chrome lets them go with the page (seen in Chrome). Repeating the action brings a new copy, when repeating it is safe.
 

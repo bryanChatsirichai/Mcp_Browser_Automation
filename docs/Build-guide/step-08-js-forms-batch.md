@@ -68,7 +68,7 @@ Arguments: `actions`, 1 to 20 items of `{ name, input }`. The relay runs it; the
 
 **8.7 Check the whole list first.** For each item: keep the part of `name` after the last `__` (clients may send `mcp__browser__navigate`), look it up in `TOOLS`, and parse `input` with that tool's own schema. Refuse `browser_batch` (nesting), `javascript_tool`, and `navigate` without `tabId`. Collect every problem as `step N (name): reason`; if there is any, run nothing and return them all as one error.
 
-The per-step parse matters: the SDK checks only the batch's own schema, and the extension trusts that arguments were checked. `checkToolCall` skips its tab and site guard when `tabId` is not a number.
+The per-step parse matters: the SDK checks only the batch's own schema, and the extension trusts that arguments were checked. The exception is `tabId`, which `checkToolCall` checks itself.
 
 **8.8 Run each step as an ordinary call.** `runBatch` calls `runToolCall` for each step, so every step gets the extension's guard, fencing, its own image part and its own 120 s limit. Before each step's content, add a `Step N: tool` text part. Stop at the first error with `Stopped at step N: M of T steps were not run.`, or `Stopped at step N, the last step.`; earlier results stay in the result, which is an error.
 

@@ -71,7 +71,7 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 
 More are planned (find, file uploads and downloads). See [docs/Status/tool-roadmap.md](docs/Status/tool-roadmap.md).
 
-**Known issue:** a tab opened by a page's `window.open` is not listed in the action's `newTabs`; `tabs_list` finds it. Details: [docs/Status/README.md](docs/Status/README.md).
+**Limit:** a pop-up window, such as "Sign in with Google", opens outside the agent's tab group. The agent cannot use it; it is told that one opened and to ask you to complete it. Details: [auto-wait.md](docs/Status/How-it-works/auto-wait.md#8-limits).
 
 ## Setup
 
