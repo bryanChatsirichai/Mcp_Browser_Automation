@@ -19,6 +19,7 @@ export type ToolName =
   | "read_page"
   | "computer"
   | "form_input"
+  | "file_upload"
   | "javascript_tool"
   | "handle_dialog"
   | "read_console_messages"
@@ -150,6 +151,12 @@ export interface FormInputArgs {
   ref: string;
   /** Checkbox and radio: a boolean. Select: an option's value or text, an array for a multi-select. Others: the value string. */
   value: string | number | boolean | string[];
+}
+
+export interface FileUploadArgs {
+  tabId: number;
+  /** A ref from read_page naming an upload button or box. */
+  ref: string;
 }
 
 export interface JavascriptToolArgs {

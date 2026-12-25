@@ -2,7 +2,8 @@
 // page's DOM but not its globals, so the page's scripts can neither see nor change what runs
 // there. Puppeteer and Playwright run their internal scripts the same way.
 //
-// Used by wait-for.ts for wait_for's probe. Design: docs/Status/How-it-works/auto-wait.md.
+// Used by wait-for.ts for wait_for's probe (design: docs/Status/How-it-works/auto-wait.md) and by
+// input/file-upload.ts for its file window.
 //
 // Chrome keeps one world per name (Blink's EnsureInspectorIsolatedWorldWithName), so
 // Page.createIsolatedWorld returns the same world on every call, in the document the tab shows
@@ -34,12 +35,7 @@ export async function callInWorld(
   ...args: unknown[]
 ): Promise<unknown> {
   await checkTabUrl(tabId, policy);
-  const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
-  const { executionContextId } = await sendCdpCommand(
-    tabId,
-    "Page.createIsolatedWorld",
-    { frameId: frameTree.frame.id, worldName: WORLD_NAME },
-  );
+  const executionContextId = await isolatedWorld(tabId);
   const { result, exceptionDetails } = await sendCdpCommand(
     tabId,
     "Runtime.callFunctionOn",
@@ -61,6 +57,17 @@ export async function callInWorld(
   }
   await checkTabUrl(tabId, policy);
   return result.value;
+}
+
+/** The execution context id of the extension's world in the document the tab shows now. */
+export async function isolatedWorld(tabId: number): Promise<number> {
+  const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
+  const { executionContextId } = await sendCdpCommand(
+    tabId,
+    "Page.createIsolatedWorld",
+    { frameId: frameTree.frame.id, worldName: WORLD_NAME },
+  );
+  return executionContextId;
 }
 
 /** Checks the tab's URL against the policy, as checkToolCall does. */

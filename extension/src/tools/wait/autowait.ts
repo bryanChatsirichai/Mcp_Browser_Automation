@@ -66,6 +66,7 @@ const WAITS_AFTER: Record<string, "action" | "typing"> = {
   "computer type_text": "typing",
   "computer press_key": "typing",
   form_input: "action",
+  file_upload: "action",
   handle_dialog: "action",
   javascript_tool: "action",
   navigate: "action",
@@ -115,7 +116,12 @@ export async function withAutoWait(
     const data = await run();
     watch.requests.countUntil(Date.now() + REQUEST_WINDOW_MS);
     // navigate already waited 30 s for its page; a page that slow is reported as stillLoading.
-    if ((data as { stillLoading?: boolean }).stillLoading) {
+    const { stillLoading, status } = data as {
+      stillLoading?: boolean;
+      status?: string;
+    };
+    // file_upload still waiting for the user has changed nothing on the page yet.
+    if (stillLoading || status === "waiting") {
       return data;
     }
     const policy = await loadSettings();
@@ -128,8 +134,12 @@ export async function withAutoWait(
       deadline,
     );
     const result: Record<string, unknown> = { ...data };
+    // Added to a note of the action's own, such as file_upload's.
+    const addNote = (text: string) => {
+      result.note = result.note ? `${String(result.note)} ${text}` : text;
+    };
     if (note) {
-      result.note = note;
+      addNote(note);
     }
     if (busy) {
       result.pageBusy = true;
@@ -149,7 +159,7 @@ export async function withAutoWait(
       if (watch.pageOpened > opened.length) {
         const popup = await popupNote(watch.newTabIds);
         if (popup) {
-          result.note = note ? `${note} ${popup}` : popup;
+          addNote(popup);
         }
       }
     }
