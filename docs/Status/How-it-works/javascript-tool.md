@@ -4,7 +4,7 @@
 
 Code: `runJavaScript` in [javascript.ts](../../../extension/src/tools/page/javascript.ts), the `javascript_tool` handler in [tools.ts](../../../extension/src/tools/tools.ts), and the definition the model sees in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts). Whether the code may run at all, and the window where the user allows it: [javascript-approval.md](javascript-approval.md).
 
-**Status:** done, checked in Chrome on 2026-12-01 ([results](#7-browser-checks)).
+**Status:** built, checked in Chrome on 2026-12-01 ([results](#7-browser-checks)).
 
 ## The idea in four lines
 
@@ -12,17 +12,6 @@ Code: `runJavaScript` in [javascript.ts](../../../extension/src/tools/page/javas
 2. **Run it:** the extension runs the code in the page through CDP `Runtime.evaluate`.
 3. **Return the result:** the value of the last expression comes back as text.
 4. **Stay safe:** it is the most powerful tool here, so it has a time limit, and a setting that turns it off or asks the user before each run.
-
-Contents:
-
-1. [Example](#1-example)
-2. [What it is for](#2-what-it-is-for)
-3. [How it runs](#3-how-it-runs)
-4. [Time limits](#4-time-limits)
-5. [Results and errors](#5-results-and-errors)
-6. [Security](#6-security)
-7. [Browser checks](#7-browser-checks)
-8. [Background: evaluate vs callFunctionOn](#8-background-evaluate-vs-callfunctionon)
 
 ## 1. Example
 
@@ -63,19 +52,7 @@ The fallback when the other tools are not enough:
 
 Prefer the other tools when they work: they act like a real user, so the page sees the events a user would send.
 
-### How the agent picks it and writes the code
-
-Nothing in this project writes the code or chooses the tool. Three things guide the model:
-
-| What                                                                      | Tells the model                                                                                                                                                  |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The tool description in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts) | **When** to use `javascript_tool`: to pull out data or check page state, not to click or type.                                                                   |
-| The model's own knowledge                                                 | **How** to write the JavaScript.                                                                                                                                 |
-| What it has already seen of the page                                      | **What** to target: `read_page`, `get_page_text` and screenshots show it the page's buttons, class names and text, so it can aim code at them, such as `.price`. |
-
-If the code fails or returns the wrong thing, the error or result tells the model what went wrong, and it fixes the code and runs it again. Code written without reading the page first often guesses a selector that does not exist.
-
-To change when or how the model uses the tool, change the tool description.
+The tool description in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts) is what tells the model when to use it; change that to change how it is used.
 
 ## 3. How it runs
 
@@ -95,41 +72,13 @@ model ◄── relay ◄── extension ◄── result ───┘
 | `returnByValue: true` | Returns the value as JSON, not a handle to an object in the page.     |
 | `userGesture: true`   | Lets code do things that need a user action, such as opening a popup. |
 
-`returnByValue` and the `exceptionDetails` check work as in `setFormValue` in [refs.ts](../../../extension/src/tools/page/refs.ts).
+**REPL mode** is how the DevTools console runs code: `await` works on the top line, the value of the last expression is returned, and `let x` can be declared again, which matters because the model often sends similar code twice in one tab.
 
-### REPL mode
-
-REPL means Read–Eval–Print Loop: type a line, it runs, the result is printed. The DevTools console is one. `replMode: true` makes `Runtime.evaluate` act like it.
-
-```js
-let x = 1;
-await fetch("/api/me");
-x + 1;
-```
-
-|                              | Normal (`replMode: false`) | Console-style (`replMode: true`) |
-| ---------------------------- | -------------------------- | -------------------------------- |
-| `await` on the top line      | ❌ syntax error            | ✅ works                         |
-| Run it again (`let x` twice) | ❌ "x already declared"    | ✅ works                         |
-| Result                       | —                          | `2`                              |
-
-The second row matters because the model often sends similar code more than once in the same tab.
-
-### return
-
-Models often write `return x`, which is a syntax error at the top level. When the error says "Illegal return", the code is run again inside `(async () => { ... })()` with `replMode` off.
+**`return`.** Models often write `return x`, which is a syntax error at the top level. When the error says "Illegal return", the code is run again inside `(async () => { ... })()` with `replMode` off.
 
 ## 4. Time limits
 
-CDP sets no time limit by default. The limit is this project's choice.
-
-| Limit                     | Where                                                                                  | Value |
-| ------------------------- | -------------------------------------------------------------------------------------- | ----- |
-| `javascript_tool`         | `JS_TIME_LIMIT_MS` in [javascript.ts](../../../extension/src/tools/page/javascript.ts) | 45 s  |
-| One call in the extension | `CALL_BUDGET_MS` in [connection/calls.ts](../../../extension/src/connection/calls.ts)  | 120 s |
-| One call in the relay     | `CALL_TIMEOUT_MS` in [relay/ext/calls.ts](../../../relay/ext/calls.ts)                 | 180 s |
-
-45 s stays well under the call limits, so the model gets a clear timeout message, not a general `TIMEOUT`.
+A run ends after 45 s (`JS_TIME_LIMIT_MS`), well under the 120 s of one call, so the model gets a clear message.
 
 A script can get stuck in two ways, and each needs a different fix, so both are used:
 
@@ -163,9 +112,7 @@ There is no `offset` input, unlike `get_page_text`: the model writes the code, s
 
 Every other tool does what a user could do by hand. This one runs any code the model writes, **as the user**, on any site the policy allows. It can read anything the user is signed in to and send requests as them.
 
-### The JavaScript setting
-
-A setting in the extension popup decides whether the code runs, **Run code on websites**: **Never**, **Ask me first** (the default: a window shows the site and the code, and nothing runs until the user presses **Allow once**) or **Always allow**. How it works, and its checks: [javascript-approval.md](javascript-approval.md).
+**The main control is the popup setting "Run code on websites":** Never, Ask me first (the default) or Always allow; see [javascript-approval.md](javascript-approval.md).
 
 ### What else limits it
 
@@ -176,7 +123,7 @@ A setting in the extension popup decides whether the code runs, **Run code on we
 ### What does not limit it
 
 - **Where the code sends the tab.** The URL check runs before each call, so code can navigate to a blocked site (`location.href = ...`); only the _next_ call is refused. A link click with `computer` has the same gap.
-- **What allowed code does.** After an Allow, or under "Always allow", the code can do anything the page can on that site. If a page tricks the model, for example with hidden instructions in its text, this tool turns that into real actions. [05-security.md](../../Architecture/05-security.md) says the same.
+- **What allowed code does.** After an Allow, or under "Always allow", the code can do anything the page can on that site. If a page tricks the model, for example with hidden instructions in its text, this tool turns that into real actions.
 - **Other programs on the computer, under "Always allow".** The relay does not check who calls it yet (step 12), so any local program that reaches it can run code. Under "Ask me first" the window still asks.
 
 ## 7. Browser checks
@@ -201,32 +148,6 @@ Run in Chrome on 2026-12-01 on [test/pages/test_ref.html](../../../test/pages/te
 
 The JavaScript setting and the approval window have their own checks: [javascript-approval.md](javascript-approval.md#9-checks).
 
-## 8. Background: evaluate vs callFunctionOn
+## 8. Why the other tools use `callFunctionOn`
 
-The extension already runs JavaScript in pages, for `form_input` and clicks by ref, but with a different CDP command:
-
-- **`Runtime.evaluate`** runs code on the whole page, as if typed into the console.
-- **`Runtime.callFunctionOn`** runs a function on one specific element.
-
-|                     | `evaluate`                     | `callFunctionOn`                                                |
-| ------------------- | ------------------------------ | --------------------------------------------------------------- |
-| You give            | Code as text                   | A function, an element (`objectId`) and the input (`arguments`) |
-| `this`              | Nothing useful                 | The element                                                     |
-| Who writes the code | The model (`javascript_tool`)  | Us (`form_input`, clicks by ref)                                |
-| Risk                | High: anything the page can do | Low: only what our function does                                |
-
-```ts
-// evaluate: run this code
-Runtime.evaluate({ expression: "document.title" }); // → "My page"
-
-// callFunctionOn: run this function on this element
-Runtime.callFunctionOn({
-  objectId, // which element
-  functionDeclaration: "function (v) { this.checked = v; }", // what to do
-  arguments: [{ value: true }], // the input
-}); // → that checkbox is ticked
-```
-
-**`this` comes from `objectId`.** Our code never sets `this`. Chrome runs the function with `this` set to the element `objectId` names, like JavaScript's `check.call(box)`. Same element, two names: `objectId` outside the page, `this` inside the function. In this project, `withRef` in [refs.ts](../../../extension/src/tools/page/refs.ts) turns a ref from `read_page` into an `objectId`, checks the element is still on the page, and releases the handle afterwards.
-
-**Input goes in `arguments`, not the code.** With `evaluate`, a value has to be pasted into the code text, and a value such as `'); doSomethingBad(); ('` can break out and run as code. `callFunctionOn` keeps the two apart, so our own functions always take values through `arguments`.
+The extension's own page code, such as `form_input`'s, runs through `Runtime.callFunctionOn` instead. It calls a fixed function on one element and takes its input as separate `arguments`. With `evaluate`, a value would have to be pasted into the code, where a value such as `'); doSomethingBad(); ('` could break out and run.

@@ -2,7 +2,7 @@
 
 [`javascript_tool`](javascript-tool.md) runs code the agent writes inside a page, as the user, with the user's logins. A setting in the extension popup decides whether that code runs. In its default mode the user approves each run in a window that shows the site and the exact code.
 
-Code: the setting (`javascriptMode`) in [settings.ts](../../../extension/src/shared/settings.ts) and the popup ([popup.ts](../../../extension/src/popup/popup.ts), [popup.html](../../../extension/pages/popup.html)); `checkToolCall` and `askBeforeRunning` in [tools.ts](../../../extension/src/tools/tools.ts); the window in [approval/](../../../extension/src/approval/): [window.ts](../../../extension/src/approval/window.ts) opens it, [approval.ts](../../../extension/src/approval/approval.ts) keeps the waiting requests and the refusal messages (pure), and [page.ts](../../../extension/src/approval/page.ts) with [approve.html](../../../extension/pages/approve.html) is its page. Tests: [test/approval.test.ts](../../../test/approval.test.ts), [settings.test.ts](../../../test/settings.test.ts), [popup-view.test.ts](../../../test/popup-view.test.ts). Test page: section 7 of [test_dynamic.html](../../../test/pages/test_dynamic.html).
+Code: the window in [approval/](../../../extension/src/approval/) (`window.ts` opens it, `approval.ts` keeps the waiting requests, `page.ts` is its page), `checkToolCall` and `askBeforeRunning` in [tools.ts](../../../extension/src/tools/tools.ts), and `javascriptMode` in [settings.ts](../../../extension/src/shared/settings.ts). Tests: `approval`, `settings`, `popup-view`.
 
 **Status:** built, checked in Chrome on 2026-12-07 ([results](#9-checks)).
 
@@ -12,18 +12,6 @@ Code: the setting (`javascriptMode`) in [settings.ts](../../../extension/src/sha
 2. **Ask:** with Ask me first, a window shows the site and the exact code, and nothing runs until the user presses **Allow once**.
 3. **Check again:** the wait can last a minute, so after Allow the call is checked again before the code runs.
 4. **Refuse clearly:** a refusal returns `JS_OFF` or `JS_DENIED` to the agent, and the code never reaches the page.
-
-Contents:
-
-1. [Why](#1-why)
-2. [The setting](#2-the-setting)
-3. [Flow of one call](#3-flow-of-one-call)
-4. [The approval window](#4-the-approval-window)
-5. [Checked again after Allow](#5-checked-again-after-allow)
-6. [What the agent sees](#6-what-the-agent-sees)
-7. [Limits](#7-limits)
-8. [Design choices](#8-design-choices)
-9. [Checks](#9-checks)
 
 ## 1. Why
 
@@ -55,7 +43,7 @@ The choice names also appear in the `JS_OFF` message and the tool description, s
 
 ```text
 relay ─► calls.ts ─► runTool
-                       checkToolCall            Off → JS_OFF; also tab group, open dialog, site policy
+                       checkToolCall            Never → JS_OFF; also tab group, open dialog, site policy
                        "ask"? ─► askBeforeRunning
                                    approval window, wait up to 60 s
                                    Allow ─► checkToolCall again ─► same site as shown?
@@ -87,7 +75,7 @@ The wait can last a minute, so after Allow `askBeforeRunning` runs `checkToolCal
 
 | Changed during the wait                                              | Result                                                  |
 | -------------------------------------------------------------------- | ------------------------------------------------------- |
-| The setting is now Off                                               | `JS_OFF`                                                |
+| The setting is now Never                                             | `JS_OFF`                                                |
 | The tab was closed or left the group                                 | `NOT_IN_GROUP`                                          |
 | A dialog opened on the page                                          | `DIALOG_OPEN`                                           |
 | The page is now on a blocked site                                    | `BLOCKED`                                               |
@@ -114,14 +102,6 @@ The site is the URL's origin, which decides whose cookies and login the code run
 
 ## 8. Design choices
 
-### Rules it keeps
-
-- Nothing but the user can press Allow: not the page, not the agent's tools, not a key the user was already pressing.
-- Code approved for one site never runs on another.
-- The window shows exactly the code that runs, as text.
-
-### Approaches considered
-
 | Approach                                                    | Trade-off                                                                                                                                            | Used |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
 | Approval window in Chrome                                   | Follows the setting on every call and stops every client; all inside this project. The user has to look at Chrome to answer.                         | Yes  |
@@ -139,8 +119,6 @@ Claude Code asks, or not, according to its own permission mode, before the call 
 - **What allowed code does.** After an Allow the code can do anything the page can on that site, including requests the site policy does not check.
 
 ## 9. Checks
-
-Unit tests in [test/approval.test.ts](../../../test/approval.test.ts): the first answer wins and a later one is ignored, a timeout answers `timeout`, each refusal's message, and the same-site check. [settings.test.ts](../../../test/settings.test.ts): the default is "ask" and changing it does not reconnect. [popup-view.test.ts](../../../test/popup-view.test.ts): the popup's summary text.
 
 Run in Chrome on 2026-12-07 on section 7 of [test/pages/test_dynamic.html](../../../test/pages/test_dynamic.html), served from `http://localhost:8000`, through Claude Code:
 
