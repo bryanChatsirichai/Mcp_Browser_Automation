@@ -4,9 +4,7 @@
 
 **Builds on.** Step 8, and auto-wait's network events: `Network.enable` at attach and the `chrome.debugger.onEvent` listener in `cdp.ts`. Independent of step 9.
 
-**Built:** all of it, checked in Chrome on 2026-12-12. Dialogs (10.5) are described in [dialogs.md](../Status/How-it-works/dialogs.md), the two tools in [inspect.md](../Status/How-it-works/inspect.md).
-
-**Design:** [inspect.md](../Status/How-it-works/inspect.md): the tools' arguments, sizes, limits and safety.
+**Built:** all of it, checked in Chrome on 2026-12-12. The two tools' arguments, sizes, limits and safety are in [inspect.md](../Status/How-it-works/inspect.md); dialogs (10.5) in [dialogs.md](../Status/How-it-works/dialogs.md).
 
 ## Files
 
