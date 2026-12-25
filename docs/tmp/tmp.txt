@@ -1,9 +1,26 @@
-WHERE I LEFT OFF  (2026-12-18)
+WHERE I LEFT OFF  (2026-12-25)
 ==============================
-Branch: fix/handle-dialog-hang, from main. Pull request #9, not merged yet.
-The inspect tools and the code cleanup are merged into main.
+Branch: fix/new-tabs-and-popups, from main. Pushed, no pull request yet.
+The handle_dialog fix (#9), the inspect tools and the code cleanup are merged into main.
 
-ON THIS BRANCH: the handle_dialog fix.
+ON THIS BRANCH: four fixes and the doc updates.
+  1  newTabs missed tabs opened while the agent's tab was behind another one, by window.open or by
+     a link. Chrome names the tab in FRONT as the opener, not the one that opened the new tab.
+     Now every tab that opens in the group during the action is listed (autowait.ts)
+  2  read_network_requests cuts long URLs: 300 characters in the list, 2,000 for one request
+     (network-log.ts, inspect.ts)
+  3  The extension itself refuses a tool with a missing or malformed tabId (tools.ts; was B8)
+  4  A pop-up WINDOW, such as "Sign in with Google", opens outside the tab group. The agent still
+     cannot use it, but the result now names its site and says to ask me (autowait.ts)
+  Checked  137 unit tests pass (9 new, tool-guard.test.ts is a new file); all checks pass in a
+           throwaway headless Chrome. 1, 2 and 4 pass again in my own Chrome
+
+CHECKED 2026-12-25, before those fixes, after a new build, extension reload and relay restart:
+  In Chrome, in an incognito window: pop-ups, navigate (also with no tab group), back and forward,
+  blocked sites, clicks, typing, forms, a batch, wait_for, the console and the request list all
+  pass. Details: docs/Status/README.md
+
+LAST MERGED: the handle_dialog fix.
   Problem  the tool hung for 120 s and never answered the pop-up: auto-wait asked the page a
            question first and waited, but a page with a pop-up is frozen and cannot reply
   Fix      auto-wait still asks, but no longer waits for the reply
@@ -15,20 +32,15 @@ ON THIS BRANCH: the handle_dialog fix.
 
 TO DO NEXT
 ----------
-1. Merge pull request #9, then npm run build, reload the extension and restart the relay
-2. Decide on the open bugs below
+1. Open a pull request for this branch and merge it
+2. Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
 3. Pick the next tool
 
 
 OPEN BUGS  (fix only if the user agrees)
 ----------------------------------------
-1  newTabs misses tabs opened with window.open: the tab opens and joins the group, but the
-   result does not list it ("window.open the form" on test_dynamic.html, section 5).
-   Cause not known: either Chrome leaves openerTabId unset, or the tab joins the group after the
-   click returns. To find out, add the new tab's openerTabId and groupId to the result in
-   autowait.ts (onCreated) for one run, then take it out again.
-2  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered.
-3  CSS :hover styles do not show in the agent's tab.
+1  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered.
+2  CSS :hover styles do not show in the agent's tab.
 
 
 SMALL CHANGES TO DECIDE  (found in reviews, none done)
@@ -40,8 +52,6 @@ B4  The read_network_requests description is long (about 1,300 characters)
 B5  A call that times out keeps acting on the tab while the next call starts
 B6  Element refs are never freed when a tab closes
 B7  Two errors in tabs.ts reach the model as plain ERROR, with no specific code
-B8  The tab and site checks are skipped when tabId is not a number; safe only while every tab
-    tool's schema requires one (see 05-security.md)
 
 
 NEXT TOOLS  (suggested order, not agreed yet)
@@ -59,16 +69,14 @@ Details: docs/Status/tool-roadmap.md (still in the older order)
 
 NOT CHECKED YET
 ---------------
-- javascript_tool's approval window and the popup since the cleanup (need a person)
+- javascript_tool's approval window and the popup since the cleanup (need a person).
+  On 2026-12-25 javascript_tool ran, but the setting was "Always allow", so no window opened
 - A pop-up already open before the extension attached, or when its worker restarts
 - That Runtime is off after each console read (needs the extension's own console)
 - A request answered from the memory cache, in Chrome (unit-tested only)
 - Whether Claude Code limits how long one call may take (a 20-step batch)
 - Memory use over a long session
-- The "Not run" list in docs/Status/README.md (steps 2 to 6)
-
-Doc to correct: tool-roadmap.md, "Actions: report new tabs", says "Not yet checked in Chrome" and
-lists window.open as working (see open bug 1).
+- The "Not run" list in docs/Status/README.md (shorter since 2026-12-25)
 
 
 HOW TO RUN
@@ -76,5 +84,6 @@ HOW TO RUN
 1. npm run build, then reload Browser Bridge in chrome://extensions
 2. npm run relay
 3. /mcp in Claude Code and reconnect, or new tools do not show up
+   If the popup is set to incognito, also turn on "Allow in Incognito" in chrome://extensions
 4. Test pages: node test/server.ts, then http://127.0.0.1:8123/test_dynamic.html
    (also test_network.html and test_form.html)

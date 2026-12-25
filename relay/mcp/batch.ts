@@ -177,8 +177,8 @@ function checkActions(actions: BatchAction[]): {
       problems.push(`${label}: unknown tool.`);
       continue;
     }
-    // The SDK validates only the batch's own schema, and the extension trusts that arguments were
-    // checked: its tab and site guard is skipped when tabId is not a number. So check each step here.
+    // The SDK validates only the batch's own schema, and the extension trusts that most arguments were
+    // checked, so check each step here.
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {

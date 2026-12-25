@@ -77,7 +77,7 @@ Batch refused; no step was run:
 - step 4 (javascript_tool): cannot run inside browser_batch; call it on its own.
 ```
 
-The per-step parse matters. The MCP SDK checks only the batch's own schema (a list of `{ name, input }`), and the extension trusts that arguments were checked: its tab and site guard, `checkToolCall`, is skipped when `tabId` is not a number.
+The per-step parse matters. The MCP SDK checks only the batch's own schema (a list of `{ name, input }`), and the extension trusts that arguments were checked. The exception is `tabId`: its tab and site guard, `checkToolCall`, refuses a missing or malformed one itself.
 
 ### Run the steps
 

@@ -16,10 +16,11 @@
 // blocked site or a failed probe: auto-wait is best effort, so the action's result always comes
 // back, with a note when the page was still busy, and pageBusy when a load or a request was
 // still open, which makes a batch stop there (relay/mcp/batch.ts).
-// The result also lists, as newTabs, the group's tabs the action opened (a target="_blank" link,
-// window.open), since its own tab may show no change.
+// The result also lists, as newTabs, the tabs that opened in the group meanwhile (a target="_blank"
+// link, window.open), since the action's own tab may show no change. A pop-up window, such as a
+// login, opens outside the group, so the result only says that it is there, for the user.
 
-import { isAttached, sendCdpCommand } from "../../cdp/cdp.js";
+import { isAttached, sendCdpCommand, tapEvents } from "../../cdp/cdp.js";
 import { dialogSince } from "../../cdp/dialogs.js";
 import { watchRequests } from "../../cdp/requests.js";
 import type { RequestWatch } from "../../cdp/requests.js";
@@ -28,7 +29,7 @@ import { ToolError } from "../../shared/errors.js";
 import { log } from "../../shared/log.js";
 import { loadSettings } from "../../shared/settings.js";
 import { sleep } from "../../shared/sleep.js";
-import { groupTabs, tabContext } from "../tabs/tabs.js";
+import { currentUrl, groupTabs, tabContext } from "../tabs/tabs.js";
 import { countChanges } from "./wait-for.js";
 
 /** How long to give the page to start reacting before checking that it is quiet. */
@@ -77,8 +78,10 @@ interface Watch {
   requests: RequestWatch;
   /** Undefined until the page replies; its requests are not waited for until then. */
   mainFrameId?: string;
-  /** Tabs opened from the watched tab, in the order they opened. */
+  /** Tabs opened since the watch began, in any group, in the order they opened. */
   newTabIds: number[];
+  /** How many tabs and windows the watched tab's page has opened, as Chrome reports them. */
+  pageOpened: number;
   stop: () => void;
 }
 
@@ -132,7 +135,8 @@ export async function withAutoWait(
       result.pageBusy = true;
     }
     // Listed after the wait, so their URLs have had time to arrive. Chrome adds a tab opened
-    // from a group tab to the group; one outside it could not be used, so it is left out.
+    // from a group tab to the group. One outside it is left out: it is the user's, or a pop-up
+    // window, and could not be used.
     if (watch.newTabIds.length > 0) {
       const opened = (await groupTabs()).filter(
         (tab) => tab.id !== undefined && watch.newTabIds.includes(tab.id),
@@ -140,11 +144,41 @@ export async function withAutoWait(
       if (opened.length > 0) {
         result.newTabs = (await tabContext(opened)).availableTabs;
       }
+      // Only when the page opened more than reached the group: otherwise a pop-up outside it is
+      // one the user opened meanwhile, which is not the agent's business.
+      if (watch.pageOpened > opened.length) {
+        const popup = await popupNote(watch.newTabIds);
+        if (popup) {
+          result.note = note ? `${note} ${popup}` : popup;
+        }
+      }
     }
     return result;
   } finally {
     watch.stop();
   }
+}
+
+/** The note for the first of these tabs that is in a pop-up window; undefined when none is. */
+async function popupNote(tabIds: number[]): Promise<string | undefined> {
+  for (const id of tabIds) {
+    try {
+      const tab = await chrome.tabs.get(id);
+      if ((await chrome.windows.get(tab.windowId)).type === "popup") {
+        // The site only: a login's full address can carry tokens.
+        const url = currentUrl(tab);
+        const host = url && new URL(url).host;
+        return (
+          `A pop-up window opened${host ? ` (${host})` : ""}. It is outside the tab group, so you cannot see or ` +
+          "use it. If the task needs it, such as a login or payment, ask the user to complete it, then look " +
+          "at this page again."
+        );
+      }
+    } catch {
+      // Closed again already, so there is nothing left for the user to do in it.
+    }
+  }
+  return undefined;
 }
 
 function watchTab(tabId: number): Watch {
@@ -154,17 +188,26 @@ function watchTab(tabId: number): Watch {
     }
   };
   const onCreated = (tab: chrome.tabs.Tab) => {
-    if (tab.openerTabId === tabId && tab.id !== undefined) {
+    // Not checked against openerTabId: Chrome sets it to the tab in front, which is another one
+    // whenever the agent's tab is behind it. The group is checked once the wait ends.
+    if (tab.id !== undefined) {
       watch.newTabIds.push(tab.id);
     }
   };
+  const untap = tapEvents(tabId, (method) => {
+    if (method === "Page.windowOpen") {
+      watch.pageOpened++;
+    }
+  });
   const watch: Watch = {
     loading: false,
     // Created before the action, so a dialog the action itself opens counts.
     dialogOpened: dialogSince(tabId),
     requests: watchRequests(tabId),
     newTabIds: [],
+    pageOpened: 0,
     stop: () => {
+      untap();
       chrome.tabs.onUpdated.removeListener(onUpdated);
       chrome.tabs.onCreated.removeListener(onCreated);
       watch.requests.stop();

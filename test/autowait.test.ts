@@ -1,5 +1,6 @@
-// withAutoWait and handle_dialog with a stand-in for `chrome`. It copies the one behaviour they
-// depend on here: a page that is paused by a dialog, or loading, does not reply.
+// withAutoWait and handle_dialog with a stand-in for `chrome`. It copies the behaviour they depend
+// on here: a page that is paused by a dialog, or loading, does not reply, and a new tab's opener is
+// the tab in front, not the one that opened it.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,6 +16,12 @@ const PAGE_REPLIES: Record<string, object> = {
 const noEvents = { addListener() {}, removeListener() {} };
 let sendEvent!: (tab: object, method: string, params: object) => void;
 let updateTab!: (tabId: number, change: object) => void;
+let createTab!: (tab: object) => void;
+/** The tabs in the agent's group. */
+const group = [{ id: TAB, title: "Shop", url: "https://example.com/" }];
+/** Tabs in pop-up windows, outside the group. */
+const popups = new Map<number, object>();
+const POPUP_WINDOW = 50;
 let unpause!: () => void;
 const unpaused = new Promise<void>((resolve) => (unpause = resolve));
 let requestDone = false;
@@ -60,9 +67,18 @@ Object.assign(globalThis, {
         ...noEvents,
         addListener: (listener: typeof updateTab) => (updateTab = listener),
       },
-      onCreated: noEvents,
-      get: async () => ({ url: "https://example.com/" }),
-      query: async () => [{ id: TAB, url: "https://example.com/" }],
+      onCreated: {
+        ...noEvents,
+        addListener: (listener: typeof createTab) => (createTab = listener),
+      },
+      get: async (id: number) =>
+        popups.get(id) ?? { url: "https://example.com/", windowId: 1 },
+      query: async () => group,
+    },
+    windows: {
+      get: async (id: number) => ({
+        type: id === POPUP_WINDOW ? "popup" : "normal",
+      }),
     },
     tabGroups: { query: async () => [{ id: 1 }] },
     storage: {
@@ -127,4 +143,92 @@ test("handle_dialog sends a prompt's pre-filled text unless the model gives its 
   };
   assert.equal(await answerPrompt({}), "report.pdf");
   assert.equal(await answerPrompt({ promptText: "" }), "");
+});
+
+test("newTabs lists the group's new tabs, even when Chrome names another tab as their opener", async () => {
+  const call = withAutoWait(
+    "computer",
+    { action: "left_click", tabId: TAB },
+    Date.now() + 30_000,
+    async () => {
+      const opened = { id: 2, title: "Help", url: "https://example.com/help" };
+      group.push(opened);
+      createTab({ ...opened, openerTabId: 99 });
+      // One of the user's own, outside the group.
+      createTab({ id: 3, openerTabId: TAB });
+      return {};
+    },
+  );
+  assert.deepEqual(await call, {
+    newTabs: [{ tabId: 2, title: "Help", url: "https://example.com/help" }],
+  });
+});
+
+/** Chrome's event when the acting tab's page opens a window or a tab. */
+const pageOpens = (url: string) =>
+  sendEvent({ tabId: TAB }, "Page.windowOpen", { url });
+const openPopup = (id: number, url: string) => {
+  const tab = { id, url, windowId: POPUP_WINDOW };
+  popups.set(id, tab);
+  createTab(tab);
+};
+const LOGIN = "https://accounts.google.com/signin?client_id=abc";
+const POPUP_NOTE =
+  "A pop-up window opened (accounts.google.com). It is outside the tab group, so you cannot see or " +
+  "use it. If the task needs it, such as a login or payment, ask the user to complete it, then look " +
+  "at this page again.";
+
+test("a pop-up window the page opens is reported in the note, by site only", async () => {
+  const call = withAutoWait(
+    "computer",
+    { action: "left_click", tabId: TAB },
+    Date.now() + 30_000,
+    async () => {
+      // Opened blank and sent on afterwards, as login buttons often do.
+      pageOpens("about:blank");
+      openPopup(4, LOGIN);
+      return {};
+    },
+  );
+  assert.deepEqual(await call, { note: POPUP_NOTE });
+});
+
+test("a pop-up's note is added to the note of a page that is still busy", async () => {
+  const call = withAutoWait(
+    "computer",
+    { action: "left_click", tabId: TAB },
+    Date.now() + 1_500, // auto-wait stops 1 s before it
+    async () => {
+      updateTab(TAB, { status: "loading" });
+      pageOpens(LOGIN);
+      openPopup(5, LOGIN);
+      return {};
+    },
+  );
+  const { note } = (await call) as { note: string };
+  assert.match(note, /^The page was still loading/);
+  assert.ok(note.endsWith(` ${POPUP_NOTE}`), note);
+});
+
+test("a pop-up the user opens while the page opens a tab is not mentioned", async () => {
+  const call = withAutoWait(
+    "computer",
+    { action: "left_click", tabId: TAB },
+    Date.now() + 30_000,
+    async () => {
+      const opened = {
+        id: 6,
+        title: "Terms",
+        url: "https://example.com/terms",
+      };
+      pageOpens(opened.url);
+      group.push(opened);
+      createTab(opened);
+      openPopup(7, "https://bank.example/login");
+      return {};
+    },
+  );
+  assert.deepEqual(await call, {
+    newTabs: [{ tabId: 6, title: "Terms", url: "https://example.com/terms" }],
+  });
 });

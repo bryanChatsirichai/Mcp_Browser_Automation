@@ -65,7 +65,8 @@ Tests (they import the compiled `extension/dist/policy/policy.js`): web pages, l
 
 ```text
  navigate to a URL (not back or forward) ...... checkUrl(addScheme(url))
- no numeric tabId ............................. done
+ no tabId, and the tool works without one ..... done           (tabs_list, tab_open, navigate)
+ no numeric tabId ............................. BAD_ARGS
  tab not in the group ......................... NOT_IN_GROUP   (checkInGroup)
  tool is navigate or tab_close ................ done
  otherwise .................................... checkUrl on the tab's CURRENT URL

@@ -75,6 +75,9 @@
         >Open the form in a new tab</a
       >
       <button id="windowOpen">window.open the form</button>
+      <button id="popupOpen">Open the form in a pop-up window</button>
+      <button id="signIn">Sign in with a pop-up</button>
+      <span id="signInState">Not signed in.</span>
     </section>
 
     <section>
@@ -184,6 +187,26 @@
       on("windowOpen", () => {
         const opened = window.open("test_form.html");
         log(`window.open ${opened ? "opened" : "was blocked"}`);
+      });
+
+      on("popupOpen", () => {
+        const opened = window.open(
+          "test_form.html",
+          "popup",
+          "width=400,height=500",
+        );
+        log(`pop-up ${opened ? "opened" : "was blocked"}`);
+      });
+
+      // Like "Sign in with Google": the pop-up tells this page when the user has signed in.
+      on("signIn", () => {
+        window.open("test_signin.html", "signin", "width=400,height=300");
+      });
+      addEventListener("message", (event) => {
+        if (event.data === "signed in") {
+          document.getElementById("signInState").textContent =
+            "Welcome, Test User.";
+        }
       });
 
       on("alertNow", () => {

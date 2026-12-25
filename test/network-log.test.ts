@@ -10,6 +10,7 @@ import {
   recordFromCache,
   recordResponse,
   recordStart,
+  requestLine,
 } from "../extension/dist/cdp/network-log.js";
 
 // The list is kept per tab, so each test uses its own tab id. Events carry only the fields
@@ -198,4 +199,28 @@ test("network-log: says why a reply is missing", () => {
     reason(5),
     "no longer kept by Chrome; repeating the action brings a new copy, when that is safe",
   );
+});
+
+test("network-log: a long URL is cut after hiding, and longer for one request in full", () => {
+  const url = `https://a.com/x?token=abc&q=${"y".repeat(5_000)}`;
+  start(311, "long", "GET", url, "Fetch", 1);
+  const hide = (text: string) => text.replace("abc", "[hidden]");
+  const hidden = hide(url);
+  const [line] = listRequests(311, {}, hide).requests;
+  assert.equal(
+    line,
+    `#1 GET ${hidden.slice(0, 300)}… (${hidden.length} characters) → pending (fetch)`,
+  );
+  assert.equal(
+    requestLine(findRequest(311, 1)!, hide, 2_000),
+    `#1 GET ${hidden.slice(0, 2_000)}… (${hidden.length} characters) → pending (fetch)`,
+  );
+});
+
+test("network-log: a URL at the limit is shown whole", () => {
+  const url = "https://a.com/".padEnd(300, "x");
+  start(312, "fits", "GET", url, "Fetch", 1);
+  assert.deepEqual(listRequests(312, {}).requests, [
+    `#1 GET ${url} → pending (fetch)`,
+  ]);
 });
