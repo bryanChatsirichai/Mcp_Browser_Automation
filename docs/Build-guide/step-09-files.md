@@ -4,6 +4,8 @@
 
 **Builds on.** Step 8.
 
+**Built so far:** only `file_upload` with the user picking the file, which this page did not plan; see [file-upload.md](../Status/How-it-works/file-upload.md). Everything below is still to do.
+
 ## Why a side channel
 
 Large binaries sent over the WebSocket would block every other message, and returned inline they would bloat the model's context. So the extension uploads files to the relay over plain HTTP, the relay stores them on disk, and the tool result carries only a URL.
@@ -79,6 +81,8 @@ Also answer `OPTIONS /upload/...` with 204 and CORS headers (any origin; methods
 **9.9 Serving downloads without copying.** An internal action, `files` with action `path` and an id, returns `{ path, name }` for a download. The relay's `GET /files/dl/<id>` calls it through the WebSocket and streams the file straight from the browser's download folder. Do not list `path` in the tool's schema, and let it skip the call queue (step 3), since it touches no page.
 
 ### C. Uploading local files into a page, safely
+
+> This section is the second way to upload, where the user names the file. It will also need the user's Allow for every upload: see [file-upload.md](../Status/How-it-works/file-upload.md#8-not-built-the-user-names-the-file).
 
 **9.10 Setting a file input.** `file_upload` takes `tabId`, `ref` and `paths`. Find the file input: the ref's element, a label's control, or the first `input[type=file]` inside it. Set the files with `DOM.setFileInputFiles` on the element from `withRef`. Read back the chosen names and sizes, and warn when a size is 0: the browser accepts a path that does not exist and gives the page an empty file. The description must tell the model never to click the input, which opens a native picker.
 

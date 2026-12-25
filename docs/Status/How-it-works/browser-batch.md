@@ -65,7 +65,7 @@ Do not batch a step that depends on what an earlier step shows: the list is fixe
 For each item, in order, the relay:
 
 1. Keeps the part of `name` after the last `__`. Clients may send prefixed names such as `mcp__browser__navigate`; no tool name contains `__`.
-2. Refuses `browser_batch` (no nesting) and `javascript_tool` (see [Security](#5-security)).
+2. Refuses `browser_batch` (no nesting), `javascript_tool` (see [Security](#5-security)) and [`file_upload`](file-upload.md), which would hold up the later steps until the user picks a file.
 3. Finds the tool in `TOOLS` and parses `input` with that tool's own schema.
 4. Refuses `navigate` without `tabId`. On its own, `navigate` falls back to the group's first tab; inside a list that may be the wrong one.
 
@@ -125,7 +125,7 @@ The extension's only gain would be one hop per step, which is small next to the 
 | Date       | Check                                                                                                                                                                                           | Result                                                         |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | 2026-12-05 | `npm test` ([batch.test.ts](../../../test/batch.test.ts)): order and labels, prefixed name, image kept after its step, several problems listed with nothing run, stop at the first failing step | Pass                                                           |
-| 2026-12-05 | Relay with no browser: `tools/list`                                                                                                                                                             | Lists 10 tools, including `browser_batch`                      |
+| 2026-12-05 | Relay with no browser: `tools/list`                                                                                                                                                             | Lists `browser_batch`                                          |
 | 2026-12-05 | Relay with no browser: a step without `tabId` and a `javascript_tool` step                                                                                                                      | Both listed; nothing run                                       |
 | 2026-12-05 | Relay with no browser: a valid two-step batch                                                                                                                                                   | `Step 1` with `NO_EXTENSION`, then "1 of 2 steps were not run" |
 | 2026-12-05 | Relay with no browser: empty `actions`                                                                                                                                                          | Refused by the schema                                          |
@@ -143,4 +143,4 @@ The extension's only gain would be one hop per step, which is small next to the 
 
 - **Steps wait for the page.** Each action that changes the page waits until the page has finished reacting: page loads, data requests and changes ([auto-wait](auto-wait.md)). A step that leaves the page still loading or waiting for data stops the batch, as an error does; for a slower result the description tells the model to add `computer` `wait_for`.
 - **Other calls can run between steps** if the model sends calls in parallel; each step is its own call to the extension. The description tells the model not to.
-- **The client's own time limit:** a batch is one call to the client. Whether Claude Code limits how long one tool call may take is not checked; the worst case is 20 slow steps.
+- **The client's own time limit:** a batch is one call to the client. A batch of 70 s came back normally through Claude Code on 2026-12-25; longer is not tried, and some other clients end a call after 60 s. The worst case is 20 slow steps.
