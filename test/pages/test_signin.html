@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>pretend sign-in</title>
+  </head>
+  <body>
+    <!-- The pop-up opened by "Sign in with a pop-up" on test_dynamic.html. No real account. -->
+    <h1>Pretend sign-in</h1>
+    <button id="ok">Sign in as Test User</button>
+    <button id="cancel">Cancel</button>
+    <script>
+      document.getElementById("ok").addEventListener("click", () => {
+        opener.postMessage("signed in", "*");
+        close();
+      });
+      document
+        .getElementById("cancel")
+        .addEventListener("click", () => close());
+    </script>
+  </body>
+</html>
