@@ -27,10 +27,4 @@ Start with 1 and 2; read 3 to 5 when you work on that part.
 - **Diagrams** are plain text, so they read the same in an editor, a terminal and on GitHub.
 - **Constants** are quoted with their value at the time of writing, such as `CALL_TIMEOUT_MS` (180 s). The code is the source of truth.
 
-## Related documents
-
-| Document                                                 | Purpose                                                                                                                 |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [docs/Status/README.md](../Status/README.md)             | What is built and how it was checked                                                                                    |
-| [docs/Status/tool-roadmap.md](../Status/tool-roadmap.md) | Which tools exist and which are planned                                                                                 |
-| [docs/Build-guide/README.md](../Build-guide/README.md)   | The step-by-step plan this project follows, including features not built yet (files, iframes, recording, remote access) |
+What is built and planned is in [docs/](../README.md).
