@@ -66,16 +66,18 @@ test("runBatch refuses the whole list, naming every problem, and runs nothing", 
       },
       { name: "computer", input: { action: "left_click" } },
       { name: "navigate", input: { url: "example.com" } },
+      { name: "file_upload", input: { tabId: 1, ref: "ref_1" } },
     ],
     runStep,
   );
   assert.equal(result.isError, true);
   assert.equal(calls.length, 0);
   const [text] = texts(result);
-  for (const step of [1, 2, 3, 4, 5]) {
+  for (const step of [1, 2, 3, 4, 5, 6]) {
     assert.match(text, new RegExp(`step ${step} \\(`));
   }
   assert.match(text, /step 4 \(computer\): tabId/);
+  assert.match(text, /step 6 \(file_upload\): cannot run inside/);
 });
 
 test("runBatch stops at the first failing step", async () => {

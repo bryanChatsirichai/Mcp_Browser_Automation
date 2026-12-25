@@ -15,9 +15,10 @@ const MAX_STEPS = 20;
 
 /**
  * Refused inside a batch. Claude Code approves tools by their outer name, so javascript_tool
- * inside a batch would skip the user's "always ask" and deny rules. Nesting is refused too.
+ * inside a batch would skip the user's "always ask" and deny rules. file_upload waits for the user
+ * to pick a file, which would hold up the steps after it. Nesting is refused too.
  */
-const REFUSED = new Set(["browser_batch", "javascript_tool"]);
+const REFUSED = new Set(["browser_batch", "javascript_tool", "file_upload"]);
 
 /**
  * One step as the model sends it: a tool name and that tool's usual arguments, not yet checked.
@@ -47,7 +48,7 @@ export const BATCH_TOOL = {
     "click, screenshot. Do not batch a step that depends on what an earlier step shows. " +
     "Each action is { name, input }: a tool name, such as computer or form_input, and that tool's usual arguments. " +
     "Give tabId in every input that takes one; values from earlier steps cannot be used. " +
-    "javascript_tool and browser_batch cannot be batched: call them on their own. " +
+    "javascript_tool, file_upload and browser_batch cannot be batched: call them on their own. " +
     "All actions are checked first: if any is malformed, nothing runs and every problem is listed. " +
     "Then they run one at a time and stop at the first error, saying how many steps were not run; " +
     'earlier steps stay done. Returns each step\'s result after a "Step N: tool" line. ' +
