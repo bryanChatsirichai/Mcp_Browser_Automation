@@ -11,6 +11,8 @@ import type { Protocol } from "devtools-protocol/types/protocol.js";
 /** Several pages' worth of requests per tab; the oldest go first. */
 const MAX_REQUESTS = 500;
 const DEFAULT_LIMIT = 50;
+/** Enough to recognise a request; an inline data: image can be megabytes long. */
+const LIST_URL_CHARS = 300;
 /** Chrome keeps no reply over this size (maxResourceBufferSize in cdp.ts). */
 const MAX_KEPT_REPLY_BYTES = 5_000_000;
 
@@ -193,11 +195,17 @@ export function listRequests(
   };
 }
 
-/** "#33 POST https://shop.com/api/save → 500 (fetch, 0.4 s, 0.2 KB)" */
+/** "#33 POST https://shop.com/api/save → 500 (fetch, 0.4 s, 0.2 KB)", a long URL cut to `maxUrl`. */
 export function requestLine(
   entry: RequestEntry,
   hide: (url: string) => string = (url) => url,
+  maxUrl = LIST_URL_CHARS,
 ): string {
+  // Hidden before it is cut: half a secret might not be recognised as one.
+  let url = hide(entry.url);
+  if (url.length > maxUrl) {
+    url = `${url.slice(0, maxUrl)}… (${url.length} characters)`;
+  }
   const outcome = entry.failure
     ? `failed: ${entry.failure}`
     : entry.status !== undefined
@@ -212,7 +220,7 @@ export function requestLine(
   if (entry.size !== undefined) {
     details.push(`${(entry.size / 1000).toFixed(1)} KB`);
   }
-  return `#${entry.id} ${entry.method} ${hide(entry.url)} → ${outcome} (${details.join(", ")})`;
+  return `#${entry.id} ${entry.method} ${url} → ${outcome} (${details.join(", ")})`;
 }
 
 /**

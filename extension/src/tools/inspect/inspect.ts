@@ -37,6 +37,8 @@ import {
 const REPLY_CHARS = 10_000;
 /** What the page sent is usually a small form or JSON. */
 const SENT_CHARS = 2_000;
+/** One request's URL in full view; the list cuts it shorter (network-log.ts). */
+const URL_CHARS = 2_000;
 
 /**
  * The current page's console messages, JavaScript errors and Chrome's warnings.
@@ -105,7 +107,7 @@ export async function readNetworkRequests(
   }
   return {
     tabId,
-    request: requestLine(entry, hideUrl),
+    request: requestLine(entry, hideUrl, URL_CHARS),
     ...(entry.statusText ? { statusText: entry.statusText } : {}),
     requestHeaders: hideHeaders(entry.requestHeaders),
     ...(entry.hasPostData ? { requestBody: await sentBody(tabId, entry) } : {}),
