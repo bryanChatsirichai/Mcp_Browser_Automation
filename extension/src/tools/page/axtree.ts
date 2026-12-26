@@ -1,5 +1,6 @@
 // The accessibility tree as text for the model: one line per node worth showing, with a ref on
-// each element. Pure, with no `chrome`, so tests can load it.
+// each element. listEntries picks those nodes, for printTree and for find (find.ts). Pure, with no
+// `chrome`, so tests can load it.
 
 import type { Protocol } from "devtools-protocol/types/protocol.js";
 
@@ -20,7 +21,7 @@ const SKIPPED = new Set([
 ]);
 
 /** Elements the model can act on; the only ones printed with filter "interactive". */
-const INTERACTIVE = new Set([
+export const INTERACTIVE = new Set([
   "button",
   "link",
   "textbox",
@@ -62,6 +63,67 @@ export interface TreeOptions {
   maxChars: number;
 }
 
+/** A node worth showing: an element, or a piece of text (role StaticText). */
+export interface TreeEntry {
+  node: AXNode;
+  role: string;
+  /** The accessible name, or the text itself, on one line. */
+  name: string;
+  /** How deep it is; skipped wrappers do not count. */
+  level: number;
+  /** The nearest shown element it is in. */
+  parent?: TreeEntry;
+  /** The paragraph it is in, which is itself never shown. */
+  paragraph?: AXNode;
+}
+
+/** The nodes worth showing from `root` down, in page order. */
+export function listEntries(nodes: AXNode[], root: AXNode): TreeEntry[] {
+  const byId: Record<string, AXNode> = {};
+  for (const node of nodes) {
+    byId[node.nodeId] = node;
+  }
+  const entries: TreeEntry[] = [];
+
+  const visit = (
+    node: AXNode,
+    level: number,
+    parent?: TreeEntry,
+    paragraph?: AXNode,
+  ): void => {
+    const role = String(node.role?.value ?? "");
+    const name = clean(node.name?.value);
+    const entry = { node, role, name, level, parent, paragraph };
+    if (role === "StaticText") {
+      // Text that only repeats the element it is in is left out.
+      if (!node.ignored && name && !parent?.name.includes(name)) {
+        entries.push(entry);
+      }
+      return;
+    }
+    const shown =
+      !node.ignored &&
+      !SKIPPED.has(role) &&
+      (name !== "" || INTERACTIVE.has(role) || STRUCTURAL.has(role));
+    if (shown) {
+      entries.push(entry);
+    }
+    for (const id of node.childIds ?? []) {
+      const child = byId[id];
+      if (child) {
+        visit(
+          child,
+          shown ? level + 1 : level,
+          shown ? entry : parent,
+          role === "paragraph" ? node : paragraph,
+        );
+      }
+    }
+  };
+  visit(root, 0);
+  return entries;
+}
+
 /**
  * The tree from `root` down, one line per node: `role "name" [ref_N] state`, or `text "..."`.
  * `refFor` gives the ref of a DOM node.
@@ -72,55 +134,22 @@ export function printTree(
   refFor: (backendNodeId: number) => string,
   { filter, depth, maxChars }: TreeOptions,
 ): string {
-  const byId: Record<string, AXNode> = {};
-  for (const node of nodes) {
-    byId[node.nodeId] = node;
-  }
   const lines: string[] = [];
-
-  // parentName is the name of the nearest printed ancestor: text repeating it is left out.
-  const visit = (node: AXNode, level: number, parentName: string): void => {
-    const role = String(node.role?.value ?? "");
-    const name = clean(node.name?.value);
+  for (const { node, role, name, level } of listEntries(nodes, root)) {
+    if (level > depth || (filter !== "all" && !INTERACTIVE.has(role))) {
+      continue;
+    }
     const indent = filter === "all" ? " ".repeat(level) : "";
     if (role === "StaticText") {
-      if (
-        !node.ignored &&
-        name &&
-        !parentName.includes(name) &&
-        filter === "all" &&
-        level <= depth
-      ) {
-        lines.push(`${indent}text ${quote(name, 300)}`);
-      }
-      return;
+      lines.push(`${indent}text ${quote(name, 300)}`);
+      continue;
     }
-    const shown =
-      !node.ignored &&
-      !SKIPPED.has(role) &&
-      (name !== "" || INTERACTIVE.has(role) || STRUCTURAL.has(role));
-    if (shown) {
-      if (level > depth) {
-        return;
-      }
-      if (filter === "all" || INTERACTIVE.has(role)) {
-        // A row's name only repeats its cells.
-        const label = name && role !== "row" ? ` ${quote(name, 120)}` : "";
-        const ref =
-          node.backendDOMNodeId === undefined
-            ? ""
-            : ` [${refFor(node.backendDOMNodeId)}]`;
-        lines.push(`${indent}${role}${label}${ref}${stateOf(node)}`);
-      }
-    }
-    for (const id of node.childIds ?? []) {
-      const child = byId[id];
-      if (child) {
-        visit(child, shown ? level + 1 : level, shown ? name : parentName);
-      }
-    }
-  };
-  visit(root, 0, "");
+    // A row's name only repeats its cells.
+    const label = name && role !== "row" ? ` ${quote(name, 120)}` : "";
+    lines.push(
+      `${indent}${role}${label}${refOf(node, refFor)}${stateOf(node)}`,
+    );
+  }
 
   const text = lines.join("\n");
   if (text.length <= maxChars) {
@@ -129,12 +158,20 @@ export function printTree(
   const end = text.lastIndexOf("\n", maxChars);
   return (
     `${text.slice(0, end > 0 ? end : maxChars)}\n` +
-    `[Cut at ${maxChars} of ${text.length} characters. Use refId or a smaller depth to see the rest.]`
+    `[Cut at ${maxChars} of ${text.length} characters. Use find to get to one thing, or refId or a smaller depth to see the rest.]`
   );
 }
 
+/** The node's ref, such as ` [ref_4]`; "" for a node that is no DOM element. */
+export function refOf(
+  { backendDOMNodeId }: AXNode,
+  refFor: (backendNodeId: number) => string,
+): string {
+  return backendDOMNodeId === undefined ? "" : ` [${refFor(backendDOMNodeId)}]`;
+}
+
 /** The node's value and states, such as ` value="hi" required checked`. */
-function stateOf(node: AXNode): string {
+export function stateOf(node: AXNode): string {
   const value = clean(node.value?.value);
   let state = value ? ` value=${quote(value, 120)}` : "";
   for (const { name, value } of node.properties ?? []) {
@@ -165,13 +202,13 @@ function stateOf(node: AXNode): string {
 }
 
 /** Any AX value as one line of text. */
-function clean(value: unknown): string {
+export function clean(value: unknown): string {
   return String(value ?? "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 /** Quoted and escaped, cut to `max` characters. */
-function quote(text: string, max: number): string {
+export function quote(text: string, max: number): string {
   return JSON.stringify(text.length > max ? `${text.slice(0, max)}…` : text);
 }
