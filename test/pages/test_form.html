@@ -229,6 +229,21 @@
         <button type="reset">Reset</button>
       </form>
 
+      <section aria-label="File uploads">
+        <h2>File uploads</h2>
+        <p>
+          For <code>file_upload</code>. Each line below says what this page got.
+        </p>
+        <input type="file" id="hiddenBox" style="display: none" />
+        <button type="button" id="styledUpload">Upload CV</button>
+        <button type="button" id="createdUpload">Attach photos</button>
+        <button type="button" id="emptyingUpload">Upload and empty box</button>
+        <button type="button" id="alertingUpload">Upload with alert</button>
+        <button type="button" id="modernUpload">Modern file window</button>
+        <button type="button" id="dropOnly">Drop files here only</button>
+        <pre id="uploads"></pre>
+      </section>
+
       <h2>Current state</h2>
       <div id="state" aria-live="polite"></div>
 
@@ -314,6 +329,52 @@
       });
 
       renderState();
+
+      const uploads = document.getElementById("uploads");
+      const got = (what, files) => {
+        const names = [...files].map((f) => `${f.name} (${f.size} bytes)`);
+        uploads.textContent += `${what}: ${names.join(", ") || "no file"}\n`;
+      };
+      const onClick = (id, run) =>
+        document.getElementById(id).addEventListener("click", run);
+      /** An upload box that is never added to the page, as many sites make one. */
+      const pick = (what, { multiple = false, then } = {}) => {
+        const box = document.createElement("input");
+        box.type = "file";
+        box.multiple = multiple;
+        for (const type of ["change", "cancel"]) {
+          box.addEventListener(type, () => {
+            got(`${what} ${type}`, box.files);
+            then?.(box, type);
+          });
+        }
+        box.click();
+      };
+
+      const hiddenBox = document.getElementById("hiddenBox");
+      hiddenBox.addEventListener("change", () =>
+        got("CV change", hiddenBox.files),
+      );
+      hiddenBox.addEventListener("cancel", () =>
+        got("CV cancel", hiddenBox.files),
+      );
+      onClick("styledUpload", () => hiddenBox.click());
+      onClick("createdUpload", () => pick("Photos", { multiple: true }));
+      onClick("emptyingUpload", () =>
+        pick("Emptied", { then: (box) => (box.value = "") }),
+      );
+      onClick("alertingUpload", () =>
+        pick("Alert", {
+          then: (box, type) => type === "change" && alert("File too large"),
+        }),
+      );
+      // Has no upload box, so file_upload cannot use it.
+      onClick("modernUpload", () =>
+        showOpenFilePicker().then(
+          () => got("Modern", []),
+          (error) => (uploads.textContent += `Modern: ${error.name}\n`),
+        ),
+      );
     </script>
   </body>
 </html>

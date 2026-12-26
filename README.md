@@ -1,27 +1,12 @@
 # MCP Browser Automation
 
-Let an AI agent (Claude Code or any other MCP client) use **your own browser**: open tabs, load pages, read them, take screenshots, click, type and fill in forms.
+Let an AI agent (Claude Code or any other MCP client) use **your own browser**: open tabs, read pages, take screenshots, click, type, fill in forms and upload files you pick.
 
-## What it is
+Most browser-automation tools start a separate, empty browser, so anything behind your logins is out of reach. This project connects the agent to the **Chrome or Edge you already use**, through the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). The agent works in its own tab group, alongside your normal browsing. It is only a bridge: there is no AI model and no API key inside.
 
-An AI agent can write code and run commands, but on its own it cannot use a website: it cannot sign in, click through a web app, or read a page that needs your account. This project gives it that ability through the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), the standard way to give an agent new tools.
+**Good for:** research behind a login, repetitive web forms, testing your own web app, and pulling data out of pages you can see.
 
-It connects the agent to the **Chrome or Edge you already use**, with your logins and cookies. The agent gets thirteen tools (open a tab, load a page, read it, click, type, read the console and network, …) and works in its own tab group, alongside your normal browsing.
-
-It is only a bridge: there is no AI model and no API key inside. The agent runs in your MCP client; this project carries its tool calls to the browser and the results back.
-
-## Why use it
-
-Most browser-automation tools start a separate, empty browser. That works for public pages, but the agent then has none of your logins, so anything behind sign-in, single sign-on or two-factor authentication is out of reach, and many sites treat a fresh automated browser as a bot.
-
-Using your own browser means the agent can work where you already work:
-
-- **Research behind a login:** read your company wiki, a paid journal, an internal dashboard.
-- **Repetitive web tasks:** fill in the same form in an internal tool, copy data between two web apps, check a status page.
-- **Testing your own web app:** click through it in a real browser, signed in as you, and read the page or the console results.
-- **Pulling data out of pages you can see:** a table, a list of orders, search results, as JSON.
-
-**When not to use it:** for unattended scraping at scale, or on sites where a mistake would be costly (banking, admin consoles). The agent acts with your session, and a web page can try to trick it (see [Safety and limits](#safety-and-limits)). For those, use a separate automation browser, or block those sites in the popup.
+**Not for:** unattended scraping at scale, or sites where a mistake is costly (banking, admin consoles). The agent acts with your session, and a web page can try to trick it; see [Safety and limits](#safety-and-limits).
 
 ## How it works
 
@@ -63,15 +48,16 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 | `read_page`             | Lists the page's elements as an accessibility tree, each with a `ref` to act on       |
 | `computer`              | Screenshot, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
 | `form_input`            | Sets a select, checkbox, radio, date, time or range field                             |
+| `file_upload`           | Opens Chrome's file window on an upload button and waits while you pick the file      |
 | `javascript_tool`       | Runs JavaScript in the page, like the DevTools console                                |
 | `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog                                |
 | `read_network_requests` | Lists the page's requests, or shows one in full with its reply; secrets hidden        |
 | `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings          |
 | `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                |
 
-More are planned (find, file uploads and downloads). See [docs/Status/tool-roadmap.md](docs/Status/tool-roadmap.md).
+An action that can change the page also waits until the page has finished reacting. Planned tools, such as find and downloads, are in the [tool roadmap](docs/Status/tool-roadmap.md).
 
-**Limit:** a pop-up window, such as "Sign in with Google", opens outside the agent's tab group. The agent cannot use it; it is told that one opened and to ask you to complete it. Details: [auto-wait.md](docs/Status/How-it-works/auto-wait.md#8-limits).
+**Limits:** the agent cannot use a pop-up window, such as "Sign in with Google"; it is told that one opened, and asks you to complete it. Its reading tools do not see inside embedded frames (iframes); screenshots do.
 
 ## Setup
 
@@ -108,14 +94,14 @@ If a call arrives while the browser is closed, the relay starts Chrome and waits
 
 ### Settings
 
-| Where                        | Setting                                                                                                                                             | Default                  |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| Environment                  | `PORT`: relay port                                                                                                                                  | `8787`                   |
-| Environment                  | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` or empty disables it                             | Chrome for your platform |
-| Popup › Advanced             | Relay URL                                                                                                                                           | `http://127.0.0.1:8787`  |
-| Popup › Advanced             | Open agent tabs in: your main window, a separate window, or incognito                                                                               | Separate window          |
-| Popup › Site access          | Blocked sites, allowed sites (one per line; an empty allowed list allows every site), allow `file://` URLs                                          | None, none, off          |
-| Popup › Run code on websites | Whether `javascript_tool` runs: Never, Ask me first (a window shows the site and the code, and nothing runs until you press Allow), or Always allow | Ask me first             |
+| Where                        | Setting                                                                                                                                            | Default                  |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Environment                  | `PORT`: relay port                                                                                                                                 | `8787`                   |
+| Environment                  | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` or empty disables it                            | Chrome for your platform |
+| Popup › Advanced             | Relay URL                                                                                                                                          | `http://127.0.0.1:8787`  |
+| Popup › Advanced             | Open agent tabs in: your main window, a separate window, or incognito                                                                              | Separate window          |
+| Popup › Site access          | Blocked sites, allowed sites (one per line; an empty allowed list allows every site), allow `file://` URLs                                         | None, none, off          |
+| Popup › Run code on websites | Whether `javascript_tool` runs: Never, Ask me first (a window shows the site and the code, and nothing runs until you press Allow) or Always allow | Ask me first             |
 
 Site access and "Run code on websites" changes apply from the next tool call, without reconnecting.
 
@@ -131,7 +117,7 @@ What protects you:
 What it does **not** protect against:
 
 - **Prompt injection is reduced, not solved.** A page can still contain text written to steer the agent; text inside screenshots is not labelled at all.
-- **Little asks before acting.** The agent clicks, types and submits without confirmation. Only `javascript_tool` asks: by default a window shows the code, and nothing runs until you press Allow (popup › Run code on websites: Never, Ask me first, Always allow).
+- **Little asks before acting.** The agent clicks, types and submits without confirmation. Only two tools need you: `javascript_tool` waits for your Allow by default, and `file_upload` waits for you to pick the file.
 - **Allowed JavaScript runs as you**, with your cookies, on that site.
 - **Any program on this computer can use the relay.** Token authentication is not built yet.
 - **Private and intranet addresses are allowed** unless you use the allowed list, and a redirect to a blocked site loads before the next call is refused.
@@ -159,9 +145,9 @@ relay/                 the MCP server (Node, no build step)
 extension/             the browser extension (TypeScript, compiled to dist/)
   src/connection/      the WebSocket to the relay, one call at a time
   src/tools/           tool handlers; tabs/ (the tab group), page/ (reading,
-                       screenshots, forms, JavaScript), input/ (mouse and keyboard),
-                       wait/ (waiting for the page after actions, and wait_for),
-                       inspect/ (the console and network tools)
+                       screenshots, forms, JavaScript), input/ (mouse, keyboard and
+                       the file window), wait/ (waiting for the page
+                       after actions), inspect/ (console and network)
   src/policy/          the site policy: which URLs are allowed
   src/approval/        the window where you allow or deny a javascript_tool run
   src/cdp/             the Chrome DevTools Protocol link to each tab

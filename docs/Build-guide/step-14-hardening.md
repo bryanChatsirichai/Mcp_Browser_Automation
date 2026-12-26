@@ -19,7 +19,7 @@
 | `shared/settings.ts`   | `connectionChanged`                                                                                                                       |
 | `shared/errors.ts`     | `toErrorBody`                                                                                                                             |
 | `popup/view.ts`        | `siteAccessSummary`, `claudeCodeCommand`, the status text                                                                                 |
-| From later steps       | key handling (once moved out of `input.ts`), `find`'s parsing and scoring, the request list (`network-log.ts`)                            |
+| From later steps       | key handling (once moved out of `input.ts`), `find`'s parsing and scoring                                                                 |
 
 **14.3 An end-to-end smoke test for the relay.** Start the relay as a child process on a free port, connect a **fake extension** with the `ws` client (it sends `hello` and answers every `call` with a canned `result`), and check over HTTP that:
 
@@ -39,16 +39,16 @@ This covers the whole relay without a browser, and an agent can run it.
 
 **14.6 Decide the open policy questions.** Each is a product decision; record the choice in the README.
 
-| Question                       | Behaviour now                      | Stricter option                                                                                                            |
-| ------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Private and intranet addresses | Allowed                            | Refuse RFC 1918 ranges and `localhost` unless on the allowed list                                                          |
-| Link-local addresses           | Only listed metadata hosts blocked | Block `169.254.0.0/16` and `fe80::/10`                                                                                     |
-| Iframes                        | Not policy-checked (step 11)       | Skip frames whose URL fails `checkUrl` while reading                                                                       |
-| JavaScript dialogs             | Always accepted (step 10)          | A setting to dismiss, or to accept only `alert`                                                                            |
-| Confirmation                   | Only `javascript_tool` asks        | A per-site "ask first" mode, or a read-only mode without clicks, typing, `form_input`, `javascript_tool` and `file_upload` |
-| Parallelism                    | One global queue                   | A queue per tab                                                                                                            |
+| Question                       | Behaviour now                                                          | Stricter option                                                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Private and intranet addresses | Allowed                                                                | Refuse RFC 1918 ranges and `localhost` unless on the allowed list                                                          |
+| Link-local addresses           | Only listed metadata hosts blocked                                     | Block `169.254.0.0/16` and `fe80::/10`                                                                                     |
+| Iframes                        | Not policy-checked (step 11)                                           | Skip frames whose URL fails `checkUrl` while reading                                                                       |
+| JavaScript dialogs             | The agent answers each one (step 10)                                   | A setting to dismiss, or to accept only `alert`                                                                            |
+| Confirmation                   | Only `javascript_tool` asks; the user picks the file for `file_upload` | A per-site "ask first" mode, or a read-only mode without clicks, typing, `form_input`, `javascript_tool` and `file_upload` |
+| Parallelism                    | One global queue                                                       | A queue per tab                                                                                                            |
 
-**14.7 Keep the README honest.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list: prompt injection is reduced, not solved; screenshots are not fenced; nothing but `javascript_tool` asks before acting; a redirect to a blocked site loads before the next call is stopped; requests a page makes itself are not checked. [docs/Architecture/05-security.md](../Architecture/05-security.md) keeps the full list.
+**14.7 Keep the README honest.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list: prompt injection is reduced, not solved; screenshots are not fenced; only `javascript_tool` and `file_upload` wait for the user; a redirect to a blocked site loads before the next call is stopped; requests a page makes itself are not checked. [docs/Architecture/05-security.md](../Architecture/05-security.md) keeps the full list.
 
 ## Release checklist
 

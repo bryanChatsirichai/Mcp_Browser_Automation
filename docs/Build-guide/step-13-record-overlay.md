@@ -2,7 +2,7 @@
 
 **Goal.** The agent can record a tab as a WebM video, and the user can see at a glance which tab is being driven and where the agent is clicking.
 
-**Builds on.** Step 9 (`PUT /upload`), step 10 (the `onAttach` and `onEvent` hooks), step 6 (mouse events), step 5 (captures). The two parts are independent; do either first.
+**Builds on.** Step 9 (`PUT /upload`), `onAttach` and `onEvent` hooks (not built yet; see [step 4](step-04-cdp-navigate-guard.md#not-built-yet)), step 6 (mouse events), step 5 (captures). The two parts are independent; do either first.
 
 ## Files
 

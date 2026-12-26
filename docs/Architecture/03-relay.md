@@ -77,7 +77,7 @@ Registered in `buildServer` apart from `TOOLS`, because the relay runs it instea
 ```text
  actions: [{ name, input }, ...]   1 to 20, outer shape checked by the SDK
         |
-        |  checkActions: trim mcp__x__ prefixes, refuse browser_batch and javascript_tool,
+        |  checkActions: trim mcp__x__ prefixes, refuse browser_batch, javascript_tool and file_upload,
         |  parse each input with its tool's own schema, require tabId for navigate
         v
  any problem?  -- yes -->  one isError result listing every problem; nothing runs

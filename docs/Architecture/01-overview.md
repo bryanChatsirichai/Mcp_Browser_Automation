@@ -93,8 +93,10 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/tools/wait/injected/      probe.ts: counts the page's changes and finds text (pure)
   src/tools/inspect/            read_console_messages, read_network_requests; redact.ts hides secrets
   src/tools/input/input.ts      mouse and keyboard through CDP
+  src/tools/input/file-upload.ts  file_upload: opens the file window and waits for the user
+  src/tools/input/injected/     file-pick.ts: file_upload's code that runs inside the page (pure)
   src/tools/input/frame.ts      screenshot pixels to CSS pixels (pure)
-  src/cdp/cdp.ts                the only caller of chrome.debugger: attach, send, detach, dialog events
+  src/cdp/cdp.ts                the only caller of chrome.debugger: attach, send, detach, events
   src/cdp/dialogs.ts            open dialogs per tab, raceDialog, checkNoDialog (pure)
   src/cdp/requests.ts           open requests during an action, for auto-wait (pure)
   src/cdp/network-log.ts        each tab's requests, for read_network_requests (pure)
@@ -106,10 +108,10 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/shared/                   protocol.ts (wire format), settings.ts, errors.ts, log.ts, sleep.ts
 
 stamp.ts                        build step: records relay.ts's path for the popup
-test/                           node --test unit tests for the pure modules
+test/                           node --test unit tests, and test pages with a small server
 ```
 
-"Pure" files make no `chrome` or network calls, which is what lets `npm test` load them in Node.
+"Pure" files make no `chrome` or network calls, so `npm test` can load them in Node as they are. A few tests of other files (`autowait`, `file-upload`, `tool-guard`) put a small stand-in for `chrome` in place first.
 
 ## Toolchain
 
@@ -135,28 +137,9 @@ Two `tsconfig.json` files exist because the halves target different worlds: the 
 
 `stamp.ts` exists because an extension cannot learn its own folder on disk. The build records the absolute path of `relay/relay.ts` so the popup can show a command that works from any terminal; without it the popup falls back to `npm run relay`.
 
-### Scripts
+The npm scripts and the settings are in the [root README](../../README.md#settings).
 
-| Script                      | Command                                            | Purpose                                              |
-| --------------------------- | -------------------------------------------------- | ---------------------------------------------------- |
-| `npm run relay`             | `node relay/relay.ts`                              | Start the relay on `127.0.0.1:8787`                  |
-| `npm run build`             | `tsc -p extension && node stamp.ts`                | Compile the extension and record the relay path      |
-| `npm run check`             | `tsc -p extension && tsc -p .`                     | Type-check both halves                               |
-| `npm test`                  | `tsc -p extension && node --test "test/*.test.ts"` | Build, then run the unit tests                       |
-| `npm run format -- <files>` | `prettier --write`                                 | Format the given files (`format:check` only reports) |
-
-## Configuration
-
-| Where                        | Setting                                       | Default                 | Effect                                                                                           |
-| ---------------------------- | --------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| Environment                  | `PORT`                                        | `8787`                  | Relay port. The host is always `127.0.0.1`.                                                      |
-| Environment                  | `BROWSER_LAUNCH`                              | Chrome for the platform | Shell command run when a call arrives and no extension is connected. `off` or empty disables it. |
-| Popup › Advanced             | Relay URL                                     | `http://127.0.0.1:8787` | Where the extension connects                                                                     |
-| Popup › Advanced             | Open agent tabs in                            | Separate window         | Main window, separate window or incognito, for a new tab group                                   |
-| Popup › Site access          | Blocked sites, allowed sites, allow `file://` | None, none, off         | The site policy; applies from the next tool call, without reconnecting                           |
-| Popup › Run code on websites | Never, Ask me first, Always allow             | Ask me first            | Whether `javascript_tool` runs, and whether each run waits for the user's Allow                  |
-
-### Extension permissions
+## Extension permissions
 
 | Permission          | Used for                                                             |
 | ------------------- | -------------------------------------------------------------------- |
@@ -167,20 +150,4 @@ Two `tsconfig.json` files exist because the halves target different worlds: the 
 
 ## Tools
 
-| Tool                    | Does                                                               |
-| ----------------------- | ------------------------------------------------------------------ |
-| `tabs_list`             | Lists the tabs in the group, optionally creating the group         |
-| `tab_open`              | Opens a blank tab in the group                                     |
-| `tab_close`             | Closes a tab in the group                                          |
-| `navigate`              | Loads a URL, or goes back or forward, and waits up to 30 s         |
-| `get_page_text`         | The page's readable text, 50,000 characters at a time              |
-| `read_page`             | The accessibility tree as text, with a `ref_N` on each element     |
-| `computer`              | Screenshot, wait, wait_for, clicks, hover, typing, keys, scrolling |
-| `form_input`            | Sets a select, checkbox, radio, date, time or range field by ref   |
-| `javascript_tool`       | Runs JavaScript in the page, like the DevTools console             |
-| `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog             |
-| `read_network_requests` | The page's requests, or one in full with its reply, secrets hidden |
-| `read_console_messages` | The page's console lines, JavaScript errors and Chrome's warnings  |
-| `browser_batch`         | Runs up to 20 of the tools above in one call, in order             |
-
-Descriptions and argument schemas: `relay/mcp/tools.ts`. Handlers: `extension/src/tools/tools.ts`. `browser_batch` is defined and run in `relay/mcp/batch.ts`.
+The [root README](../../README.md#tools) lists them. Descriptions and argument schemas are in `relay/mcp/tools.ts`, handlers in `extension/src/tools/tools.ts`. `browser_batch` is defined and run in `relay/mcp/batch.ts`.

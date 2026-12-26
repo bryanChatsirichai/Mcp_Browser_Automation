@@ -5,7 +5,7 @@
 // The handlers call into:
 //   tabs/     the "MCP Browser" tab group: open, close and navigate its tabs
 //   page/     reading and acting on the page: text, refs, screenshots, JavaScript
-//   input/    mouse and keyboard
+//   input/    mouse and keyboard, and the file window for uploads
 //   inspect/  the page's console messages and network requests
 //   wait/     auto-wait after an action (runTool), and wait_for
 // The files that make no `chrome` calls (axtree, frame, messages, redact, the injected/ folders)
@@ -34,6 +34,7 @@ import { ToolError } from "../shared/errors.js";
 import { log } from "../shared/log.js";
 import type {
   ComputerArgs,
+  FileUploadArgs,
   FormInputArgs,
   GetPageTextArgs,
   HandleDialogArgs,
@@ -49,6 +50,7 @@ import type {
 import { loadSettings } from "../shared/settings.js";
 import type { Settings } from "../shared/settings.js";
 import { sleep } from "../shared/sleep.js";
+import { uploadFile } from "./input/file-upload.js";
 import {
   click,
   cssPointOf,
@@ -104,7 +106,8 @@ export async function runTool(
   // The action that opens a dialog waits for the paused page, so return the dialog instead. That
   // includes handle_dialog: a dialog that opens after it answers one is returned at once.
   const { tabId } = args;
-  const run = () => withAutoWait(tool, args, deadline, () => handler(args));
+  const run = () =>
+    withAutoWait(tool, args, deadline, () => handler(args, deadline));
   const data =
     typeof tabId === "number" ? await raceDialog(tabId, run) : await run();
   log(`[flow] browser -> extension: ${tool} done`);
@@ -184,8 +187,11 @@ async function askBeforeRunning(
   }
 }
 
-/** Returns plain data; the relay turns it into JSON text for the model. */
-type Handler = (args: Record<string, unknown>) => Promise<object>;
+/** Returns plain data; the relay turns it into JSON text for the model. `deadline` is runTool's. */
+type Handler = (
+  args: Record<string, unknown>,
+  deadline: number,
+) => Promise<object>;
 
 const handlers: Record<ToolName, Handler> = {
   async tabs_list(args) {
@@ -349,6 +355,11 @@ const handlers: Record<ToolName, Handler> = {
   async form_input(args) {
     const { tabId, ref, value } = args as unknown as FormInputArgs;
     return { tabId, ref, value: await setFormValue(tabId, ref, value) };
+  },
+
+  async file_upload(args, deadline) {
+    const { tabId, ref } = args as unknown as FileUploadArgs;
+    return { tabId, ...(await uploadFile(tabId, ref, deadline)) };
   },
 
   async javascript_tool(args) {

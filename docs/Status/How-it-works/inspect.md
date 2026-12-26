@@ -7,7 +7,9 @@ Two tools let the agent see what happens behind a page, as DevTools' Network and
 
 What both share, safety and hiding secrets, is in [section 3](#3-both-tools).
 
-**Status:** built and checked in Chrome on 2026-12-12, every check in sections 1 to 3 on test_network.html. Build step 10 ([step-10-inspect.md](../../Build-guide/step-10-inspect.md)).
+Code: [inspect.ts](../../../extension/src/tools/inspect/inspect.ts) (the two tools), [messages.ts](../../../extension/src/tools/inspect/messages.ts) (console events to lines), [redact.ts](../../../extension/src/tools/inspect/redact.ts) (hides secrets) and [network-log.ts](../../../extension/src/cdp/network-log.ts) (the request list per tab), fed by the listener in `cdp.ts`. Tests: `messages`, `redact`, `network-log`.
+
+**Status:** built. Every check below passed in Chrome on 2026-12-12, on [test_network.html](../../../test/pages/test_network.html) through the local test server.
 
 ## When the agent uses them
 
@@ -86,8 +88,6 @@ A reply longer than one call comes in parts, as `get_page_text` does: the result
 - **Requests from cross-site iframes and workers:** they need build step 11.
 
 ### Checks
-
-On [test_network.html](../../../test/pages/test_network.html) through the local test server; cases the page does not have yet are added with the feature.
 
 | Case                           | Expected                                                   |
 | ------------------------------ | ---------------------------------------------------------- |
@@ -226,38 +226,9 @@ Bodies are hidden first and cut to size after, so half a secret never shows. Bod
 | `/api/authors` and a field named `shipping`                         | Not hidden                                      |
 | Both tools in `browser_batch`                                       | Both run                                        |
 
-## 4. Approaches considered
+## 4. Design choices
 
-**Tool shape**
+- **Two tools, not one with a `mode`:** each has only its own arguments, and the user can give each its own permission. The names are Claude in Chrome's.
+- **The console is read on request.** Leaving `Runtime` on, as Playwright MCP and Chrome DevTools MCP do, would keep earlier pages' messages and object contents, but looks like open DevTools to the site all the time. A script wrapped around `console` could be seen by the page, and `Log` alone misses `console` lines and JavaScript errors.
 
-| Approach                                         | For                                                                        | Against                                                   |
-| ------------------------------------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------- |
-| One `inspect` tool with a `mode`                 | About 30 lines and 100 tokens less                                         | Arguments that fit only one mode; one permission for both |
-| **Two tools, Claude in Chrome's names (chosen)** | Each tool has only its own arguments; separate permissions; familiar names | Two definitions                                           |
-
-**Where console messages come from**
-
-| Approach                                                  | For                                              | Against                                              |
-| --------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------- |
-| `Runtime` always on (Playwright MCP, Chrome DevTools MCP) | Live; keeps earlier pages; shows object contents | Looks like open DevTools to the site, all the time   |
-| A script in the page that wraps `console`                 | Live                                             | The page can see it, break it, or behave differently |
-| `Log` only                                                | Never touches `Runtime`                          | Misses `console` lines and JavaScript errors         |
-| **Read on request (chosen)**                              | Nothing extra runs between calls                 | Loses earlier pages' messages and object contents    |
-
-## 5. Not in this version
-
-- A hint in an action's result when one of its requests failed, such as `1 request failed: POST /api/save → 500`. Auto-wait already watches those requests.
-- Issues (DevTools' Issues tab, from the experimental `Audits` channel), WebSocket messages, a notice when the tab crashes.
-- Cookie names and settings, without values, if a real need appears.
-- "Only what is new since my last look". Request numbers keep counting up, so new requests are easy to spot.
-
-## 6. Code
-
-| File                                            | Does                                                                                                |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `extension/src/tools/inspect/messages.ts` (new) | Turns Chrome's console events into lines, and filters them; no `chrome` calls, so it is unit-tested |
-| `extension/src/tools/inspect/redact.ts` (new)   | The three layers that hide secrets; no `chrome` calls, so it is unit-tested                         |
-| `extension/src/cdp/network-log.ts` (new)        | The request list per tab; no `chrome` calls, so it is unit-tested                                   |
-| `extension/src/tools/inspect/inspect.ts` (new)  | The two tools: the list, one request's details with its reply, and the console read                 |
-| `extension/src/cdp/cdp.ts`                      | Its listener passes network notes to the list, and console events to a read in progress             |
-| `protocol.ts`, `tools.ts`, `relay/mcp/tools.ts` | The two tool names, their arguments, handlers and descriptions                                      |
+**Not in this version:** a hint in an action's result when one of its requests failed; DevTools' Issues tab; WebSocket messages; cookie names and settings.

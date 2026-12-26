@@ -30,7 +30,7 @@ extension/src/cdp/network-log.ts        request entries keep their session id
 
 **11.1 Targets.** Change `sendCdpCommand` to take a **target**, `{ tabId, sessionId? }`, and address the command to the tab and session when there is a session id. Keep a bare tab id working for the root session, so existing callers do not change.
 
-**11.2 Auto-attach.** In the `onAttach` hook (step 10), also send `Target.setAutoAttach` with auto-attach on, `waitForDebuggerOnStart` off, **`flatten` on**, and a filter that includes `iframe` targets. Flattening delivers child sessions through the same `chrome.debugger` connection, addressed by session id.
+**11.2 Auto-attach.** In an `onAttach` hook (not built yet; see [step 4](step-04-cdp-navigate-guard.md#not-built-yet)), also send `Target.setAutoAttach` with auto-attach on, `waitForDebuggerOnStart` off, **`flatten` on**, and a filter that includes `iframe` targets. Flattening delivers child sessions through the same `chrome.debugger` connection, addressed by session id.
 
 **11.3 Track sessions.** Per tab, a map from child session id to parent session id.
 

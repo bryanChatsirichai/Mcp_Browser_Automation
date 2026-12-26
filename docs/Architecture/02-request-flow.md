@@ -72,17 +72,18 @@ Ping and pong are JSON messages, not WebSocket control frames, because the brows
 
 The limits are nested so the innermost one fires first and gives the most specific message.
 
-| Limit                               | Value  | Where                                                | On expiry                                            |
-| ----------------------------------- | ------ | ---------------------------------------------------- | ---------------------------------------------------- |
-| Relay call timeout                  | 180 s  | `relay/ext/calls.ts` `CALL_TIMEOUT_MS`               | `TIMEOUT`: the browser did not answer                |
-| Extension call budget, from arrival | 120 s  | `extension/src/connection/calls.ts` `CALL_BUDGET_MS` | `TIMEOUT` (abandoned), or `BUSY` if it never started |
-| `javascript_tool`                   | 45 s   | `javascript.ts` `JS_TIME_LIMIT_MS`                   | `TIMEOUT`: code may still be running                 |
-| `javascript_tool` approval          | 60 s   | `approval/window.ts` `APPROVAL_TIME_LIMIT_MS`        | `JS_DENIED`: the code was not run                    |
-| Auto-wait after an action           | 10 s   | `autowait.ts` `MAX_WAIT_MS`                          | Returns with a note, and `pageBusy` if still loading |
-| `computer` `wait_for`               | ≤ 30 s | Relay schema; default 10 s                           | `WAIT_TIMEOUT`                                       |
-| Navigation load                     | 30 s   | `tabs.ts` `LOAD_TIMEOUT_MS`                          | Returns `stillLoading: true`, not an error           |
-| `computer` `wait`                   | ≤ 10 s | Relay schema                                         | Rejected by the schema                               |
-| Browser auto-start wait             | 20 s   | `launch.ts` `LAUNCH_WAIT_MS`                         | `NO_EXTENSION` with a hint to check the extension    |
+| Limit                                | Value  | Where                                                | On expiry                                               |
+| ------------------------------------ | ------ | ---------------------------------------------------- | ------------------------------------------------------- |
+| Relay call timeout                   | 180 s  | `relay/ext/calls.ts` `CALL_TIMEOUT_MS`               | `TIMEOUT`: the browser did not answer                   |
+| Extension call budget, from arrival  | 120 s  | `extension/src/connection/calls.ts` `CALL_BUDGET_MS` | `TIMEOUT` (abandoned), or `BUSY` if it never started    |
+| `javascript_tool`                    | 45 s   | `javascript.ts` `JS_TIME_LIMIT_MS`                   | `TIMEOUT`: code may still be running                    |
+| `javascript_tool` approval           | 60 s   | `approval/window.ts` `APPROVAL_TIME_LIMIT_MS`        | `JS_DENIED`: the code was not run                       |
+| `file_upload`, one wait for the user | 45 s   | `file-upload.ts` `WAIT_MS`                           | Returns `status: "waiting"`; the file window stays open |
+| Auto-wait after an action            | 10 s   | `autowait.ts` `MAX_WAIT_MS`                          | Returns with a note, and `pageBusy` if still loading    |
+| `computer` `wait_for`                | ≤ 30 s | Relay schema; default 10 s                           | `WAIT_TIMEOUT`                                          |
+| Navigation load                      | 30 s   | `tabs.ts` `LOAD_TIMEOUT_MS`                          | Returns `stillLoading: true`, not an error              |
+| `computer` `wait`                    | ≤ 10 s | Relay schema                                         | Rejected by the schema                                  |
+| Browser auto-start wait              | 20 s   | `launch.ts` `LAUNCH_WAIT_MS`                         | `NO_EXTENSION` with a hint to check the extension       |
 
 ```text
  call arrives at the extension (receivedAt)
@@ -167,22 +168,23 @@ The popup never messages the service worker. It writes `settings` to `storage.lo
 
 Errors from the browser are fenced, because they can quote page content. Errors the relay writes itself (`NO_EXTENSION`, `TIMEOUT`) are not. Anything thrown that is not a `ToolError` becomes code `ERROR` with its message.
 
-| Code                                      | Raised by        | Meaning                                                                                        |
-| ----------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------- |
-| `NO_EXTENSION`                            | Relay            | No browser connected, or it disconnected mid-call                                              |
-| `TIMEOUT`                                 | Relay, extension | The call, or `javascript_tool`'s code, ran too long                                            |
-| `BUSY`                                    | Extension        | Queued past the budget; not run                                                                |
-| `BLOCKED`                                 | Extension        | The site policy refused a URL                                                                  |
-| `NOT_IN_GROUP`                            | Extension        | The tab is not in the agent's group                                                            |
-| `BAD_ARGS`                                | Extension        | An argument the schema could not check (missing for an action, outside the frame, unknown key) |
-| `UNKNOWN_TOOL`                            | Extension        | The relay knows a tool the extension does not (version mismatch)                               |
-| `NAVIGATE_FAILED`                         | Extension        | The page failed to load, or there is no history entry                                          |
-| `STALE_REF`, `NOT_VISIBLE`                | Extension        | The ref's element is gone, or has no box on screen                                             |
-| `WRONG_ELEMENT`, `NO_OPTION`, `BAD_VALUE` | Extension        | `form_input` on the wrong field, or with a value the field refuses                             |
-| `JS_ERROR`, `SCRIPT_ERROR`                | Extension        | The model's code threw, or an internal page script failed                                      |
-| `JS_OFF`, `JS_DENIED`                     | Extension        | `javascript_tool` is set to Never, or the user did not allow this run                          |
-| `DIALOG_OPEN`                             | Extension        | The tab is paused on a dialog; answer it with `handle_dialog`                                  |
-| `WAIT_TIMEOUT`                            | Extension        | `wait_for` text did not appear, or disappear, in time                                          |
-| `CDP_ERROR`                               | Extension        | Chrome refused a debugger command, for example on the extension store                          |
-| `INCOGNITO_NOT_ALLOWED`                   | Extension        | Tabs set to open in incognito, but the extension is not allowed there                          |
-| `ERROR`                                   | Either           | Anything unexpected                                                                            |
+| Code                                      | Raised by        | Meaning                                                                                               |
+| ----------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `NO_EXTENSION`                            | Relay            | No browser connected, or it disconnected mid-call                                                     |
+| `TIMEOUT`                                 | Relay, extension | The call, or `javascript_tool`'s code, ran too long                                                   |
+| `BUSY`                                    | Extension        | Queued past the budget; not run                                                                       |
+| `BLOCKED`                                 | Extension        | The site policy refused a URL                                                                         |
+| `NOT_IN_GROUP`                            | Extension        | The tab is not in the agent's group                                                                   |
+| `BAD_ARGS`                                | Extension        | An argument the schema could not check (missing for an action, outside the frame, unknown key)        |
+| `UNKNOWN_TOOL`                            | Extension        | The relay knows a tool the extension does not (version mismatch)                                      |
+| `NAVIGATE_FAILED`                         | Extension        | The page failed to load, or there is no history entry                                                 |
+| `STALE_REF`, `NOT_VISIBLE`                | Extension        | The ref's element is gone, or has no box on screen                                                    |
+| `NO_FILE_WINDOW`, `PAGE_CHANGED`          | Extension        | `file_upload`: the click opened no usable file window; or the page navigated before the pick was read |
+| `WRONG_ELEMENT`, `NO_OPTION`, `BAD_VALUE` | Extension        | `form_input` on the wrong field, or with a value the field refuses                                    |
+| `JS_ERROR`, `SCRIPT_ERROR`                | Extension        | The model's code threw, or an internal page script failed                                             |
+| `JS_OFF`, `JS_DENIED`                     | Extension        | `javascript_tool` is set to Never, or the user did not allow this run                                 |
+| `DIALOG_OPEN`                             | Extension        | The tab is paused on a dialog; answer it with `handle_dialog`                                         |
+| `WAIT_TIMEOUT`                            | Extension        | `wait_for` text did not appear, or disappear, in time                                                 |
+| `CDP_ERROR`                               | Extension        | Chrome refused a debugger command, for example on the extension store                                 |
+| `INCOGNITO_NOT_ALLOWED`                   | Extension        | Tabs set to open in incognito, but the extension is not allowed there                                 |
+| `ERROR`                                   | Either           | Anything unexpected                                                                                   |

@@ -66,7 +66,7 @@ The prototype setter matters: frameworks such as React wrap the element's own `v
 
 Arguments: `actions`, 1 to 20 items of `{ name, input }`. The relay runs it; the extension never sees a batch, so it is not a `ToolName`.
 
-**8.7 Check the whole list first.** For each item: keep the part of `name` after the last `__` (clients may send `mcp__browser__navigate`), look it up in `TOOLS`, and parse `input` with that tool's own schema. Refuse `browser_batch` (nesting), `javascript_tool`, and `navigate` without `tabId`. Collect every problem as `step N (name): reason`; if there is any, run nothing and return them all as one error.
+**8.7 Check the whole list first.** For each item: keep the part of `name` after the last `__` (clients may send `mcp__browser__navigate`), look it up in `TOOLS`, and parse `input` with that tool's own schema. Refuse `browser_batch` (nesting), `javascript_tool`, `file_upload` (it waits for the user), and `navigate` without `tabId`. Collect every problem as `step N (name): reason`; if there is any, run nothing and return them all as one error.
 
 The per-step parse matters: the SDK checks only the batch's own schema, and the extension trusts that arguments were checked. The exception is `tabId`, which `checkToolCall` checks itself.
 

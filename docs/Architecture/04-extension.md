@@ -1,6 +1,6 @@
 # 4. The extension
 
-A Manifest V3 extension. Its service worker holds the connection to the relay and runs each tool on a tab through the Chrome DevTools Protocol (CDP). The popup is the only UI.
+A Manifest V3 extension. Its service worker holds the connection to the relay and runs each tool on a tab through the Chrome DevTools Protocol (CDP). Its only UI is the popup and `javascript_tool`'s approval window.
 
 ## Layers
 
@@ -20,7 +20,7 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
   tools/tabs/tabs.ts    tools/page/            tools/input/input.ts   policy/policy.ts
   tab group, navigate   text.ts, refs.ts,      mouse, keyboard        which URLs are allowed
   history               screenshot.ts,         (frame.ts: pixels)
-                        javascript.ts
+                        javascript.ts          file-upload.ts
                         (axtree.ts: prints
                         the tree)
                         tools/wait/: auto-wait
@@ -64,7 +64,7 @@ The alarm is created only when missing, because `alarms.create` with an existing
 **`checkToolCall`, before every handler:**
 
 ```text
- javascript_tool, setting Off?  -- yes --> JS_OFF
+ javascript_tool, set to Never?  -- yes --> JS_OFF
         |
         v
  navigate with a URL?  -------- yes -->  checkUrl(target)          (back/forward: checked later,
@@ -90,7 +90,7 @@ The current URL is checked on every call because pages redirect and links get cl
 
 **JavaScript approval.** With the JavaScript setting on "Ask me first", `runTool` calls `askBeforeRunning` between `checkToolCall` and the handler. It opens the approval window (`approval/window.ts`), waits for the user's Allow, then runs `checkToolCall` again and checks the tab is still on the site the user was shown, because the wait can last a minute. The wait ends after 60 s, or earlier when the call's budget would run out; `calls.ts` passes that deadline to `runTool`. Details: [javascript-approval.md](../Status/How-it-works/javascript-approval.md).
 
-**Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first; that includes `handle_dialog`, so a dialog that opens right after it answers one is returned at once. The model answers with `handle_dialog`, which at present times out without answering (the known issue in [dialogs.md](../Status/How-it-works/dialogs.md)). Details: [dialogs.md](../Status/How-it-works/dialogs.md).
+**Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first; that includes `handle_dialog`, so a dialog that opens right after it answers one is returned at once. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/How-it-works/dialogs.md).
 
 **`computer`** is a `switch` on the action. Each case checks the arguments only that action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`; `wait_for` takes exactly one of `text` or `textGone`. The `default` case is typed `never`, so an action added to `ComputerArgs` without a case fails to compile.
 
@@ -98,11 +98,12 @@ The current URL is checked on every call because pages redirect and links get cl
 
 Every other file reaches Chrome's debugger through these functions:
 
-| Function                                | Does                                                                             |
-| --------------------------------------- | -------------------------------------------------------------------------------- |
-| `sendCdpCommand(tabId, method, params)` | Attaches if needed, runs one typed CDP command, turns a failure into `CDP_ERROR` |
-| `detachCdpFromAllTabs()`                | Waits for attaches in progress, then detaches from every tab (on Disconnect)     |
-| `tapEvents(tabId, listener)`            | Passes the tab's events to a listener until removed (the console read)           |
+| Function                                | Does                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------- |
+| `sendCdpCommand(tabId, method, params)` | Attaches if needed, runs one typed CDP command, turns a failure into `CDP_ERROR`  |
+| `detachCdpFromAllTabs()`                | Waits for attaches in progress, then detaches from every tab (on Disconnect)      |
+| `tapEvents(tabId, listener)`            | Passes the tab's events to a listener until removed (the console read, auto-wait) |
+| `isAttached(tabId)`                     | Lets a wait stop once the tab closed or the user cancelled the debugging bar      |
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
 
@@ -155,7 +156,7 @@ form [ref_6]
 - `filter: "interactive"` prints only controls, without indentation.
 - Output past `maxChars` is cut at a line, with a note. The tree ends with the viewport size.
 
-**Refs** are handles the model passes back to `computer` and `form_input`.
+**Refs** are handles the model passes back to `computer`, `form_input` and `file_upload`.
 
 ```text
  read_page
@@ -163,7 +164,7 @@ form [ref_6]
     v
  refsByTab[tabId] = { loaderId, ref <-> backendNodeId }
     |
- computer {ref} / form_input {ref}
+ computer {ref} / form_input {ref} / file_upload {ref}
     v
  withRef
     |-- unknown ref, or the document changed (new loaderId) --> STALE_REF
@@ -200,15 +201,15 @@ Code runs through `Runtime.evaluate` in REPL mode, like the DevTools console: to
 
 ### Waiting for text (`wait-for.ts`: `wait_for`)
 
-`wait-for.ts` checks the page every 100 ms until the text appears, or with `textGone` disappears, for up to `timeout` seconds (default 10, at most 30), then fails with `WAIT_TIMEOUT`. It searches all of `<body>` and its open shadow roots, not only the main area `get_page_text` reads, ignoring case and runs of spaces. Its probe counts the page's changes with `MutationObserver`s and reads the text only after a change, or once a second, because reading the text makes the browser lay the page out. The probe runs in the extension's isolated world (`world.ts`), out of the page's reach, and the site policy is checked before and after each probe, so a page that moves to a blocked site ends the wait with `BLOCKED`. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+`wait-for.ts` checks the page every 100 ms until the text appears, or with `textGone` disappears, for up to `timeout` seconds (default 10, at most 30), then fails with `WAIT_TIMEOUT`. Its probe counts the page's changes with `MutationObserver`s and reads the text only after a change, or once a second, because reading the text makes the browser lay the page out. It runs in the extension's isolated world (`world.ts`), out of the page's reach, and the site policy is checked before and after each probe.
 
 ### Auto-wait (`autowait.ts`)
 
-`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits while a page load runs, while the main frame's data requests it started are open (`cdp/requests.ts`, at most 5 s), and until the page has gone 0.1 s without a change (the same probe as `wait_for`, at most 3 s; typing waits at least 0.5 s), 10 s in all. A dialog, a closed tab, a cancelled debugging bar or a blocked site ends the wait early. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs that opened in the group meanwhile (`chrome.tabs.onCreated`) are listed in the result as `newTabs`; a pop-up window the page opened outside it is only named in the result's note, for the user to complete. Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `file_upload`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits for a page load, for the data requests it started, and until the page has gone 0.1 s without a change, 10 s in all. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs that opened meanwhile are listed as `newTabs`; a pop-up window outside the group is only named in the note, for the user to complete. Timings, reasons and limits: [auto-wait.md](../Status/How-it-works/auto-wait.md).
 
 ## Code that runs inside the page (`injected/` folders)
 
-Code the page itself must run is written as normal TypeScript functions in an `injected/` folder beside the code that sends it, one file per job: `tools/wait/injected/probe.ts` (counts changes and finds text, for `wait_for` and auto-wait) and `tools/page/injected/form.ts` (sets a field, for `form_input`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
+Code the page itself must run is written as normal TypeScript functions in an `injected/` folder beside the code that sends it, one file per job: `tools/wait/injected/probe.ts` (counts changes and finds text, for `wait_for` and auto-wait), `tools/page/injected/form.ts` (sets a field, for `form_input`) and `tools/input/injected/file-pick.ts` (opens the file window and records the answer, for `file_upload`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
 
 ## Inspect (`tools/inspect/`)
 
@@ -225,6 +226,10 @@ All input goes through CDP `Input.*` events, which pages treat as trusted, unlik
 | Scroll     | One `mouseWheel` of 100 px per tick at the point, so the element under it scrolls, not always the page                                                                               |
 | Type text  | One key press per printable ASCII character, so pages listening for keydown see it; other characters (emoji, accents) are inserted as text                                           |
 | Press keys | Chords such as `ctrl+a`. With ctrl, alt or cmd held, no text is sent, so `ctrl+a` selects instead of typing "a". Zoom chords are refused, since zooming would move every coordinate. |
+
+### File uploads (`file-upload.ts`: `file_upload`)
+
+The user picks the file in Chrome's own file window. The tool clicks the upload button with the file window held back (`Page.setInterceptFileChooserDialog`), which names the real upload box; brings the tab to the front, minimising and restoring the window when Windows would not let it come forward; opens the file window for that box; and waits up to 45 s. The record of the open window is kept on the page, so a later call returns a late pick even after the worker restarted. Details: [file-upload.md](../Status/How-it-works/file-upload.md).
 
 ## Settings and popup
 

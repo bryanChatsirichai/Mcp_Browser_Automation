@@ -175,6 +175,7 @@ export const TOOLS: ToolDefinition[] = [
       "When an action opens a new tab, such as a link that opens in a new tab, the result adds newTabs: " +
       "[{ tabId, title, url }]; continue in that tab. " +
       "left_click: click at coordinate, read off a screenshot; returns { tabId }. Take a screenshot to see the result. " +
+      "For a button that uploads or attaches a file use file_upload instead. " +
       "right_click, double_click, triple_click: the same with the right button, or two or three clicks " +
       "(a double click selects a word, a triple click its line or paragraph); returns { tabId }. " +
       "hover: move the mouse to coordinate without clicking, to open menus or tooltips that show on hover; " +
@@ -316,6 +317,29 @@ export const TOOLS: ToolDefinition[] = [
         .describe(
           "The value to set: see the tool description for each kind of field.",
         ),
+    }),
+  },
+  {
+    name: "file_upload",
+    description:
+      `Let the user pick a file for an upload button on a page in a tab of ${GROUP}, by the button's ref from ` +
+      "read_page. Use it instead of a computer click on anything that uploads or attaches a file. It brings the " +
+      "tab to the front and opens the browser's file window, and the user picks the file or cancels. " +
+      "The user always chooses: do not search for a file, and do not guess which one they want. " +
+      "Returns { tabId, status }: " +
+      '"chosen", with files: [{ name, size }], the size in bytes; some sites upload at once, so then check that the ' +
+      'page shows the file. "cancelled": carry on without the file or ask the user; do not open the window again ' +
+      'unless they ask. "waiting": the user has not picked within 45 seconds and the window is still open; do what ' +
+      "the note says. Calling again while the window is open goes on waiting for it and opens no second one. " +
+      "Fails with NO_FILE_WINDOW when the click opens no file window this tool can use; PAGE_CHANGED when the page " +
+      "navigated meanwhile; STALE_REF when the ref's element is gone (call read_page for fresh refs); NOT_VISIBLE; " +
+      "BLOCKED; or NOT_IN_GROUP for any tab outside the group. " +
+      BLOCKED,
+    inputSchema: z.object({
+      tabId: z.number().int().describe("Id of the tab, from availableTabs."),
+      ref: z
+        .string()
+        .describe("The upload button's ref from read_page, such as ref_6."),
     }),
   },
   {

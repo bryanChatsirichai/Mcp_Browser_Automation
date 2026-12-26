@@ -119,13 +119,14 @@ Every tool that takes a `tabId` checks that the tab is in the agent's "MCP Brows
 - **List entries are normalised the same way as URLs**, and an entry covers its subdomains (`example.com` covers `www.example.com`, not `notexample.com`).
 - **An entry that is not a site is refused, not dropped**, because dropping a bad allowed entry could empty the list, and an empty allowed list allows every site.
 
-The policy is applied at three moments:
+The policy is applied at four moments:
 
-| Moment                                                              | Code                         |
-| ------------------------------------------------------------------- | ---------------------------- |
-| The target of `navigate`, before loading                            | `tools.ts` `checkToolCall`   |
-| The target of back or forward, before moving                        | `tabs.ts` `goThroughHistory` |
-| The tab's current URL, before every other tool (except `tab_close`) | `tools.ts` `checkToolCall`   |
+| Moment                                                                               | Code                         |
+| ------------------------------------------------------------------------------------ | ---------------------------- |
+| The target of `navigate`, before loading                                             | `tools.ts` `checkToolCall`   |
+| The target of back or forward, before moving                                         | `tabs.ts` `goThroughHistory` |
+| The tab's current URL, before every other tool (except `tab_close`)                  | `tools.ts` `checkToolCall`   |
+| The tab's URL, while a tool waits on the page (auto-wait, `wait_for`, `file_upload`) | `world.ts` `callInWorld`     |
 
 Policy changes apply from the next call, without reconnecting.
 
@@ -150,7 +151,7 @@ Neither half logs tool arguments, results or page content: only call ids, tool n
 | Gap                                                    | Consequence                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Injection is reduced, not solved**                   | The model must choose to respect the fence. Screenshots are images and are not fenced, so text inside them reaches the model as-is.                                                                                                                                                    |
-| **Little human confirmation**                          | Only `javascript_tool` asks the user first ("Ask me first"). Clicks, typing, `form_input` and `navigate` never ask, however sensitive.                                                                                                                                                 |
+| **Little human confirmation**                          | Only `javascript_tool` asks the user first ("Ask me first"), and `file_upload` leaves the choice of file to them. Clicks, typing, `form_input` and `navigate` never ask, however sensitive.                                                                                            |
 | **The hello token is not checked**                     | Any local process can connect as the extension or call `/mcp`. Web pages cannot (the `Origin` check). Token checks arrive with remote access (Build guide step 12).                                                                                                                    |
 | **Private and intranet addresses are allowed**         | Only metadata addresses are always blocked. `192.168.x.x`, `10.x.x.x` and `localhost` are reachable unless you use the allowed list.                                                                                                                                                   |
 | **Policy checks the tab's URL, not every request**     | A page's own requests (images, `fetch`, scripts, including code run by `javascript_tool`) are not checked. A DNS name that resolves to a metadata address (`169.254.169.254.nip.io`) is not caught, because the check sees names, not IPs.                                             |
