@@ -108,7 +108,7 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/shared/                   protocol.ts (wire format), settings.ts, errors.ts, log.ts, sleep.ts
 
 stamp.ts                        build step: records relay.ts's path for the popup
-test/                           node --test unit tests, and test pages with a small server
+test/                           node --test: units, the whole relay (relay.test.ts), and test pages with a small server
 ```
 
 "Pure" files make no `chrome` or network calls, so `npm test` can load them in Node as they are. A few tests of other files (`autowait`, `file-upload`, `tool-guard`) put a small stand-in for `chrome` in place first.

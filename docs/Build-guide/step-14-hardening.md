@@ -31,7 +31,9 @@
 - a result sent on the replaced socket is ignored;
 - (from step 9) a `file_upload` call with a path outside the roots never reaches the fake extension.
 
-This covers the whole relay without a browser, and an agent can run it.
+This covers the whole relay without a browser, and an agent can run it. Built as `test/relay.test.ts`, so `npm test` runs it, and `.github/workflows/checks.yml` runs every automated check on each pull request.
+
+Two traps: wait for the relay to log a disconnect before starting the next case, because it notices a closed socket later than the client does; and pause the first socket to keep it able to send after it was replaced.
 
 **14.4 Clean up stored files** (from step 9). At startup and then hourly, delete directories under `./files` older than a configurable age (for example `FILES_MAX_AGE_HOURS`, default 24). Only ever delete directories whose name is exactly 16 lower-case hex characters.
 
@@ -57,7 +59,7 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 **Automated**
 
 - [ ] `npm run check`, `npm run build`, `npm test` and `npm run format:check` pass on the minimum supported Node version.
-- [ ] The relay smoke test (14.3) passes.
+- [ ] The relay smoke test (14.3) passes; it is part of `npm test`.
 - [ ] Searching `extension/src` for `chrome.debugger` finds it only in `cdp/cdp.ts`.
 - [ ] Searching `relay/` for `0.0.0.0` finds nothing.
 - [ ] Every tool name has a handler, a definition and a schema (the type check enforces the handler).
@@ -113,8 +115,7 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 
 ## Not built yet
 
-- **14.3**, the relay smoke test.
 - **14.5**, one version source: `manifest.json` still has its own copy.
 - **14.4** waits for step 9; **14.6** decisions are open.
 
-14.1 is built, and 14.2 covers every pure module that exists today.
+14.1 is built, 14.2 covers every pure module that exists today, and 14.3 is built except its `file_upload` case, which waits for uploads by path (step 9).

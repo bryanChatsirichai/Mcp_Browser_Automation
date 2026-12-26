@@ -133,6 +133,8 @@ npm test                    # build, then run the tests in test/
 npm run format -- <files>   # format files with Prettier
 ```
 
+GitHub runs the same checks on every pull request ([checks.yml](.github/workflows/checks.yml)), on Linux and Windows.
+
 After changing extension code, run `npm run build` and press the reload button on the extension's card in `chrome://extensions`.
 
 ## Project layout
@@ -153,7 +155,8 @@ extension/             the browser extension (TypeScript, compiled to dist/)
   src/cdp/             the Chrome DevTools Protocol link to each tab
   src/popup/           the popup window
   src/shared/          wire format, settings, errors, logging
-test/                  unit tests (node --test)
+test/                  tests (node --test): units, and the whole relay with a
+                       stand-in extension
 docs/                  architecture notes, build guide, status
 ```
 

@@ -32,7 +32,7 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
                   11  Iframes                           planned
                   12  Remote access                     PARTLY   (auto-start only; no token)
                   13  Recording, overlay                planned
- FINISH           14  Hardening                         PARTLY   (argument validation, unit tests)
+ FINISH           14  Hardening                         PARTLY   (argument validation, unit tests, relay test)
 ```
 
 Auto-wait and `wait_for` are built too, outside the numbered steps. The file of each partly built step says what is missing.
@@ -41,19 +41,15 @@ Auto-wait and `wait_for` are built too, outside the numbered steps. The file of 
 
 ### Automated
 
-Last run 2026-12-26, except the `browser_batch` row (2026-12-05), the unknown-tool row and the 406 (2026-12-04). The relay rows ran against a separate relay with `BROWSER_LAUNCH=off`.
+Last run 2026-12-26 on Windows, with Node 24.11 and with 22.18, the oldest supported version. [checks.yml](../../.github/workflows/checks.yml) runs the same commands on GitHub for every pull request, on Linux and Windows; it has not run yet.
 
-| Check                                          | Result                                                                                                                               |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run check`, `npm run build`               | Pass                                                                                                                                 |
-| `npm test`                                     | 160 pass, 0 fail                                                                                                                     |
-| `npm run format:check` on the code and tests   | Pass                                                                                                                                 |
-| `tools/list` without `initialize`              | Lists all 14 tools                                                                                                                   |
-| **Relay:** `tools/call` with no extension      | `isError`, "No browser connected", at once                                                                                           |
-| `browser_batch` with no extension              | Lists every wrong step and runs nothing; a valid batch stops at step 1 with `NO_EXTENSION`; empty `actions` is refused by the schema |
-| Unknown tool; argument of the wrong type       | JSON-RPC error `-32602`; `isError` naming the field                                                                                  |
-| Forged `Host`, web `Origin`, `X-Forwarded-For` | 403 each                                                                                                                             |
-| `GET /mcp`, `GET /nope`, one `Accept` type     | 405, 404, 406                                                                                                                        |
+| Check                            | Result           |
+| -------------------------------- | ---------------- |
+| `npm run check`, `npm run build` | Pass             |
+| `npm test`                       | 178 pass, 0 fail |
+| `npm run format:check -- .`      | Pass             |
+
+[test/relay.test.ts](../../test/relay.test.ts) runs the whole relay with a stand-in for the extension, and replaces the relay checks once done by hand: the tool list, who may call, marking page content, batches, wrong calls, and what happens when a browser disconnects, is replaced or never says hello. To check the test itself, the relay was broken in 19 ways; it caught every one. Not covered: the 180 s call timeout, the 60 s silence limit, and starting the browser.
 
 ### In Chrome
 
