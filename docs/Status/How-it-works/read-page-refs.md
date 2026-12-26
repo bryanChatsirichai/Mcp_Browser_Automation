@@ -1,8 +1,8 @@
 # read_page: how refs work
 
-`read_page` lists the elements of a page, each with a ref such as `ref_4`. Other tools take that ref to act on the element: `computer` (clicks, hover, scroll), `form_input` and `file_upload`.
+`read_page` lists the elements of a page, each with a ref such as `ref_4`; [`find`](find.md) gives the same refs, for only what matches a few words. Other tools take that ref to act on the element: `computer` (clicks, hover, scroll), `form_input` and `file_upload`.
 
-Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`readPage`, `withRef`, `refPoint`, `setFormValue`) and [axtree.ts](../../../extension/src/tools/page/axtree.ts) (`printTree`). Tests: `axtree`, `form`.
+Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`openTree`, `readPage`, `withRef`, `refPoint`, `setFormValue`) and [axtree.ts](../../../extension/src/tools/page/axtree.ts) (`listEntries`, `printTree`). Tests: `axtree`, `form`.
 
 **Status:** built, checked in Chrome on 2026-11-30 and 2026-12-01.
 
@@ -11,7 +11,7 @@ Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`readPage`, `withRef
 1. **Make refs:** `read_page` asks Chrome for the accessibility tree, prints it as lines, and gives each printed element a ref.
 2. **Remember them:** each tab has a notebook mapping `ref_N` ↔ Chrome's element id, tagged with the page it belongs to.
 3. **Use them:** a tool given a ref looks up the element, checks it is still on the same page, then acts on it.
-4. **When it fails:** a ref that no longer works returns `STALE_REF`, and the fix is always the same: call `read_page` again.
+4. **When it fails:** a ref that no longer works returns `STALE_REF`, and the fix is always the same: call `read_page` or `find` again.
 
 ## 1. Example
 
@@ -47,11 +47,11 @@ Viewport: 1280x720
 refsByTab[12] = {
   loaderId: "A", // which page this notebook belongs to
   backendNodeIdByRef: { ref_5: 42 }, // ref -> element   (used by tools that take a ref)
-  refByBackendNodeId: { 42: "ref_5" }, // element -> ref   (used by read_page to reuse refs)
+  refByBackendNodeId: { 42: "ref_5" }, // element -> ref   (used to give an element its old ref again)
 };
 ```
 
-- **One notebook per tab, for the current page only.** After the tab loads a new page, the next `read_page` replaces it.
+- **One notebook per tab, for the current page only.** After the tab loads a new page, the next `read_page` or `find` replaces it.
 - **Memory only.** If Chrome stops the extension's worker, the notebooks are lost and every ref returns `STALE_REF`.
 - **The counter is shared by all tabs and never restarts,** so an old ref can never match an element on another page.
 
@@ -59,7 +59,7 @@ refsByTab[12] = {
 
 **Get the tree.** `Accessibility.getFullAXTree` returns the page described by meaning, as a screen reader sees it: each element's role and name are already worked out, and scripts and most wrappers are left out. It covers the whole page, not only the visible part. The nodes come as one flat list, linked by `parentId` and `childIds`; each also has the `backendDOMNodeId` of the real element. **Walk the tree with `nodeId`, act on the element with `backendDOMNodeId`.**
 
-**Print it.** `printTree` walks down from the root. For each node:
+**Print it.** `listEntries` walks down from the root and picks the nodes worth showing; `printTree` prints them:
 
 1. **Skip wrappers** (`generic`, `none`, `presentation`, `paragraph`, `RootWebArea`, layout nodes, ignored nodes). Their children are not indented further.
 2. **Print text** as `text "..."`, unless it only repeats the name of the element above it.

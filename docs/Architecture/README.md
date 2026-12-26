@@ -13,7 +13,7 @@ How Browser Bridge is put together and why. These notes describe the code in thi
 
 | #   | File                                     | Read it to learn                                                                                                  |
 | --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 1   | [01-overview.md](01-overview.md)         | The three parts, why the system has this shape, the code map, the toolchain and configuration                     |
+| 1   | [01-overview.md](01-overview.md)         | The three parts, why the system has this shape, the code map, the toolchain and the permissions                   |
 | 2   | [02-request-flow.md](02-request-flow.md) | One tool call traced through the code, the wire protocol, timeouts, reconnects and errors                         |
 | 3   | [03-relay.md](03-relay.md)               | The Node server: the local-only gate, the MCP endpoint, the link to the extension, browser auto-start             |
 | 4   | [04-extension.md](04-extension.md)       | The extension: service worker, call queue, tool handlers, CDP, tabs, page reading, waiting, inspect, input, popup |

@@ -115,8 +115,7 @@ Claude Code asks, or not, according to its own permission mode, before the call 
 ### Not covered
 
 - **Remembering an approval**, such as "allow on this site for 10 minutes", and per-site JavaScript rules.
-- **Other programs on the computer, under "Always allow".** The relay does not check who calls it yet (step 12), so any local program that reaches it can run code. Under "Ask me first" the window still asks.
-- **What allowed code does.** After an Allow the code can do anything the page can on that site, including requests the site policy does not check.
+- **What allowed code does, and other programs on this computer:** see [what does not limit it](javascript-tool.md#what-does-not-limit-it).
 
 ## 9. Checks
 

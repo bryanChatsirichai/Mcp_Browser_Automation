@@ -8,18 +8,7 @@
 
 **14.1 Validate tool arguments at the relay.** Each tool's Zod schema in `relay/mcp/tools.ts` is both the JSON Schema served by `tools/list` and the validator the SDK runs on every call, so a malformed call is rejected with an `isError` result naming the field before it reaches the browser, and the two cannot drift apart. `browser_batch` validates each item's input against its own tool's schema.
 
-**14.2 Complete the unit tests.** `test/` should cover every pure function, with cases on both the accept and the refuse side:
-
-| Module                 | Functions                                                                                                                                 |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `relay/relay-lib.ts`   | `isLocal`, `parseToRelay`, `fence`, `browserLaunchCommand`; from steps 9 and 12: `safeName`, `isUploadable`, `absolutize`, `tokenMatches` |
-| `policy/policy.ts`     | `checkUrl`, `addScheme`, `parseSites`                                                                                                     |
-| `tools/input/frame.ts` | `frameOf`, `toCss`                                                                                                                        |
-| `tools/page/axtree.ts` | `printTree`                                                                                                                               |
-| `shared/settings.ts`   | `connectionChanged`                                                                                                                       |
-| `shared/errors.ts`     | `toErrorBody`                                                                                                                             |
-| `popup/view.ts`        | `siteAccessSummary`, `claudeCodeCommand`, the status text                                                                                 |
-| From later steps       | key handling (once moved out of `input.ts`), `find`'s parsing and scoring                                                                 |
+**14.2 Complete the unit tests.** `test/` should cover every file marked "pure" in the [code map](../Architecture/01-overview.md#code-map), with cases on both the accept and the refuse side. Later steps add theirs: `safeName`, `isUploadable` and `absolutize` (step 9) and `tokenMatches` (step 12).
 
 **14.3 An end-to-end smoke test for the relay.** Start the relay as a child process on a free port, connect a **fake extension** with the `ws` client (it sends `hello` and answers every `call` with a canned `result`), and check over HTTP that:
 
@@ -31,9 +20,7 @@
 - a result sent on the replaced socket is ignored;
 - (from step 9) a `file_upload` call with a path outside the roots never reaches the fake extension.
 
-This covers the whole relay without a browser, and an agent can run it. Built as `test/relay.test.ts`, so `npm test` runs it, and `.github/workflows/checks.yml` runs every automated check on each pull request.
-
-Two traps: wait for the relay to log a disconnect before starting the next case, because it notices a closed socket later than the client does; and pause the first socket to keep it able to send after it was replaced.
+This covers the whole relay without a browser. Built as `test/relay.test.ts`, part of `npm test`; `.github/workflows/checks.yml` runs every automated check on each pull request.
 
 **14.4 Clean up stored files** (from step 9). At startup and then hourly, delete directories under `./files` older than a configurable age (for example `FILES_MAX_AGE_HOURS`, default 24). Only ever delete directories whose name is exactly 16 lower-case hex characters.
 

@@ -98,7 +98,7 @@ The limits are nested so the innermost one fires first and gives the most specif
  Still queued at 120 s?  Answered BUSY ("not run; retry it") without starting.
 ```
 
-A timeout is a `Promise.race`, not a cancellation: CDP work cannot be cancelled, so the message says the effects "may still land", and the next call can start while an abandoned one is still finishing. `type_text` and `press_key` are the exception: they send one key at a time, so they stop by themselves 1 s before the budget ends. Otherwise the remaining keys would go into whatever field the next call focuses. On a page that takes over 1 s for a single key, that key can still be in progress when the budget ends; the call is then abandoned as above, and typing stops after that key.
+A timeout is a `Promise.race`, not a cancellation: CDP work cannot be cancelled, so the message says the effects "may still land", and the next call can start while an abandoned one is still finishing. `type_text` and `press_key` are the exception: they stop by themselves 1 s before the budget ends, because keys still being sent would go into whatever field the next call focuses. On a page that takes over 1 s for a single key the call can still be abandoned, but typing stops after that key.
 
 ## Connection lifecycle
 

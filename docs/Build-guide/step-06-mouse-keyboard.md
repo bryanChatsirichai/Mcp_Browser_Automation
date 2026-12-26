@@ -78,6 +78,7 @@ All return `{ tabId }`; the model takes a screenshot to see the result. The hand
 
 - **Coordinates must be CSS pixels by the time they reach CDP.** Passing frame pixels works on small viewports (ratio 1) and misses on large ones.
 - **Parallel calls would interleave key and mouse sequences.** This is why step 3's queue is serial.
+- **A long text can outlive its call.** `typeText` and `pressKeys` take the call's deadline and stop just before it, saying how far they got; otherwise the rest would go into whatever field the next call focuses.
 - **CSS `:hover` styles do not show in the agent's tab** after `hover`, though `mouseenter` fires, so CSS-only hover menus stay closed. Not investigated yet.
 
 ## Carry forward

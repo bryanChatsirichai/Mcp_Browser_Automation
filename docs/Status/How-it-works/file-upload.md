@@ -27,7 +27,7 @@ After the agent has stopped it does not notice the file by itself, so the user h
 
 ## 2. What the agent sees
 
-**Input:** `tabId` and `ref`, the upload button or box from `read_page`. There is no path.
+**Input:** `tabId` and `ref`, the upload button or box from `read_page` or `find`. There is no path.
 
 | Result                                                 | Meaning                                                                                                         |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |

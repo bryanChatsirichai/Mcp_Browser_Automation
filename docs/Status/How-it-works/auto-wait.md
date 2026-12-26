@@ -4,7 +4,7 @@ After a click, a page often keeps reacting: a new page loads, results arrive, a 
 
 (Playwright's "auto-waiting" is something else: it waits **before** an action, for its element to be ready.)
 
-**Status:** built, and checked in Chrome on 2026-12-09 and 2026-12-12. Tabs opened from behind another tab, missed until then, were fixed on 2026-12-25.
+**Status:** built, and checked in Chrome on 2026-12-09 and 2026-12-12.
 
 ## 1. The three checks
 
@@ -28,7 +28,7 @@ Checks 1 and 2 together are **auto-wait**, which takes at most 10 s in all. Each
 An action that can change the page waits; one that only looks does not.
 
 - **Wait:** the four clicks, `hover`, `scroll`, `type_text`, `press_key`, `form_input`, `handle_dialog`, `javascript_tool`, `navigate` (after its own page load), and `file_upload` once the user has answered.
-- **Do not wait:** `screenshot`, `wait`, `wait_for`, `read_page`, `get_page_text`, the console and network tools, and the tab tools.
+- **Do not wait:** `screenshot`, `wait`, `wait_for`, `read_page`, `find`, `get_page_text`, the console and network tools, and the tab tools.
 
 ### What counts
 
@@ -147,7 +147,7 @@ To tune them, read the log: a limit reached often is too short, and slow actions
 ## 7. Limits
 
 - **Timers are not seen**, and neither is a request that starts after auto-wait has ended or more than 0.5 s after the action. The agent uses `wait_for`.
-- **Embedded frames (iframes) are not watched**, the same limit as `read_page` and `get_page_text`.
+- **Embedded frames (iframes) are not watched.**
 - **Web components:** one added during the wait is not watched inside, and a closed shadow DOM is never seen. Text placed directly in a shadow root, outside any element, is not read by `wait_for`.
 - **Not watched:** a `navigate` without `tabId`, and a page load that began before the action.
 - **`newTabs` goes by time, not cause:** a tab the user opens in the group during the action is listed too.
