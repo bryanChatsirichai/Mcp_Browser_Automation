@@ -1,31 +1,36 @@
-WHERE I LEFT OFF  (2026-12-25)
+WHERE I LEFT OFF  (2026-12-26)
 ==============================
-Branch: feature/file-upload, from main. Committed and pushed; no pull request yet.
+Branch: fix/type-text-timeout, from main. Committed and pushed, pull request open.
 
-ON THIS BRANCH: file_upload, first version. I pick the file in Chrome's own file window.
-  How      the agent opens the window and waits 45 s, twice; then it asks me in the chat to say
-           "done". The window stays open, and a late pick still counts
-  Checked  153 unit tests pass; all checks pass in a throwaway Chrome and in my own Chrome with me
-           picking the files
-  Docs     gone through again: wrong and old lines fixed, about a fifth shorter
-  NOT YET  the agent choosing the tool by itself (needs a new Claude Code chat), incognito, a
-           real website
-  Details  docs/Status/How-it-works/file-upload.md
+ON THIS BRANCH: type_text and press_key stop when their call runs out of time (was B5).
+  Before   the typing went on after the timeout, into whatever field the next call clicked
+  Now      it stops 1 s before the limit and says how far it got, quoting the last 30 characters,
+           so the agent can go on from there in another call
+  Checked  160 unit tests pass. In a throwaway Chrome, with the 120 s limit cut to 5 s: 14,189
+           characters over 4 calls arrived complete, and nothing went into the other field.
+           In my own Chrome with the real 120 s limit, on a page made slow on purpose: Claude Code
+           got the message at 297 of 434 characters, went on by itself, and the text was complete.
+           press_key stopped at 133 of 156 keys inside a batch, and the later steps did not run
+  Limit    on a page that takes over 1 s for a single key, the agent can get the older general
+           message, without the count. Typing still stops after that key
 
-MERGED BEFORE: #10 (new tabs, long URLs, tabId check, pop-up windows), #9 (the handle_dialog fix)
+MERGED BEFORE: #11 (file_upload), #10 (new tabs, long URLs, tabId check, pop-up windows), #9 (the handle_dialog fix)
 
 
 TO DO NEXT
 ----------
-1. Open a pull request for file_upload
-2. Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
-3. Pick the next tool
+1. Merge the pull request for this branch
+2. A relay test with a fake extension (build guide 14.3), and GitHub running the tests on every
+   pull request. Today the relay is only checked by hand, and nothing runs by itself
+3. Build find, the simple version (see NEXT TOOLS)
+4. Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
 
 
 OPEN BUGS  (fix only if the user agrees)
 ----------------------------------------
 1  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered.
-2  CSS :hover styles do not show in the agent's tab.
+2  CSS :hover styles do not show in the agent's tab. Clue: they do show in a plain headless Chrome
+   given the same mouse event, so look at the tab or its window, not at the event
 3  Right after the first page load in a browser that has just started, the page can miss a click
    (4 of 8 in a test on 2026-12-25). Clicks a moment later all arrived. Cause not known yet
 
@@ -36,35 +41,58 @@ B1  Request lists of tabs closed after a Disconnect are never freed (up to 500 e
 B2  JSON replies come back compacted even when nothing was hidden
 B3  A request body Chrome dropped shows as text in the body; replies use a separate note
 B4  The read_network_requests description is long (about 1,300 characters)
-B5  A call that times out keeps acting on the tab while the next call starts
+B5  Fixed on this branch for typing and keys. Other calls that time out can still finish late
 B6  Element refs are never freed when a tab closes
 B7  Two errors in tabs.ts reach the model as plain ERROR, with no specific code
+B8  read_page's maxChars has no upper limit, so one call can return a whole huge page
 
 
 NEXT TOOLS  (suggested order, not agreed yet)
 ---------------------------------------------
-1  find                 plain text search of the page's elements; small, useful on big pages
+1  find                 plain text search of the page's elements, returning refs. No word scoring,
+                        plurals or stopwords as step 7 plans: the agent can search again.
+                        Why: read_page stops at 50,000 characters. Full size on 2026-12-26:
+                        Wikipedia "World War II" 612,691 (controls only 402,074), MDN "Element"
+                        358,289 (168,336), a GitHub repo page 51,076 (26,892)
 2  iframes              read_page, get_page_text and wait_for cannot see inside them. Same-site
-                        frames first, then cross-site
+                        frames first, then cross-site. Tried on 2026-12-26 in headless Chrome:
+                        - same-site: read and clicked over the tab's own connection, positions right
+                        - cross-site: needs its own session (Target.setAutoAttach); then the same
+                        - step 11.4 needs Runtime events, which we keep off because sites can
+                          detect them. Not needed: Page.createIsolatedWorld worked in both
+                        - not tried: nested frames, scrolled pages, through the extension
+                        DECIDE FIRST: skip frames whose address the site policy blocks? (I would)
 3  downloads_list, pdf  return a local file path, so the step-12 token is not needed (step 9 of the
-                        build guide still plans URLs)
+                        build guide still plans URLs). Needs the new "downloads" permission
 4  zoom                 sharper screenshot of one area
-Later: files download, left_click_drag, scroll_to, record
+Later: files download, left_click_drag, scroll_to, record, the step-12 token
 Left out for now: file_upload from a file location I type in the chat; picking the file is enough
 Details: docs/Status/tool-roadmap.md
 
 
+DOCS TO CORRECT
+---------------
+- tool-roadmap.md rates find 4 stars of 5; the simple version is far less
+- step 7: the find design. Step 9: URLs or local paths. Step 11: 11.4, and the site policy decision,
+  which now waits until step 14
+- The version is 0.1.3 in manifest.json and 0.1.0 in package.json (step 14.5)
+
+
 NOT CHECKED YET
 ---------------
+- file_upload: the agent choosing the tool by itself (needs a new Claude Code chat), incognito, a
+  real website
 - javascript_tool's approval window and the popup since the cleanup (need a person).
   On 2026-12-25 javascript_tool ran, but the setting was "Always allow", so no window opened
 - A pop-up already open before the extension attached, or when its worker restarts
 - That Runtime is off after each console read (needs the extension's own console)
 - A request answered from the memory cache, in Chrome (unit-tested only)
-- How long Claude Code lets one call take: 70 s was fine on 2026-12-25, longer is not tried.
+- How long Claude Code lets one call take: 120 s was fine on 2026-12-26, longer is not tried.
   Some other clients stop at 60 s, which is also how long the JavaScript approval window waits
 - Memory use over a long session
 - The "Not run" list in docs/Status/README.md (shorter since 2026-12-25)
+Checked again on 2026-12-26: the relay lists 14 tools, reports no browser, and refuses a forged Host,
+a web Origin and X-Forwarded-For
 
 
 HOW TO RUN

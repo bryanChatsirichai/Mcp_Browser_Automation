@@ -252,7 +252,7 @@ const handlers: Record<ToolName, Handler> = {
     return { tabId, tree: await readPage(tabId, options) };
   },
 
-  async computer(args) {
+  async computer(args, deadline) {
     const {
       action,
       tabId,
@@ -316,7 +316,7 @@ const handlers: Record<ToolName, Handler> = {
             "type_text needs text: the text to type where the cursor is.",
           );
         }
-        await typeText(tabId, text, submitKey);
+        await typeText(tabId, text, deadline, submitKey);
         return { tabId };
       case "press_key":
         if (keys === undefined) {
@@ -325,7 +325,7 @@ const handlers: Record<ToolName, Handler> = {
             'press_key needs keys, such as "Enter" or "ctrl+a".',
           );
         }
-        await pressKeys(tabId, keys);
+        await pressKeys(tabId, keys, deadline);
         return { tabId };
       case "scroll": {
         if (scrollDirection === undefined) {
