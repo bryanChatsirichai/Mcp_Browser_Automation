@@ -17,6 +17,7 @@ export type ToolName =
   | "navigate"
   | "get_page_text"
   | "read_page"
+  | "find"
   | "computer"
   | "form_input"
   | "file_upload"
@@ -102,6 +103,14 @@ export interface ReadPageArgs {
   refId?: string;
   /** Output limit, default 50,000 characters. */
   maxChars?: number;
+}
+
+export interface FindArgs {
+  tabId: number;
+  /** The words to look for. */
+  query: string;
+  /** A ref from find or read_page: search only inside that element. */
+  refId?: string;
 }
 
 export interface ComputerArgs {
