@@ -1,27 +1,25 @@
 WHERE I LEFT OFF  (2026-12-26)
 ==============================
-Branch: fix/type-text-timeout, from main. Committed and pushed, pull request open.
+Branch: feature/relay-test-and-checks, from main. Committed and pushed, pull request open.
 
-ON THIS BRANCH: type_text and press_key stop when their call runs out of time (was B5).
-  Before   the typing went on after the timeout, into whatever field the next call clicked
-  Now      it stops 1 s before the limit and says how far it got, quoting the last 30 characters,
-           so the agent can go on from there in another call
-  Checked  160 unit tests pass. In a throwaway Chrome, with the 120 s limit cut to 5 s: 14,189
-           characters over 4 calls arrived complete, and nothing went into the other field.
-           In my own Chrome with the real 120 s limit, on a page made slow on purpose: Claude Code
-           got the message at 297 of 434 characters, went on by itself, and the text was complete.
-           press_key stopped at 133 of 156 keys inside a batch, and the later steps did not run
-  Limit    on a page that takes over 1 s for a single key, the agent can get the older general
-           message, without the count. Typing still stops after that key
+ON THIS BRANCH: the relay is tested as a whole, and GitHub runs the checks.
+  Relay    test/relay.test.ts starts the real relay with a stand-in for the extension: 18 tests,
+           about 5 s, part of npm test. No browser needed
+  GitHub   .github/workflows/checks.yml: type check, build, tests and formatting on every pull
+           request, on Linux (Node 22.18) and Windows (Node 24)
+  Checked  178 tests pass on Node 24 and 22.18, also in a clean copy after npm ci. The relay was
+           broken in 19 ways and the test caught every one. Repeated 40 times without a failure
+  NOT YET  the GitHub part: it runs for the first time when the branch is pushed as a pull request.
+           Linux has never been tried
 
-MERGED BEFORE: #11 (file_upload), #10 (new tabs, long URLs, tabId check, pop-up windows), #9 (the handle_dialog fix)
+MERGED BEFORE: #12 (typing stops when its call runs out of time), #11 (file_upload), #10 (new tabs,
+long URLs, tabId check, pop-up windows), #9 (the handle_dialog fix)
 
 
 TO DO NEXT
 ----------
-1. Merge the pull request for this branch
-2. A relay test with a fake extension (build guide 14.3), and GitHub running the tests on every
-   pull request. Today the relay is only checked by hand, and nothing runs by itself
+1. See that both GitHub checks pass on the pull request, then merge it
+2. Decide: make the checks required before merging, in the main-protection rule on GitHub
 3. Build find, the simple version (see NEXT TOOLS)
 4. Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
 
@@ -41,7 +39,7 @@ B1  Request lists of tabs closed after a Disconnect are never freed (up to 500 e
 B2  JSON replies come back compacted even when nothing was hidden
 B3  A request body Chrome dropped shows as text in the body; replies use a separate note
 B4  The read_network_requests description is long (about 1,300 characters)
-B5  Fixed on this branch for typing and keys. Other calls that time out can still finish late
+B5  Fixed for typing and keys (#12). Other calls that time out can still finish late
 B6  Element refs are never freed when a tab closes
 B7  Two errors in tabs.ts reach the model as plain ERROR, with no specific code
 B8  read_page's maxChars has no upper limit, so one call can return a whole huge page
@@ -91,8 +89,7 @@ NOT CHECKED YET
   Some other clients stop at 60 s, which is also how long the JavaScript approval window waits
 - Memory use over a long session
 - The "Not run" list in docs/Status/README.md (shorter since 2026-12-25)
-Checked again on 2026-12-26: the relay lists 14 tools, reports no browser, and refuses a forged Host,
-a web Origin and X-Forwarded-For
+- The relay's 180 s call timeout and 60 s silence limit: too slow for the relay test
 
 
 HOW TO RUN
