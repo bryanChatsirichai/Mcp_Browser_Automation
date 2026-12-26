@@ -51,14 +51,22 @@ const MODIFIERS: Record<string, number> = {
 /** With ctrl or cmd, these keys zoom the page, which would move every coordinate on the last screenshot. */
 const ZOOM_KEYS = ["=", "+", "-", "0"];
 
+/** Left for the reply to reach the relay before the call's deadline. */
+const REPLY_MARGIN_MS = 1_000;
+/** How many of the last typed characters an error quotes. */
+const QUOTED_CHARS = 30;
+
 /**
  * Types text into the focused element, key by key like a real keyboard, so pages listening for
  * keydown see it. Characters a US keyboard has no key for (emoji, Thai, accents) are inserted
  * as text instead, with no key events.
+ * Stops just before `deadline` (ms since the epoch) with TIMEOUT, saying how far it got. The next
+ * call starts at the deadline, and keys still being typed would go into the field it focuses.
  */
 export async function typeText(
   tabId: number,
   text: string,
+  deadline: number,
   submitKey?: string,
 ): Promise<void> {
   // A key whose handler opens a dialog stops here: the model gets the dialog, and once it is
@@ -66,9 +74,13 @@ export async function typeText(
   const interrupted = dialogSince(tabId);
   // One Input.insertText for the whole text would be simpler and faster, but autocomplete and
   // one-time-code boxes often react only to key presses. " " to "~" is what a US keyboard types.
-  for (const char of text) {
+  const chars = [...text];
+  for (const [typed, char] of chars.entries()) {
     if (interrupted()) {
       return;
+    }
+    if (outOfTime(deadline)) {
+      throw typingTimeout(chars, typed, submitKey);
     }
     if (char >= " " && char <= "~") {
       await dispatchKey(tabId, keyOf(char), 0);
@@ -77,17 +89,59 @@ export async function typeText(
     }
   }
   if (submitKey !== undefined && !interrupted()) {
-    await pressKeys(tabId, submitKey);
+    if (outOfTime(deadline)) {
+      throw typingTimeout(chars, chars.length, submitKey);
+    }
+    await pressKeys(tabId, submitKey, deadline);
   }
 }
 
-/** Presses space-separated keys or chords in order: "Enter", "ctrl+a", "Tab Tab Enter". Throws BAD_ARGS for an unknown key. */
-export async function pressKeys(tabId: number, keys: string): Promise<void> {
+function outOfTime(deadline: number): boolean {
+  return Date.now() >= deadline - REPLY_MARGIN_MS;
+}
+
+/**
+ * The error for text cut short after `typed` of `chars`. It quotes the last characters typed, so
+ * the model can find its place in the text without counting characters.
+ */
+function typingTimeout(
+  chars: string[],
+  typed: number,
+  submitKey: string | undefined,
+): ToolError {
+  const last = chars.slice(Math.max(0, typed - QUOTED_CHARS), typed).join("");
+  return new ToolError(
+    "TIMEOUT",
+    `Typed ${typed} of ${chars.length} characters` +
+      (last ? `, ending with ${JSON.stringify(last)},` : "") +
+      " before the call ran out of time." +
+      (submitKey === undefined ? "" : " submitKey was not pressed.") +
+      " Check the field, put the cursor at the end of its text, then go on from there in another call.",
+  );
+}
+
+/**
+ * Presses space-separated keys or chords in order: "Enter", "ctrl+a", "Tab Tab Enter". Throws
+ * BAD_ARGS for an unknown key, and TIMEOUT just before `deadline`, as typeText does.
+ */
+export async function pressKeys(
+  tabId: number,
+  keys: string,
+  deadline: number,
+): Promise<void> {
   // As in typeText: after a dialog opens, the chords left over are dropped.
   const interrupted = dialogSince(tabId);
-  for (const chord of keys.trim().split(/\s+/)) {
+  const chords = keys.trim().split(/\s+/);
+  for (const [pressed, chord] of chords.entries()) {
     if (interrupted()) {
       return;
+    }
+    if (outOfTime(deadline)) {
+      throw new ToolError(
+        "TIMEOUT",
+        `Pressed ${pressed} of ${chords.length} keys before the call ran out of time. ` +
+          "Look at the page, then press the rest in another call.",
+      );
     }
     const names = chord.split("+");
     const key = keyOf(names.pop()!);
