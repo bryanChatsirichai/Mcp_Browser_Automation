@@ -219,13 +219,13 @@ Code the page itself must run is written as normal TypeScript functions in an `i
 
 All input goes through CDP `Input.*` events, which pages treat as trusted, unlike events a script dispatches.
 
-| Action     | Events                                                                                                                                                                               |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Click      | `mouseMoved`, then a press and release per click. A double click is two pairs with `clickCount` 1 then 2, as a real mouse reports it; pages fire `dblclick` on the second.           |
-| Hover      | `mouseMoved` only; the pointer stays until the next mouse event                                                                                                                      |
-| Scroll     | One `mouseWheel` of 100 px per tick at the point, so the element under it scrolls, not always the page                                                                               |
-| Type text  | One key press per printable ASCII character, so pages listening for keydown see it; other characters (emoji, accents) are inserted as text                                           |
-| Press keys | Chords such as `ctrl+a`. With ctrl, alt or cmd held, no text is sent, so `ctrl+a` selects instead of typing "a". Zoom chords are refused, since zooming would move every coordinate. |
+| Action     | Events                                                                                                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Click      | `mouseMoved`, then a press and release per click. A double click is two pairs with `clickCount` 1 then 2, as a real mouse reports it; pages fire `dblclick` on the second.                                                                                                            |
+| Hover      | `mouseMoved` only; the pointer stays until the next mouse event                                                                                                                                                                                                                       |
+| Scroll     | One `mouseWheel` of 100 px per tick at the point, so the element under it scrolls, not always the page                                                                                                                                                                                |
+| Type text  | One key press per printable ASCII character, so pages listening for keydown see it; other characters (emoji, accents) are inserted as text. Stops 1 s before the call's time runs out, with a `TIMEOUT` that quotes the last characters typed, so the model can go on in another call |
+| Press keys | Chords such as `ctrl+a`. With ctrl, alt or cmd held, no text is sent, so `ctrl+a` selects instead of typing "a". Zoom chords are refused, since zooming would move every coordinate. Stops in time like typing, saying how many keys were pressed.                                    |
 
 ### File uploads (`file-upload.ts`: `file_upload`)
 
