@@ -1,17 +1,21 @@
-// Refs: read_page gives each element a ref such as ref_4, and later calls act on the element by
+// Refs: read_page and find give each element a ref such as ref_4, and later calls act on it by
 // that ref. checkToolCall has already checked the tab and its URL.
 // Design: docs/Status/How-it-works/read-page-refs.md.
 //
 //   readPage      the accessibility tree with a ref on each element (axtree.ts)
+//   findInPage    the elements and sentences that match a few words, with refs (find.ts)
 //   refPoint      the centre of the element a ref names, scrolled into view, for clicks
 //   setFormValue  sets a select, checkbox, radio, date, time or range field by its ref
 //   withRef       turns a ref back into the live element, or fails with STALE_REF
 
+import type { Protocol } from "devtools-protocol/types/protocol.js";
 import { sendCdpCommand } from "../../cdp/cdp.js";
 import { ToolError } from "../../shared/errors.js";
 import type { CssPoint } from "../input/input.js";
 import { printTree } from "./axtree.js";
 import type { TreeOptions } from "./axtree.js";
+import { searchTree } from "./find.js";
+import type { FindResult } from "./find.js";
 import { SET_FORM_VALUE } from "./injected/form.js";
 
 /**
@@ -43,6 +47,41 @@ export async function readPage(
     maxChars = 50_000,
   }: Partial<TreeOptions> & { refId?: string },
 ): Promise<string> {
+  const { nodes, root, refFor } = await openTree(tabId, refId);
+  const tree = printTree(nodes, root, refFor, { filter, depth, maxChars });
+  const { cssVisualViewport: view } = await sendCdpCommand(
+    tabId,
+    "Page.getLayoutMetrics",
+  );
+  return `${tree}\nViewport: ${view.clientWidth}x${view.clientHeight}`;
+}
+
+/**
+ * The elements and sentences that match `query`, inside the element `refId` names or on the whole
+ * page. Finding nothing is a normal result, with a note. Throws STALE_REF as readPage does.
+ */
+export async function findInPage(
+  tabId: number,
+  query: string,
+  refId?: string,
+): Promise<FindResult> {
+  const { nodes, root, refFor } = await openTree(tabId, refId);
+  const { status } = await chrome.tabs.get(tabId);
+  return searchTree(nodes, root, query, refFor, status === "loading");
+}
+
+/**
+ * The page's accessibility tree, where to start in it, and refFor, which gives an element the ref
+ * it already has or the next new one. Throws STALE_REF when `refId` is not on the page.
+ */
+async function openTree(
+  tabId: number,
+  refId: string | undefined,
+): Promise<{
+  nodes: Protocol.Accessibility.AXNode[];
+  root: Protocol.Accessibility.AXNode;
+  refFor: (backendNodeId: number) => string;
+}> {
   const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
   let refs = refsByTab[tabId];
   if (refs?.loaderId !== frameTree.frame.loaderId) {
@@ -80,12 +119,7 @@ export async function readPage(
     }
     return ref;
   };
-  const tree = printTree(nodes, root, refFor, { filter, depth, maxChars });
-  const { cssVisualViewport: view } = await sendCdpCommand(
-    tabId,
-    "Page.getLayoutMetrics",
-  );
-  return `${tree}\nViewport: ${view.clientWidth}x${view.clientHeight}`;
+  return { nodes, root, refFor };
 }
 
 /**
