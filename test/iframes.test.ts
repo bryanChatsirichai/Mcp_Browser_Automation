@@ -859,3 +859,68 @@ test("find inside an iframe's own ref still names its site", async () => {
   const { matches } = await run("find", { query: "pay now", refId });
   assert.match(matches, /Iframe "Payment" \[ref_\d+\] site=pay\.com > button/);
 });
+
+// get_page_text
+
+type PageText = {
+  text: string;
+  iframes?: Array<{ site: string; text: string }>;
+  note?: string;
+};
+const pageText = (offset?: number) =>
+  run("get_page_text", { offset }) as unknown as Promise<PageText>;
+
+test("get_page_text gives iframe text apart from the page's own", async () => {
+  const inner = iframe("https://c.com/", [text("Inner text")]);
+  show(
+    text("Careers"),
+    iframe("https://jobs.com/", [text("Senior Baker"), inner], {
+      separate: true,
+    }),
+  );
+  const { text: own, iframes, note } = await pageText();
+  assert.equal(own, "Careers");
+  assert.deepEqual(iframes, [
+    { site: "jobs.com", text: "Senior Baker" },
+    { site: "c.com", text: "Inner text" },
+  ]);
+  assert.equal(note, undefined);
+  // The iframes come with the first part only.
+  assert.equal((await pageText(3)).iframes, undefined);
+});
+
+test("get_page_text names the iframes it leaves out, and skips those nobody sees", async () => {
+  settings = { blockedSites: ["ads.com"] };
+  const aside = iframe("https://chat.com/", [text("Hi")]);
+  show(
+    text("News"),
+    { ...aside, aside: true },
+    iframe("https://ads.com/", [text("Buy")]),
+    iframe("https://t.com/", [text("Tracker")], { size: 1 }),
+  );
+  const { iframes, note } = await pageText();
+  assert.equal(iframes, undefined);
+  assert.equal(
+    note,
+    "Iframes not included: chat.com (outside the main content), " +
+      "ads.com (blocked by the site policy, do not use). read_page shows what is in an iframe that is not blocked.",
+  );
+});
+
+test("get_page_text cuts a long iframe and says how to read on", async () => {
+  show(iframe("https://chat.com/", [text("x".repeat(12_000))]));
+  const [chat] = (await pageText()).iframes!;
+  assert.ok(chat.text.startsWith("x".repeat(10_000)));
+  assert.match(chat.text, /x\n\[Cut at 10000 of 12000 characters\..*\]$/);
+});
+
+test("a page without iframes gives the same page text as before", async () => {
+  show(text("Hello"));
+  assert.deepEqual(await run("get_page_text"), {
+    tabId: 1,
+    url: tab.url,
+    title: "Shop",
+    text: "Hello",
+    nextOffset: undefined,
+  });
+});

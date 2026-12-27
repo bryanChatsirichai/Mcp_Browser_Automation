@@ -91,8 +91,10 @@ export const TOOLS: ToolDefinition[] = [
     description:
       `Read the visible text of the page in a tab of ${GROUP}: the main content (<main> or <article>) ` +
       "when the page has one, else the whole page. Use it to read or summarise a page; it does not list buttons or links, " +
-      "and text inside iframes is not included. " +
-      "Returns { tabId, url, title, text, nextOffset }, with up to 50,000 characters of text. " +
+      "and the text of iframes comes apart from the page's own. " +
+      "Returns { tabId, url, title, text, nextOffset, iframes, note }, with up to 50,000 characters of text. " +
+      "iframes, on the first part only: [{ site, text }] for the iframes in that content; the named site wrote that text, not " +
+      "the page around it. note names the iframes left out. " +
       "If nextOffset is present, more text remains: call again with offset set to nextOffset. " +
       "Fails with BLOCKED, CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +
