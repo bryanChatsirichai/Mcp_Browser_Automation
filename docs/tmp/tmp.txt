@@ -9,6 +9,8 @@ LAST MERGED
          save_page_as_pdf   saves a page as a PDF
          "Save as"          opens for each of the agent's files, so I choose the folder. To turn it
                             off: popup > Downloads > Save without asking
+       Also: clicks and screenshots work in tabs behind others (docs/Architecture/04-extension.md,
+       "Drawing"). Found by testing 15 popular sites (docs/tmp/test-report-popular-sites-2026-12-27.md)
   #15  Iframes: the tools work inside them; blocked sites are not read or clicked (build guide 11)
   #14  find: the agent searches a page for a few words (docs/Status/How-it-works/find.md)
 
@@ -39,6 +41,7 @@ OPEN BUGS  (fix only if the user agrees)
 3  Right after the first page load in a browser that has just started, the page can miss a click
    (4 of 8 in a test). Clicks a moment later all arrived. Cause not known
 4  save_page_as_pdf once told the agent to stop after one 45 s wait instead of two. Not reproduced
+5  type_text says it worked when the page takes the focus away halfway, such as an advert loading
 
 
 SMALL CHANGES TO DECIDE  (found in reviews, none done)
