@@ -136,6 +136,37 @@ test("the tab is kept drawing from the first call until a while after the last",
   assert.equal(count("Page.startScreencast"), 2, "started again");
 });
 
+test("a click follows a menu item that moves when the mouse does", async () => {
+  const ref = await refOfItem();
+  onMouseMove = () => (item = { x: 300, y: 500 });
+  await call("computer", { action: "left_click", ref });
+  assert.deepEqual(pressed(), { x: 300, y: 500 });
+});
+
+test("a click on something that never stops moving is still made, within the limit", async () => {
+  const ref = await refOfItem();
+  onMouseMove = () => (item = { x: item.x + 5, y: 500 });
+  const started = Date.now();
+  await call("computer", { action: "left_click", ref });
+  assert.ok(pressed());
+  assert.ok(Date.now() - started < 4_000);
+});
+
+test("a click does not press when the item goes away as the mouse arrives", async () => {
+  const ref = await refOfItem();
+  onMouseMove = () => {
+    REPLIES["DOM.getContentQuads"] = () => ({ quads: [] });
+  };
+  try {
+    await assert.rejects(call("computer", { action: "left_click", ref }), {
+      code: "NOT_VISIBLE",
+    });
+    assert.equal(pressed(), undefined);
+  } finally {
+    REPLIES["DOM.getContentQuads"] = () => ({ quads: box(item) });
+  }
+});
+
 test("each picture is acknowledged, or Chrome stops drawing; one that is not wanted ends it", async () => {
   await call("find", { query: "zip" });
   sent = [];
