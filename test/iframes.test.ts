@@ -924,3 +924,88 @@ test("a page without iframes gives the same page text as before", async () => {
     nextOffset: undefined,
   });
 });
+
+// wait_for
+
+const waitFor = (args: object) =>
+  run("computer", { action: "wait_for", timeout: 2, ...args });
+
+test("wait_for finds text that appears in an iframe, and says which", async () => {
+  const pay = iframe("https://pay.com/", [], { separate: true });
+  show(text("Checkout"), pay);
+  onProbe = (frame, count) => {
+    if (frame === pay.frame && count === 3)
+      pay.frame.content.push(text("Paid"));
+  };
+  assert.deepEqual(await waitFor({ text: "Paid" }), {
+    tabId: 1,
+    foundIn: "pay.com",
+  });
+  assert.deepEqual(await waitFor({ text: "Checkout" }), { tabId: 1 });
+});
+
+test("wait_for does not look in a blocked or hidden iframe", async () => {
+  settings = { blockedSites: ["ads.com"] };
+  show(
+    iframe("https://ads.com/", [text("Paid")]),
+    iframe("https://t.com/", [text("Paid")], { size: 1 }),
+    // Inside the hidden one it has a size, but still nobody sees it.
+    iframe("https://t.com/", [iframe("https://u.com/", [text("Paid")])], {
+      size: undefined,
+      role: "none",
+    }),
+  );
+  await assert.rejects(waitFor({ text: "Paid", timeout: 1 }), {
+    code: "WAIT_TIMEOUT",
+  });
+});
+
+test("textGone waits for iframes too, and an unreadable one is not taken as gone", async () => {
+  const pay = iframe("https://pay.com/", [text("Processing")]);
+  show(text("Checkout"), pay);
+  const { frame } = pay;
+  onProbe = (looked, count) => {
+    if (looked !== frame) return;
+    frame!.gone = count >= 3 && count < 6;
+    if (count === 6) frame!.content = [text("Paid")];
+  };
+  assert.deepEqual(await waitFor({ textGone: "Processing" }), { tabId: 1 });
+  assert.ok(calls.get(frame!)! >= 6, `${calls.get(frame!)} looks`);
+});
+
+test("wait_for goes on when the page navigates while it looks at iframes", async () => {
+  show(iframe("https://pay.com/", []));
+  let failed = false;
+  onProbe = (frame, count) => {
+    // The probe of the page has just answered; listing its iframes then fails once.
+    if (frame === page && count === 2 && !failed) {
+      failed = true;
+      failNext = "Page.getFrameTree";
+      page.content.push(text("Paid"));
+    }
+  };
+  assert.deepEqual(
+    await waitFor({ text: "Welcome", timeout: 1 }).catch((error) => error.code),
+    "WAIT_TIMEOUT",
+  );
+  assert.ok(failed && !failNext);
+});
+
+test("a textGone time-out names the iframe that still shows the text", async () => {
+  show(iframe("https://chat.com/", [text("Processing")]));
+  await assert.rejects(waitFor({ textGone: "Processing", timeout: 1 }), {
+    code: "WAIT_TIMEOUT",
+    message: /still in the iframe from chat\.com after 1 s/,
+  });
+});
+
+// Auto-wait
+
+test("a click by ref in an iframe waits for that iframe to settle, not for others", async () => {
+  const pay = iframe("https://pay.com/", [button("Pay")]);
+  const ad = iframe("https://ads.com/", [text("Ad")]);
+  show(pay, ad);
+  await run("computer", { action: "left_click", ref: await refTo("Pay") });
+  assert.ok(calls.get(pay.frame!)! > 0);
+  assert.equal(calls.get(ad.frame!), undefined);
+});

@@ -206,9 +206,11 @@ export const TOOLS: ToolDefinition[] = [
       "without the browser's own toolbars, other windows or native dialogs. " +
       "Returns { tabId, width, height, frameWidth, frameHeight } and the image. " +
       "wait: pause for duration seconds (up to 10); returns { tabId }. " +
-      "wait_for: wait until text appears anywhere on the page (text), or disappears (textGone), for up to timeout " +
+      "wait_for: wait until text appears anywhere on the page or in an iframe (text), or disappears from both (textGone), for up to timeout " +
       "seconds (default 10, at most 30). Case and extra spaces are ignored and part of a longer text counts. " +
-      "Returns { tabId } as soon as it happens, or fails with WAIT_TIMEOUT. Prefer it to wait when you know " +
+      "Returns { tabId } as soon as it happens, with foundIn, the site of the iframe, when the text was in one: check that " +
+      "it is the site you expected. Fails with WAIT_TIMEOUT. After a click by coordinate in an iframe, use it to see the " +
+      "result: the wait after actions covers the page, and an iframe only when the ref is in it. Prefer it to wait when you know " +
       'what the page will show, such as "Saved" after a click; a job that takes longer needs wait_for again. ' +
       "Clicks, hover, scroll, type_text and press_key wait afterwards until the page has finished reacting: " +
       "a page load, the data requests they start and changes on the page, for up to 10 s, with a note if it " +
