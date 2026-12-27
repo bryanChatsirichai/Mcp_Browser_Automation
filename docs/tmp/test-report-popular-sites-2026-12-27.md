@@ -33,13 +33,15 @@ None came from the downloads work.
 
 **Checked again in the user's own Chrome, in a tab that was not in front, with no human input:**
 
-| What                                                                          | Result                                                                             |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| An item in GitHub's moving "Code" menu                                        | 6 of 6                                                                             |
-| Screenshots, also after a pause                                               | 14 of 14, about 0.04 s                                                             |
-| Clicks in 5 kinds of iframe, typing in one, a form, hover, a dialog           | Pass                                                                               |
-| A search on DuckDuckGo, Python docs, Wikipedia and YouTube, 3 or 4 times each | 15 of 15                                                                           |
-| A search on Amazon                                                            | 1 of 2. The next visits got its "are you a person" page, so it was not looked into |
+| What                                                                          | Result                                                                                                     |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| An item in GitHub's moving "Code" menu                                        | 6 of 6                                                                                                     |
+| Screenshots, also after a pause                                               | 14 of 14, about 0.04 s                                                                                     |
+| Clicks in 5 kinds of iframe, typing in one, a form, hover, a dialog           | Pass                                                                                                       |
+| A search on DuckDuckGo, Python docs, Wikipedia and YouTube, 3 or 4 times each | 15 of 15                                                                                                   |
+| A search on Amazon                                                            | The words are typed and sent, then Amazon asks "I am human" after so many visits. Not a fault of the tools |
+
+**The whole test once more, in a tab that was not in front:** 14 of the 15 sites pass, all but Amazon, for the reason above. Problem 3 showed again on W3Schools. The Japanese and Arabic pages were not repeated. "Download ZIP" was saved by the same script that had failed before the fix, and 30 of 30 further screenshots took under 0.1 s. New, and minor: `find` does not find a field that has no name, such as the one on Wikipedia's search page; `read_page` lists it.
 
 ## Sites
 
