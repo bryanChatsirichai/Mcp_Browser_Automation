@@ -7,7 +7,7 @@
 //   page/     reading, searching and acting on the page: text, refs, screenshots, JavaScript
 //   input/    mouse and keyboard, and the file window for uploads
 //   inspect/  the page's console messages and network requests
-//   downloads/  the files the agent's tabs download
+//   downloads/  the files the agent's tabs download, and save_page_as_pdf
 //   wait/     auto-wait after an action (runTool), and wait_for
 // The files that make no `chrome` calls (axtree, find, frame, messages, redact, the injected/ folders)
 // are loaded by the tests; keep it that way.
@@ -46,6 +46,7 @@ import type {
   ReadConsoleMessagesArgs,
   ReadNetworkRequestsArgs,
   ReadPageArgs,
+  SavePageAsPdfArgs,
   TabCloseArgs,
   TabsListArgs,
   ToolName,
@@ -54,6 +55,7 @@ import { loadSettings } from "../shared/settings.js";
 import type { Settings } from "../shared/settings.js";
 import { sleep } from "../shared/sleep.js";
 import { listDownloads, newDownloads } from "./downloads/downloads.js";
+import { savePdf } from "./downloads/pdf.js";
 import { uploadFile } from "./input/file-upload.js";
 import {
   click,
@@ -384,6 +386,12 @@ const handlers: Record<ToolName, Handler> = {
   async check_downloads(args, deadline) {
     const { wait } = args as CheckDownloadsArgs;
     return listDownloads(wait ?? false, deadline);
+  },
+
+  async save_page_as_pdf(args, deadline) {
+    const { tabId } = args as unknown as SavePageAsPdfArgs;
+    const { title } = await chrome.tabs.get(tabId);
+    return { tabId, ...(await savePdf(tabId, title ?? "", deadline)) };
   },
 
   async javascript_tool(args) {

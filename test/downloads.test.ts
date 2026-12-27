@@ -98,6 +98,7 @@ Object.assign(globalThis, {
 const { runTool } = await import("../extension/dist/tools/tools.js");
 const { forgetDownloads, onDeterminingFilename } =
   await import("../extension/dist/tools/downloads/downloads.js");
+const { pdfName } = await import("../extension/dist/tools/downloads/pdf.js");
 
 /** Chrome's side of one new download, up to the name the extension suggests for it. */
 function begin(options: {
@@ -379,4 +380,51 @@ test("two downloads at the same moment are both recorded", async () => {
     begin({ url: "https://shop.example/2" }).answered,
   ]);
   assert.equal((await list()).downloads.length, 2);
+});
+
+test("save_page_as_pdf asks where to save, and names the file after the page", async () => {
+  const saved = call("save_page_as_pdf", { tabId: TAB });
+  setTimeout(() => {
+    const [item] = items.values();
+    assert.equal(item.filename, "", "waits for the user");
+    save(item, "Your receipt 12 2026.pdf");
+    finish(item);
+  }, 400);
+  const { tabId, download, newDownloads } = await saved;
+  assert.equal(tabId, TAB);
+  assert.equal(download.state, "complete");
+  assert.equal(download.file, "C:\\Downloads\\Your receipt 12 2026.pdf");
+  assert.equal(newDownloads, undefined, "not mentioned twice");
+  assert.deepEqual(fronted, [TAB]);
+});
+
+test("save_page_as_pdf goes by its own age: an older file still waiting does not end its wait", async () => {
+  fromPage("https://shop.example/old");
+  await begin({ url: "https://shop.example/old" }).answered;
+  const [older] = session.downloads as Array<{ startedAt: number }>;
+  older.startedAt -= 94_000;
+  // The deadline is what ends this wait: 1 s before it.
+  const { download, note } = await call(
+    "save_page_as_pdf",
+    { tabId: TAB },
+    1_500,
+  );
+  assert.equal(download.state, "waiting_for_user");
+  assert.match(note, /call check_downloads with wait: true/);
+});
+
+test("save_page_as_pdf saves at once when the setting is off", async () => {
+  settings = { askWhereToSave: false };
+  const saved = call("save_page_as_pdf", { tabId: TAB });
+  setTimeout(() => finish([...items.values()][0]), 300);
+  const { download } = await saved;
+  assert.equal(download.file, "C:\\Downloads\\Your receipt 12 2026.pdf");
+});
+
+test("pdfName leaves only what a file name may hold", () => {
+  assert.equal(pdfName('a/b\\c:d*e?"f"<g>|h'), "a b c d e f g h.pdf");
+  assert.equal(pdfName("  ..hidden.. "), "hidden.pdf");
+  assert.equal(pdfName("领収書 – été"), "领収書 – été.pdf");
+  assert.equal(pdfName("\u202e///"), "page.pdf");
+  assert.equal(pdfName("x".repeat(500)).length, 104);
 });

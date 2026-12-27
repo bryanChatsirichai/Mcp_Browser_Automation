@@ -414,6 +414,23 @@ export const TOOLS: ToolDefinition[] = [
     }),
   },
   {
+    name: "save_page_as_pdf",
+    description:
+      `Save the page in a tab of ${GROUP} as a PDF file on the user's computer, named after the page's title. Use it ` +
+      "only when the user wants the file; to read a page use get_page_text. Unless the user turned it off in the " +
+      "extension, the browser asks them where to save it, and the call waits up to 45 seconds for the answer. " +
+      "Returns { tabId, download, note }, where download is an entry as in check_downloads. " +
+      '"cancelled": do not save it again unless the user asks. ' +
+      "Fails with CDP_ERROR when the browser cannot print the page, BLOCKED, or NOT_IN_GROUP for any tab outside the group. " +
+      BLOCKED,
+    inputSchema: z.object({
+      tabId: z
+        .number()
+        .int()
+        .describe("Id of the tab to save, from availableTabs."),
+    }),
+  },
+  {
     name: "javascript_tool",
     description:
       `Run JavaScript in the page in a tab of ${GROUP}, like the DevTools console: top-level await works, ` +

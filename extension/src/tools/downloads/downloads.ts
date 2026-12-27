@@ -60,7 +60,7 @@ interface DownloadRecord {
   id: number;
   /** The name when it started; the user may save it under another. */
   name: string;
-  /** The host the file came from; missing for a file that a page made itself. */
+  /** The host the file came from; missing for a file that a page or save_page_as_pdf made itself. */
   site?: string;
   startedAt: number;
   /** Cancelled because the site policy refuses its site. */
@@ -86,6 +86,9 @@ export interface DownloadInfo {
   site?: string;
   startedAt?: string;
 }
+
+/** The names and "Save as" choice for the files save_page_as_pdf hands to Chrome, by their data: URL. */
+const ownFiles = new Map<string, { name: string; ask: boolean }>();
 
 /** Changes run one after another, so two downloads at once cannot overwrite each other's record. */
 let lastChange: Promise<unknown> = Promise.resolve();
@@ -122,6 +125,16 @@ export function onDeterminingFilename(
   item: DownloadItem,
   suggest: (suggestion?: chrome.downloads.FilenameSuggestion) => void,
 ): true | undefined {
+  if (item.byExtensionId === chrome.runtime.id) {
+    const own = ownFiles.get(item.url);
+    if (own) {
+      suggest(suggestionFor(own.name, own.ask));
+      return undefined;
+    }
+    // Not to be saved unasked: only saveFile starts downloads, and it lists each one first.
+    void cancel(item.id).finally(() => suggest());
+    return true;
+  }
   const tabId = takeDownloadStart(item);
   if (tabId === undefined) {
     return undefined;
@@ -201,6 +214,41 @@ async function showBrowser(tabId: number): Promise<void> {
   ]);
 }
 
+/**
+ * Saves a file the extension made, by the same rules as a page's download, and returns how it
+ * stands: at the end, or after WAIT_MS while the user has not answered "Save as".
+ */
+export async function saveFile(
+  tabId: number,
+  name: string,
+  dataUrl: string,
+  deadline: number,
+): Promise<{ download: DownloadInfo; note?: string }> {
+  const { askWhereToSave: ask } = await loadSettings();
+  if (ask) {
+    await showBrowser(tabId);
+  }
+  ownFiles.set(dataUrl, { name, ask });
+  try {
+    const id = await chrome.downloads.download({ url: dataUrl });
+    await changeRecords((records) => [
+      ...records,
+      {
+        id,
+        name,
+        startedAt: Date.now(),
+        blocked: false,
+        told: true,
+        ended: false,
+      },
+    ]);
+    const { downloads, note } = await listDownloads(true, deadline, id);
+    return { download: downloads[0], ...(note ? { note } : {}) };
+  } finally {
+    ownFiles.delete(dataUrl);
+  }
+}
+
 /** The downloads that no result has mentioned yet; each is returned once. */
 export async function newDownloads(): Promise<DownloadInfo[]> {
   const records = (await loadRecords()).filter(({ told }) => !told);
@@ -215,15 +263,18 @@ export async function newDownloads(): Promise<DownloadInfo[]> {
 
 /**
  * The recorded downloads, newest first. With `wait`, returns once none is still going and one has
- * ended that no result has shown before, or after WAIT_MS.
+ * ended that no result has shown before, or after WAIT_MS. `onlyId` limits it to one download.
  */
 export async function listDownloads(
   wait: boolean,
   deadline: number,
+  onlyId?: number,
 ): Promise<{ downloads: DownloadInfo[]; note?: string }> {
   const endBy = Math.min(Date.now() + WAIT_MS, deadline - REPLY_MARGIN_MS);
   for (;;) {
-    const records = (await loadRecords()).reverse();
+    const records = (await loadRecords())
+      .filter(({ id }) => onlyId === undefined || id === onlyId)
+      .reverse();
     const downloads = await Promise.all(records.map(describe));
     const pending = records.filter((_, i) => PENDING.has(downloads[i].state));
     const ended = records.filter((record) => !pending.includes(record));

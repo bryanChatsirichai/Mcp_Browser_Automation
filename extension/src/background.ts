@@ -12,7 +12,7 @@
 //   tools/page/               reading a page's content
 //   tools/wait/               waiting for the page after an action, and wait_for
 //   tools/input/input.ts      mouse and keyboard input
-//   tools/downloads/          the agent's downloads, and "Save as"
+//   tools/downloads/          the agent's downloads, "Save as" and save_page_as_pdf
 //   policy/policy.ts          which URLs the agent may use (checked before every tool)
 //   cdp/cdp.ts                the DevTools Protocol link to each tab (chrome.debugger)
 // Logs: chrome://extensions › Browser Bridge › Inspect views: service worker. Lines about a call

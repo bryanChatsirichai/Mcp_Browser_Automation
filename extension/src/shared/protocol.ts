@@ -25,7 +25,8 @@ export type ToolName =
   | "handle_dialog"
   | "read_console_messages"
   | "read_network_requests"
-  | "check_downloads";
+  | "check_downloads"
+  | "save_page_as_pdf";
 
 export interface Hello {
   type: "hello";
@@ -213,6 +214,10 @@ export interface ReadNetworkRequestsArgs {
 export interface CheckDownloadsArgs {
   /** Wait up to 45 s for the downloads to end. */
   wait?: boolean;
+}
+
+export interface SavePageAsPdfArgs {
+  tabId: number;
 }
 
 /**
