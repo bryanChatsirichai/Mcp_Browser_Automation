@@ -23,7 +23,7 @@ import {
   sameOrigin,
 } from "../approval/approval.js";
 import { askToRunJavaScript } from "../approval/window.js";
-import { sendCdpCommand } from "../cdp/cdp.js";
+import { sendCdpCommand, whileDrawing } from "../cdp/cdp.js";
 import {
   checkNoDialog,
   dialogClosed,
@@ -114,8 +114,13 @@ export async function runTool(
   const { tabId } = args;
   const run = () =>
     withAutoWait(tool, args, deadline, () => handler(args, deadline));
+  // tab_close needs no drawing, and must not attach to a tab only to close it.
   const data =
-    typeof tabId === "number" ? await raceDialog(tabId, run) : await run();
+    typeof tabId !== "number"
+      ? await run()
+      : await raceDialog(tabId, () =>
+          tool === "tab_close" ? run() : whileDrawing(tabId, run),
+        );
   log(`[flow] browser -> extension: ${tool} done`);
   // Not only after a click: a site can take seconds to prepare a file, so a download is mentioned
   // in the first result after it starts, whichever tool that is.
