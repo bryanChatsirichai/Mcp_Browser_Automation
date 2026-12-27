@@ -6,6 +6,8 @@
 //   sendCdpCommand        runs one CDP command on a tab, attaching first
 //   detachCdpFromAllTabs  detaches from every tab, so the debugging bar goes away
 //   isAttached            whether this worker is attached to a tab now
+//   listIframeSessions    the iframes of a tab that Chrome runs in a process of their own; each
+//                         has a CDP session of its own, which commands for it must name
 //   tapEvents             passes a tab's events to a listener until removed, for a read that
 //                         collects what Chrome sends while it runs (read_console_messages)
 // It also passes each tab's dialog events to dialogs.ts, and its request events to requests.ts
@@ -32,12 +34,35 @@ const PROTOCOL_VERSION = "1.3";
 const NETWORK_BUFFER_BYTES = 10_000_000;
 const NETWORK_RESOURCE_BUFFER_BYTES = 5_000_000;
 
+/** Makes Chrome attach to the iframes directly below a session, and to later ones as they load. */
+const AUTO_ATTACH: Protocol.Target.SetAutoAttachRequest = {
+  autoAttach: true,
+  waitForDebuggerOnStart: false,
+  flatten: true,
+  filter: [{ type: "iframe", exclude: false }],
+};
+/** An iframe that is moving to another page can leave a command without any reply. */
+const IFRAME_LIMIT_MS = 3_000;
+const IFRAME_ATTACH_LIMIT_MS = 250;
+
+/** The CDP session of a tab, or of an iframe in it that has its own. */
+export type CdpTarget = number | { tabId: number; sessionId: string };
+
+interface IframeSession {
+  /** The session it was reported on; undefined for the tab's own. */
+  parentId: string | undefined;
+  /** Settles once Chrome has reported the iframes inside it. */
+  ready: Promise<unknown>;
+}
+
+/** Per tab, by session id, each after the one it is in. */
+const iframeSessions = new Map<number, Map<string, IframeSession>>();
 /** Tabs this worker is attached to. */
 const attached = new Set<number>();
 /** Attaches in progress, so two calls on one tab share a single attach. */
 const attaching = new Map<number, Promise<void>>();
-/** Listeners added by tapEvents, per tab. */
-const taps = new Map<number, Set<CdpEventListener>>();
+/** Listeners added by tapEvents, per tab or iframe session. */
+const taps = new Map<number | string, Set<CdpEventListener>>();
 
 type CdpEventListener = (method: string, params: object) => void;
 
@@ -45,6 +70,7 @@ type CdpEventListener = (method: string, params: object) => void;
 chrome.debugger.onDetach.addListener((source) => {
   if (source.tabId !== undefined) {
     attached.delete(source.tabId);
+    iframeSessions.delete(source.tabId);
     // No more events arrive for this tab, so a record kept now could only go stale.
     dialogClosed(source.tabId);
     forgetTab(source.tabId);
@@ -57,8 +83,16 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (source.tabId === undefined) {
     return;
   }
-  routeEvent(source.tabId, method, params);
-  for (const listener of taps.get(source.tabId) ?? []) {
+  if (method.startsWith("Target.")) {
+    trackIframe(source.tabId, source.sessionId, method, params);
+    return;
+  }
+  // These records are per tab, for the page itself. A dialog opened inside an iframe is reported on
+  // the tab's session anyway.
+  if (source.sessionId === undefined) {
+    routeEvent(source.tabId, method, params);
+  }
+  for (const listener of taps.get(source.sessionId ?? source.tabId) ?? []) {
     listener(method, params ?? {});
   }
 });
@@ -127,19 +161,81 @@ function routeEvent(
   }
 }
 
-/** Runs a CDP command on a tab and returns its typed result. Throws CDP_ERROR on failure. */
-export async function sendCdpCommand<M extends keyof Commands>(
+/** Keeps the record of iframe sessions; `parentId` is the session that reports the change. */
+function trackIframe(
   tabId: number,
+  parentId: string | undefined,
+  method: string,
+  params: object | undefined,
+): void {
+  const { sessionId } = params as { sessionId: string };
+  const sessions = iframeSessions.get(tabId) ?? new Map();
+  iframeSessions.set(tabId, sessions);
+  if (method === "Target.attachedToTarget") {
+    // Chrome attaches one level at a time, so each iframe is asked for those inside it.
+    const reply = chrome.debugger.sendCommand(
+      { tabId, sessionId },
+      "Target.setAutoAttach",
+      AUTO_ATTACH,
+    );
+    const ready = limited(reply, IFRAME_ATTACH_LIMIT_MS).catch(() => undefined);
+    sessions.set(sessionId, { parentId, ready });
+  } else if (method === "Target.detachedFromTarget") {
+    forgetIframe(sessions, sessionId);
+  }
+}
+
+function forgetIframe(
+  sessions: Map<string, IframeSession>,
+  sessionId: string,
+): void {
+  sessions.delete(sessionId);
+  for (const [id, { parentId }] of sessions) {
+    if (parentId === sessionId) {
+      forgetIframe(sessions, id);
+    }
+  }
+}
+
+/** The sessions of the tab's iframes, each after the one it is in. The tab must be attached. */
+export async function listIframeSessions(tabId: number): Promise<CdpTarget[]> {
+  const sessions = iframeSessions.get(tabId) ?? new Map();
+  // This also visits the sessions that are added while it waits.
+  for (const { ready } of sessions.values()) {
+    await ready;
+  }
+  return [...sessions.keys()].map((sessionId) => ({ tabId, sessionId }));
+}
+
+/** `reply`, or an error when it takes longer than `ms`. */
+async function limited<T>(reply: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no reply in ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([reply, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Runs a CDP command on a tab, or on an iframe with its own session, and returns its typed result.
+ * Throws CDP_ERROR on failure, and when an iframe does not reply within IFRAME_LIMIT_MS.
+ */
+export async function sendCdpCommand<M extends keyof Commands>(
+  target: CdpTarget,
   method: M,
   ...params: Commands[M]["paramsType"]
 ): Promise<Commands[M]["returnType"]> {
+  const ownSession = typeof target !== "number";
+  const session = ownSession ? target : { tabId: target };
+  const { tabId } = session;
   await attachCdp(tabId);
   try {
-    const result = await chrome.debugger.sendCommand(
-      { tabId },
-      method,
-      params[0],
-    );
+    const reply = chrome.debugger.sendCommand(session, method, params[0]);
+    const result = await (ownSession ? limited(reply, IFRAME_LIMIT_MS) : reply);
     return result as Commands[M]["returnType"];
   } catch (error) {
     throw new ToolError(
@@ -169,23 +265,21 @@ export async function detachCdpFromAllTabs(): Promise<void> {
 }
 
 /**
- * Passes every CDP event from the tab to `listener` until the returned function is called. The
+ * Passes every CDP event of the session to `listener` until the returned function is called. The
  * caller must call it, in a `finally`, or the listener keeps receiving events.
  */
 export function tapEvents(
-  tabId: number,
+  target: CdpTarget,
   listener: CdpEventListener,
 ): () => void {
-  let tabTaps = taps.get(tabId);
-  if (!tabTaps) {
-    tabTaps = new Set();
-    taps.set(tabId, tabTaps);
-  }
-  tabTaps.add(listener);
+  const key = typeof target === "number" ? target : target.sessionId;
+  const listeners = taps.get(key) ?? new Set();
+  taps.set(key, listeners);
+  listeners.add(listener);
   return () => {
-    tabTaps.delete(listener);
-    if (tabTaps.size === 0) {
-      taps.delete(tabId);
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      taps.delete(key);
     }
   };
 }
@@ -258,6 +352,12 @@ async function attachCdpNow(tabId: number): Promise<void> {
       maxResourceBufferSize: NETWORK_RESOURCE_BUFFER_BYTES,
     })
     .catch(() => chrome.debugger.sendCommand({ tabId }, "Network.enable"))
+    .catch(() => undefined);
+  // Chrome reports the iframes that are there now before it replies. A failure is ignored:
+  // iframes from other sites are then reported as not read.
+  iframeSessions.delete(tabId);
+  await chrome.debugger
+    .sendCommand({ tabId }, "Target.setAutoAttach", AUTO_ATTACH)
     .catch(() => undefined);
   attached.add(tabId);
 }
