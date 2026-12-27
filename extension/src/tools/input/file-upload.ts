@@ -10,8 +10,10 @@ import { ToolError } from "../../shared/errors.js";
 import { log } from "../../shared/log.js";
 import { loadSettings } from "../../shared/settings.js";
 import { sleep } from "../../shared/sleep.js";
-import { refPoint } from "../page/refs.js";
-import { callInWorld, isolatedWorld } from "../wait/world.js";
+import { checkFrame, listFrames } from "../page/iframes.js";
+import type { PageFrame } from "../page/iframes.js";
+import { iframeOf, refPoint } from "../page/refs.js";
+import { callIn, callInWorld, isolatedWorld } from "../wait/world.js";
 import { OPEN_PICKER, READ_PICK, VISIBILITY } from "./injected/file-pick.js";
 import type { PickedFile, PickState } from "./injected/file-pick.js";
 import { click } from "./input.js";
@@ -31,6 +33,14 @@ const VISIBLE_POLL_MS = 50;
 const REFUSED_MS = 250;
 /** Left for the reply to reach the relay before the call's deadline. */
 const REPLY_MARGIN_MS = 1_000;
+
+const NO_PICK: PickState = {
+  state: "none",
+  ref: "",
+  ms: 0,
+  files: [],
+  fileCount: 0,
+};
 
 interface UploadResult {
   status: "chosen" | "cancelled" | "waiting";
@@ -56,9 +66,11 @@ export async function uploadFile(
   const dialogOpened = dialogSince(tabId);
   const policy = await loadSettings();
 
-  let pick = await readRecord(tabId, policy);
+  // The iframe that has the record; undefined for the page itself.
+  let frameId = await findRecord(tabId, policy);
+  let pick = await readRecord(tabId, policy, frameId);
   if (pick.state === "none") {
-    const uploadBox = await findUploadBox(tabId, ref);
+    const { frame, backendNodeId } = await findUploadBox(tabId, ref);
     if (!(await bringToFront(tabId, policy))) {
       throw new ToolError(
         "NO_FILE_WINDOW",
@@ -66,12 +78,13 @@ export async function uploadFile(
           "file window behind them. Ask the user to click the browser window, then call file_upload again.",
       );
     }
-    await openFileWindow(tabId, ref, uploadBox);
-    pick = await readRecord(tabId, policy);
+    await openFileWindow(frame, ref, backendNodeId);
+    frameId = frame.parent && frame.id;
+    pick = await readRecord(tabId, policy, frameId);
   }
   while (pick.state === "open" && Date.now() < endBy && !dialogOpened()) {
     await sleep(POLL_MS);
-    pick = await readRecord(tabId, policy);
+    pick = await readRecord(tabId, policy, frameId);
   }
   log(
     `[file_upload] tab ${tabId}: ${pick.state}, ${pick.fileCount} files, ${Math.round(pick.ms / 1000)} s`,
@@ -81,7 +94,7 @@ export async function uploadFile(
     return { status: "waiting" };
   }
   if (pick.state === "chosen" || pick.state === "cancelled") {
-    await readRecord(tabId, policy, true);
+    await readRecord(tabId, policy, frameId, true);
   }
   if (pick.state === "cancelled" && pick.ms < REFUSED_MS) {
     throw new ToolError(
@@ -100,14 +113,58 @@ export async function uploadFile(
   return report(pick, ref);
 }
 
-/** What the page recorded about its file window. With `forget`, an outcome is then forgotten. */
+/** The iframe with a file window opened by an earlier call; undefined when there is none. */
+async function findRecord(
+  tabId: number,
+  policy: SitePolicy,
+): Promise<string | undefined> {
+  const { frames } = await listFrames(tabId);
+  const ids = await Promise.all(
+    frames.slice(1).map(async (frame) => {
+      const pick = await readIn(frame, policy, false).catch(() => NO_PICK);
+      return pick.state === "none" ? undefined : frame.id;
+    }),
+  );
+  return ids.find((id) => id !== undefined);
+}
+
+async function readIn(
+  frame: PageFrame,
+  policy: SitePolicy,
+  forget: boolean,
+): Promise<PickState> {
+  checkFrame(frame, policy);
+  return callIn(
+    frame.target,
+    frame.id,
+    READ_PICK,
+    forget,
+  ) as Promise<PickState>;
+}
+
+/**
+ * What the page, or the iframe `frameId`, recorded about its file window. With `forget`, an outcome
+ * is then forgotten.
+ */
 async function readRecord(
   tabId: number,
   policy: SitePolicy,
+  frameId: string | undefined,
   forget = false,
 ): Promise<PickState> {
-  const read = () =>
-    callInWorld(tabId, policy, READ_PICK, forget) as Promise<PickState>;
+  const read = async () => {
+    if (frameId === undefined) {
+      return callInWorld(
+        tabId,
+        policy,
+        READ_PICK,
+        forget,
+      ) as Promise<PickState>;
+    }
+    const { frames } = await listFrames(tabId);
+    const frame = frames.find(({ id }) => id === frameId);
+    return frame ? readIn(frame, policy, forget) : NO_PICK;
+  };
   try {
     return await read();
   } catch (error) {
@@ -164,20 +221,30 @@ function report(pick: PickState, ref: string): UploadResult {
 
 /**
  * Clicks the button with Chrome told to report a file window instead of opening it, and returns
- * the backendNodeId of the upload box the window is for, often a hidden one behind the button.
- * The tab is not brought forward yet, so a wrong button does not disturb the user.
+ * the document and backendNodeId of the upload box the window is for, often a hidden one behind the
+ * button. The tab is not brought forward yet, so a wrong button does not disturb the user.
  */
-async function findUploadBox(tabId: number, ref: string): Promise<number> {
+async function findUploadBox(
+  tabId: number,
+  ref: string,
+): Promise<{ frame: PageFrame; backendNodeId: number }> {
   const point = await refPoint(tabId, ref);
-  const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
+  const { frames } = await listFrames(tabId);
+  const frameId = iframeOf(tabId, ref);
+  const frame = frames.find(({ id }) => id === frameId) ?? frames[0];
+  // Chrome reports the file window in the session of the document that opens it.
+  const { target } = frame;
   let opened: Protocol.Page.FileChooserOpenedEvent | undefined;
-  const untap = tapEvents(tabId, (method, params) => {
+  const untap = tapEvents(target, (method, params) => {
     if (method === "Page.fileChooserOpened") {
       opened ??= params as Protocol.Page.FileChooserOpenedEvent;
     }
   });
   try {
-    await sendCdpCommand(tabId, "Page.setInterceptFileChooserDialog", {
+    if (target !== tabId) {
+      await sendCdpCommand(target, "Page.enable"); // cdp.ts enables it for the tab only
+    }
+    await sendCdpCommand(target, "Page.setInterceptFileChooserDialog", {
       enabled: true,
     });
     await click(tabId, point, "left_click");
@@ -188,7 +255,7 @@ async function findUploadBox(tabId: number, ref: string): Promise<number> {
   } finally {
     untap();
     // Left on, the user's own clicks on upload buttons would do nothing.
-    await sendCdpCommand(tabId, "Page.setInterceptFileChooserDialog", {
+    await sendCdpCommand(target, "Page.setInterceptFileChooserDialog", {
       enabled: false,
     }).catch(() => undefined);
   }
@@ -197,20 +264,16 @@ async function findUploadBox(tabId: number, ref: string): Promise<number> {
       "NO_FILE_WINDOW",
       `${ref} was clicked, but the click opened no file window. It may have opened a menu or a form with the real ` +
         "upload button: look at the page. If there is none, for example when files can only be dragged in, ask " +
-        "the user to add the file themselves. A file window that did open, from a form embedded from another " +
-        "site, is the user's to answer.",
+        "the user to add the file themselves.",
     );
   }
-  if (
-    opened.backendNodeId === undefined ||
-    opened.frameId !== frameTree.frame.id
-  ) {
+  if (opened.backendNodeId === undefined || opened.frameId !== frame.id) {
     throw new ToolError(
       "NO_FILE_WINDOW",
       `${ref} opens a kind of file window this tool cannot use. Ask the user to add the file themselves.`,
     );
   }
-  return opened.backendNodeId;
+  return { frame, backendNodeId: opened.backendNodeId };
 }
 
 /**
@@ -263,18 +326,18 @@ async function bringToFront(
 
 /** Opens the file window for the upload box. The tab must be in front. */
 async function openFileWindow(
-  tabId: number,
+  { target, id }: PageFrame,
   ref: string,
   backendNodeId: number,
 ): Promise<void> {
-  const { object } = await sendCdpCommand(tabId, "DOM.resolveNode", {
+  const { object } = await sendCdpCommand(target, "DOM.resolveNode", {
     backendNodeId,
-    executionContextId: await isolatedWorld(tabId),
+    executionContextId: await isolatedWorld(target, id),
   });
   const objectId = object.objectId!;
   // showPicker rather than a second click, which would run the page's own code twice.
   const { result, exceptionDetails } = await sendCdpCommand(
-    tabId,
+    target,
     "Runtime.callFunctionOn",
     {
       objectId,
@@ -284,7 +347,7 @@ async function openFileWindow(
       returnByValue: true,
     },
   ).finally(() =>
-    sendCdpCommand(tabId, "Runtime.releaseObject", { objectId }).catch(
+    sendCdpCommand(target, "Runtime.releaseObject", { objectId }).catch(
       () => undefined,
     ),
   );
