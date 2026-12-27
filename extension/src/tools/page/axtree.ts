@@ -55,6 +55,20 @@ const STRUCTURAL = new Set([
   "Iframe",
 ]);
 
+/** An iframe shows at most this much of itself, so that a long one leaves room for the page. */
+const MAX_IFRAME_CHARS = 10_000;
+
+/** What iframes.ts knows of an Iframe node: the root of its document, or why it was not read. */
+export interface IframeInfo {
+  /** The host its content comes from; "" when unknown. */
+  site: string;
+  content?: AXNode;
+  unread?: string;
+}
+
+/** Gives an element its ref. The node tells which document the id belongs to. */
+export type RefFor = (backendNodeId: number, node: AXNode) => string;
+
 export interface TreeOptions {
   filter: "all" | "interactive";
   /** Deepest printed level; skipped wrappers do not count. */
@@ -75,10 +89,24 @@ export interface TreeEntry {
   parent?: TreeEntry;
   /** The paragraph it is in, which is itself never shown. */
   paragraph?: AXNode;
+  /** The nearest iframe it is in, when that is below the root of the list. */
+  iframe?: TreeEntry;
+  /** For an iframe's own entry. */
+  info?: IframeInfo;
+}
+
+/** Whether the node is an iframe. With role=presentation Chrome names it differently. */
+export function isIframe(node: AXNode): boolean {
+  const role = node.role?.value;
+  return role === "Iframe" || role === "IframePresentational";
 }
 
 /** The nodes worth showing from `root` down, in page order. */
-export function listEntries(nodes: AXNode[], root: AXNode): TreeEntry[] {
+export function listEntries(
+  nodes: AXNode[],
+  root: AXNode,
+  iframes: ReadonlyMap<AXNode, IframeInfo> = new Map(),
+): TreeEntry[] {
   const byId: Record<string, AXNode> = {};
   for (const node of nodes) {
     byId[node.nodeId] = node;
@@ -90,13 +118,17 @@ export function listEntries(nodes: AXNode[], root: AXNode): TreeEntry[] {
     level: number,
     parent?: TreeEntry,
     paragraph?: AXNode,
+    iframe?: TreeEntry,
   ): void => {
-    const role = String(node.role?.value ?? "");
+    const role = isIframe(node) ? "Iframe" : String(node.role?.value ?? "");
     const name = clean(node.name?.value);
-    const entry = { node, role, name, level, parent, paragraph };
+    const info = iframes.get(node);
+    const entry = { node, role, name, level, parent, paragraph, iframe, info };
     if (role === "StaticText") {
-      // Text that only repeats the element it is in is left out.
-      if (!node.ignored && name && !parent?.name.includes(name)) {
+      // Text that only repeats the element it is in is left out. An iframe's name is its title,
+      // written by the page around it, so text inside that is the same still says something.
+      const repeats = parent?.role !== "Iframe" && parent?.name.includes(name);
+      if (!node.ignored && name && !repeats) {
         entries.push(entry);
       }
       return;
@@ -108,14 +140,17 @@ export function listEntries(nodes: AXNode[], root: AXNode): TreeEntry[] {
     if (shown) {
       entries.push(entry);
     }
-    for (const id of node.childIds ?? []) {
-      const child = byId[id];
+    const children = info?.content
+      ? [info.content]
+      : (node.childIds ?? []).map((id) => byId[id]);
+    for (const child of children) {
       if (child) {
         visit(
           child,
           shown ? level + 1 : level,
           shown ? entry : parent,
           role === "paragraph" ? node : paragraph,
+          shown && role === "Iframe" && node !== root ? entry : iframe,
         );
       }
     }
@@ -126,17 +161,23 @@ export function listEntries(nodes: AXNode[], root: AXNode): TreeEntry[] {
 
 /**
  * The tree from `root` down, one line per node: `role "name" [ref_N] state`, or `text "..."`.
- * `refFor` gives the ref of a DOM node.
+ * What is in an iframe is printed as a tree of its own under its line, with its own `depth` and at
+ * most MAX_IFRAME_CHARS.
  */
 export function printTree(
   nodes: AXNode[],
   root: AXNode,
-  refFor: (backendNodeId: number) => string,
-  { filter, depth, maxChars }: TreeOptions,
+  refFor: RefFor,
+  options: TreeOptions,
+  iframes?: ReadonlyMap<AXNode, IframeInfo>,
 ): string {
+  const { filter, depth, maxChars } = options;
   const lines: string[] = [];
-  for (const { node, role, name, level } of listEntries(nodes, root)) {
-    if (level > depth || (filter !== "all" && !INTERACTIVE.has(role))) {
+  for (const entry of listEntries(nodes, root, iframes)) {
+    const { node, role, name, level, iframe, info } = entry;
+    const wanted =
+      filter === "all" || INTERACTIVE.has(role) || role === "Iframe";
+    if (iframe || level > depth || !wanted) {
       continue;
     }
     const indent = filter === "all" ? " ".repeat(level) : "";
@@ -147,8 +188,15 @@ export function printTree(
     // A row's name only repeats its cells.
     const label = name && role !== "row" ? ` ${quote(name, 120)}` : "";
     lines.push(
-      `${indent}${role}${label}${refOf(node, refFor)}${stateOf(node)}`,
+      `${indent}${role}${label}${refOf(node, refFor)}${stateOf(node)}${siteLabel(entry)}`,
     );
+    if (info?.content && node !== root) {
+      const own = { ...options, maxChars: MAX_IFRAME_CHARS };
+      const inside = printTree(nodes, info.content, refFor, own, iframes);
+      if (inside) {
+        lines.push(inside.replace(/^/gm, `${indent} `));
+      }
+    }
   }
 
   const text = lines.join("\n");
@@ -162,12 +210,16 @@ export function printTree(
   );
 }
 
+/** For an iframe, its site and why it was not read; "" for anything else. */
+export function siteLabel({ info }: TreeEntry): string {
+  const site = info?.site ? ` site=${info.site}` : "";
+  return info?.unread ? `${site} (not read: ${info.unread})` : site;
+}
+
 /** The node's ref, such as ` [ref_4]`; "" for a node that is no DOM element. */
-export function refOf(
-  { backendDOMNodeId }: AXNode,
-  refFor: (backendNodeId: number) => string,
-): string {
-  return backendDOMNodeId === undefined ? "" : ` [${refFor(backendDOMNodeId)}]`;
+export function refOf(node: AXNode, refFor: RefFor): string {
+  const id = node.backendDOMNodeId;
+  return id === undefined ? "" : ` [${refFor(id, node)}]`;
 }
 
 /** The node's value and states, such as ` value="hi" required checked`. */

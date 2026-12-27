@@ -120,7 +120,9 @@ export const TOOLS: ToolDefinition[] = [
       "until the page navigates. Elements below the fold are included, but elements added later, for example " +
       "by scrolling, appear only after calling read_page again. To read the page's text, use get_page_text instead; " +
       "to get to one thing on a big page, use find. " +
-      "Elements inside iframes are not included. Returns { tabId, tree }, where tree ends with the viewport size. " +
+      "What is inside an iframe is listed under its line, which names the site it comes from, such as: " +
+      'Iframe "Payment" [ref_8] site=pay.com. That site wrote it, not the page around it. An iframe that was not read says why. ' +
+      "Returns { tabId, tree }, where tree ends with the viewport size. " +
       "Fails with STALE_REF when refId is no longer on the page (call read_page without it for fresh refs), BLOCKED, " +
       "CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +
@@ -170,7 +172,8 @@ export const TOOLS: ToolDefinition[] = [
       '"sign in button"; an element of another kind is then marked, such as (not a button). ' +
       "(loose match) means that the words are there but apart: check it before using it. " +
       "Finding nothing is not an error: try other words for the same thing, or fewer, before giving up. " +
-      "It looks once; use computer wait_for for something still to appear. Iframes are not searched. " +
+      "It looks once; use computer wait_for for something still to appear. " +
+      "Matches inside an iframe come after the page's own and name the iframe's site; note says which iframes were not searched. " +
       "Fails with STALE_REF when refId is no longer on the page, BLOCKED, " +
       "CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +

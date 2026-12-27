@@ -12,6 +12,7 @@
 import { sendCdpCommand } from "../../cdp/cdp.js";
 import { dialogSince } from "../../cdp/dialogs.js";
 import { ToolError } from "../../shared/errors.js";
+import { checkPoint } from "../page/iframes.js";
 import { frameOf, toCss } from "./frame.js";
 
 /** One key: its DOM key name, Windows key code (which shortcuts such as ctrl+a match on) and the text it types. */
@@ -234,13 +235,14 @@ export interface CssPoint {
 
 /**
  * One click action at a point: a move, then a press and a release per click, the events a
- * real mouse sends.
+ * real mouse sends. Throws BLOCKED when the point is in a blocked site's iframe.
  */
 export async function click(
   tabId: number,
   { x, y }: CssPoint,
   action: keyof typeof CLICKS,
 ): Promise<void> {
+  await checkPoint(tabId, { x, y });
   const { button, buttons, count } = CLICKS[action];
   await sendCdpCommand(tabId, "Input.dispatchMouseEvent", {
     type: "mouseMoved",

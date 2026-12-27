@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>inside an iframe</title>
+  </head>
+  <body>
+    <!-- One iframe of test_iframe.html. ?name labels it; &nest=same or &nest=back puts another
+         iframe further down, from this site or from 127.0.0.1. -->
+    <p id="status">Nothing done yet.</p>
+    <script>
+      const query = new URLSearchParams(location.search);
+      const name = query.get("name");
+      const say = (what) =>
+        (document.getElementById("status").textContent = `${name}: ${what}.`);
+      const button = document.createElement("button");
+      button.textContent = `${name} button`;
+      button.onclick = () => say("clicked");
+      const field = document.createElement("input");
+      field.ariaLabel = `${name} field`;
+      field.oninput = () => say(`typed ${field.value}`);
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.ariaLabel = `${name} box`;
+      box.onchange = () => say(box.checked ? "ticked" : "unticked");
+      const later = document.createElement("button");
+      later.textContent = `${name} later`;
+      later.onclick = () => {
+        say("working");
+        setTimeout(() => say("finished"), 1500);
+      };
+      const file = document.createElement("input");
+      file.type = "file";
+      file.ariaLabel = `${name} file`;
+      file.onchange = () => say(`got ${file.files[0].name}`);
+      document.body.append(button, field, box, later, file);
+      if (query.has("nest")) {
+        const base =
+          query.get("nest") === "back"
+            ? `http://127.0.0.1:${location.port}`
+            : "";
+        const spacer = document.createElement("div");
+        spacer.style.height = "400px";
+        const frame = document.createElement("iframe");
+        frame.title = `Inside ${name}`;
+        frame.src = `${base}/test_iframe_inner.html?name=${name}-nested`;
+        document.body.append(spacer, frame);
+      }
+    </script>
+  </body>
+</html>
