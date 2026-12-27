@@ -241,6 +241,23 @@ test("things to use come before text, and a sentence is read across its links", 
   ]);
 });
 
+test("the words around a field or button in a sentence stay apart", () => {
+  const filter = page(
+    el("paragraph", "", [
+      text("Filter "),
+      el("textbox", "Filter", [text("abc")]),
+      text("Filtered: abc"),
+    ]),
+  );
+  assert.deepEqual(found(filter, "filtered"), [
+    'paragraph "Filter abc Filtered: abc"',
+  ]);
+  const save = page(
+    el("paragraph", "", [el("button", "Save", [text("Save")]), text("Saved")]),
+  );
+  assert.deepEqual(found(save, "saved"), ['paragraph "Save Saved"']);
+});
+
 test("a long sentence is cut to the part around the match", () => {
   const long = `${"before ".repeat(60)}the refund takes a week ${"after ".repeat(60)}`;
   const [line] = found(page(el("paragraph", "", [text(long)])), "refund");

@@ -173,17 +173,20 @@ function section(title: string, total: number, lines: string[]): string {
 function joinParagraphs(nodes: AXNode[], entries: TreeEntry[]): TreeEntry[] {
   const byId = new Map(nodes.map((node) => [node.nodeId, node]));
   const textOf = (node: AXNode): string => {
-    switch (node.role?.value) {
-      case "StaticText":
-        return node.ignored ? "" : String(node.name?.value ?? "");
-      case "LineBreak":
-        return " ";
-      default:
-        return (node.childIds ?? [])
-          .map((id) => byId.get(id))
-          .map((child) => (child ? textOf(child) : ""))
-          .join("");
+    const role = String(node.role?.value ?? "");
+    if (role === "StaticText") {
+      return node.ignored ? "" : String(node.name?.value ?? "");
     }
+    if (role === "LineBreak") {
+      return " ";
+    }
+    const inside = (node.childIds ?? [])
+      .map((id) => byId.get(id))
+      .map((child) => (child ? textOf(child) : ""))
+      .join("");
+    // Chrome gives no space between a field or button and the text next to it. A link can be part
+    // of a word, so it gets none here either.
+    return INTERACTIVE.has(role) && role !== "link" ? ` ${inside} ` : inside;
   };
   const done = new Set<AXNode>();
   return entries.flatMap((entry) => {
