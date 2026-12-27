@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>iframe test page</title>
+    <style>
+      body {
+        font: 16px sans-serif;
+        margin: 24px;
+      }
+      iframe {
+        display: block;
+        width: 420px;
+        height: 150px;
+        margin: 8px 0;
+      }
+      .thick {
+        border: 8px solid #888;
+        padding: 12px;
+      }
+      .half {
+        transform: scale(0.5);
+        transform-origin: 0 0;
+      }
+      .spacer {
+        height: 900px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Checks for docs/Build-guide/step-11-iframes.md. Needs test/server.ts, opened as
+         http://127.0.0.1:8123/test_iframe.html: "localhost" is then another site. Another port
+         would not be. Each iframe shows what was last done in it. -->
+    <h1>iframe test page</h1>
+    <button>Outside button</button>
+    <div class="spacer">Scroll down for the iframes.</div>
+    <div id="frames"></div>
+    <div class="spacer"></div>
+    <p>End of the page.</p>
+    <script>
+      const inner = (name, extra = "") =>
+        `/test_iframe_inner.html?name=${name}${extra}`;
+      const other = `http://localhost:${location.port}`;
+      const add = (title, attributes) => {
+        const frame = document.createElement("iframe");
+        frame.title = title;
+        for (const [name, value] of Object.entries(attributes)) {
+          frame.setAttribute(name, value);
+        }
+        document.getElementById("frames").append(frame);
+      };
+      add("Same site", { src: inner("same"), class: "thick" });
+      add("Nested same site", { src: inner("outer", "&nest=same") });
+      add("Scaled", { src: inner("scaled"), class: "half" });
+      add("Presentation", { src: inner("presentation"), role: "presentation" });
+      add("Written here", {
+        srcdoc:
+          "<button>srcdoc button</button> <input aria-label='srcdoc field'>",
+      });
+      add("Hidden", { src: inner("hidden"), style: "display: none" });
+      add("Tiny", {
+        src: inner("tiny"),
+        style: "width: 1px; height: 1px; border: 0",
+      });
+      add("Sandboxed", { src: inner("sandboxed"), sandbox: "allow-scripts" });
+      add("Other site", {
+        src: other + inner("other", "&nest=back"),
+        class: "thick",
+      });
+    </script>
+  </body>
+</html>

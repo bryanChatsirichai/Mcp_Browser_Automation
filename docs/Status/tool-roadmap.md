@@ -26,37 +26,38 @@ On any other element `form_input` returns an error naming the right tool.
 
 ## Built
 
-| Tool                                                | Notes                                                                                                                                                                  |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✅ `tabs_list`, `tab_open`, `tab_close`             | Only the agent's tab group. `createIfEmpty` creates the group; closing its last tab removes it.                                                                        |
-| ✅ `navigate`                                       | Without `tabId`, uses the group's first tab. `"back"` and `"forward"` need a `tabId`.                                                                                  |
-| ✅ `get_page_text`                                  | 50,000 characters per call; `offset` for the rest.                                                                                                                     |
-| ✅ `read_page`                                      | The accessibility tree, with refs. [How refs work](How-it-works/read-page-refs.md)                                                                                     |
-| ✅ `find`                                           | Up to 20 matches for a few words, with refs; also inside one element. No AI model, so words, not meaning. [How it works](How-it-works/find.md)                         |
-| ✅ `computer`: `screenshot`, `wait`                 | `scale` shrinks the image, but coordinates are always in the full-size frame. `wait` is at most 10 s.                                                                  |
-| ✅ `computer`: clicks, `hover`, `scroll`            | By `coordinate` or `ref`. **Known gap:** `hover` fires `mouseenter`, but CSS `:hover` styles do not show, so CSS-only hover menus stay closed. Not investigated.       |
-| ✅ `computer`: `type_text`, `press_key`             | Page-zoom keys are refused. Left out on purpose: click modifiers and key repeat.                                                                                       |
-| ✅ `computer`: `wait_for`, and auto-wait            | `wait_for` waits for text; every action that changes the page waits by itself and lists the tabs it opened as `newTabs`. [Auto-wait](How-it-works/auto-wait.md)        |
-| ✅ `form_input`                                     | See the table above. No visibility check: fields inside a collapsed `<details>` are still set.                                                                         |
-| ✅ `file_upload`                                    | The user picks the file in Chrome's own window. [How it works](How-it-works/file-upload.md)                                                                            |
-| ✅ `javascript_tool`                                | The most security-sensitive tool: the user allows each run by default. [How it runs](How-it-works/javascript-tool.md), [approval](How-it-works/javascript-approval.md) |
-| ✅ `handle_dialog`                                  | Answers an alert, confirm, prompt or leave-page dialog. [Dialogs](How-it-works/dialogs.md)                                                                             |
-| ✅ `read_network_requests`, `read_console_messages` | What DevTools' Network and Console tabs show, with secrets hidden. [Inspect](How-it-works/inspect.md)                                                                  |
-| ✅ `browser_batch`                                  | 1 to 20 calls in one; refuses `javascript_tool` and `file_upload`. [Batches](How-it-works/browser-batch.md)                                                            |
+| Tool                                                | Notes                                                                                                                                                                                    |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✅ `tabs_list`, `tab_open`, `tab_close`             | Only the agent's tab group. `createIfEmpty` creates the group; closing its last tab removes it.                                                                                          |
+| ✅ `navigate`                                       | Without `tabId`, uses the group's first tab. `"back"` and `"forward"` need a `tabId`.                                                                                                    |
+| ✅ `get_page_text`                                  | 50,000 characters per call; `offset` for the rest.                                                                                                                                       |
+| ✅ `read_page`                                      | The accessibility tree, with refs. [How refs work](How-it-works/read-page-refs.md)                                                                                                       |
+| ✅ `find`                                           | Up to 20 matches for a few words, with refs; also inside one element. No AI model, so words, not meaning. [How it works](How-it-works/find.md)                                           |
+| ✅ `computer`: `screenshot`, `wait`                 | `scale` shrinks the image, but coordinates are always in the full-size frame. `wait` is at most 10 s.                                                                                    |
+| ✅ `computer`: clicks, `hover`, `scroll`            | By `coordinate` or `ref`. **Known gap:** `hover` fires `mouseenter`, but CSS `:hover` styles do not show, so CSS-only hover menus stay closed. Not investigated.                         |
+| ✅ `computer`: `type_text`, `press_key`             | Page-zoom keys are refused. Left out on purpose: click modifiers and key repeat.                                                                                                         |
+| ✅ `computer`: `wait_for`, and auto-wait            | `wait_for` waits for text; every action that changes the page waits by itself and lists the tabs it opened as `newTabs`. [Auto-wait](How-it-works/auto-wait.md)                          |
+| ✅ `form_input`                                     | See the table above. No visibility check: fields inside a collapsed `<details>` are still set.                                                                                           |
+| ✅ `file_upload`                                    | The user picks the file in Chrome's own window. [How it works](How-it-works/file-upload.md)                                                                                              |
+| ✅ `javascript_tool`                                | The most security-sensitive tool: the user allows each run by default. [How it runs](How-it-works/javascript-tool.md), [approval](How-it-works/javascript-approval.md)                   |
+| ✅ `handle_dialog`                                  | Answers an alert, confirm, prompt or leave-page dialog. [Dialogs](How-it-works/dialogs.md)                                                                                               |
+| ✅ `read_network_requests`, `read_console_messages` | What DevTools' Network and Console tabs show, with secrets hidden. [Inspect](How-it-works/inspect.md)                                                                                    |
+| ✅ `browser_batch`                                  | 1 to 20 calls in one; refuses `javascript_tool` and `file_upload`. [Batches](How-it-works/browser-batch.md)                                                                              |
+| ✅ Iframes                                          | The reading tools, refs, `wait_for` and `file_upload` work inside iframes, also those of other sites; blocked ones are not read or clicked. [Step 11](../Build-guide/step-11-iframes.md) |
 
 ## Planned
 
 In the suggested order, which is not agreed yet.
 
-| Tool                                          | Difficulty | Usefulness | Notes                                                                                                                                              |
-| --------------------------------------------- | ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ⬜ Iframes                                    | ★★★★★      | High       | `read_page`, `find`, `get_page_text` and `wait_for` do not see inside them. Same-site frames first ([step 11](../Build-guide/step-11-iframes.md)). |
-| ⬜ `files`: `downloads_list`, `pdf`           | ★★☆☆☆      | Medium     | `chrome.downloads.search` and `Page.printToPDF` ([step 9](../Build-guide/step-09-files.md)).                                                       |
-| ⬜ `computer`: `zoom`                         | ★★☆☆☆      | Medium     | A sharper screenshot of one area ([step 5](../Build-guide/step-05-screenshots.md#not-built-yet)).                                                  |
-| ⬜ `files`: `download`                        | ★★★☆☆      | Medium     | Saves a URL with the browser's session. Needs size limits and path safety.                                                                         |
-| ⬜ `computer`: `left_click_drag`, `scroll_to` | ★★★★☆      | Low–medium | Sites handle drag-and-drop differently ([step 6](../Build-guide/step-06-mouse-keyboard.md#not-built-yet)).                                         |
-| ⬜ `record`                                   | ★★★★★      | Low        | A tab as a WebM video ([step 13](../Build-guide/step-13-record-overlay.md)). Lots of work for a nice-to-have.                                      |
-| ⬜ `file_upload` from a path the user gives   | ★★★☆☆      | Low        | Left out for now: picking the file covers it ([plan](How-it-works/file-upload.md#8-not-built-the-user-names-the-file)).                            |
+| Tool                                               | Difficulty | Usefulness | Notes                                                                                                                   |
+| -------------------------------------------------- | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------------- |
+| ⬜ `files`: `downloads_list`, `pdf`                | ★★☆☆☆      | Medium     | `chrome.downloads.search` and `Page.printToPDF` ([step 9](../Build-guide/step-09-files.md)).                            |
+| ⬜ `computer`: `zoom`                              | ★★☆☆☆      | Medium     | A sharper screenshot of one area ([step 5](../Build-guide/step-05-screenshots.md#not-built-yet)).                       |
+| ⬜ `files`: `download`                             | ★★★☆☆      | Medium     | Saves a URL with the browser's session. Needs size limits and path safety.                                              |
+| ⬜ `computer`: `left_click_drag`, `scroll_to`      | ★★★★☆      | Low–medium | Sites handle drag-and-drop differently ([step 6](../Build-guide/step-06-mouse-keyboard.md#not-built-yet)).              |
+| ⬜ Network and console tools in cross-site iframes | ★★★☆☆      | Low–medium | Left out of [step 11](../Build-guide/step-11-iframes.md): adverts and trackers would fill the lists.                    |
+| ⬜ `record`                                        | ★★★★★      | Low        | A tab as a WebM video ([step 13](../Build-guide/step-13-record-overlay.md)). Lots of work for a nice-to-have.           |
+| ⬜ `file_upload` from a path the user gives        | ★★★☆☆      | Low        | Left out for now: picking the file covers it ([plan](How-it-works/file-upload.md#8-not-built-the-user-names-the-file)). |
 
 ## Open question: tool names
 

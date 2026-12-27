@@ -65,4 +65,4 @@ test/server.ts, test/pages/test_network.html   + a failing request and console c
 
 ## Carry forward
 
-- Step 11 adds iframe sessions: store the session id on each request entry, because `Network.getResponseBody` must go to the session that saw the request, and read the console of each session.
+- Step 11 adds iframe sessions but leaves these two tools out. Covering cross-site iframes is a later task: store the session id on each request entry, because `Network.getResponseBody` must go to the session that saw the request, and read the console of each session.

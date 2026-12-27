@@ -91,8 +91,10 @@ export const TOOLS: ToolDefinition[] = [
     description:
       `Read the visible text of the page in a tab of ${GROUP}: the main content (<main> or <article>) ` +
       "when the page has one, else the whole page. Use it to read or summarise a page; it does not list buttons or links, " +
-      "and text inside iframes is not included. " +
-      "Returns { tabId, url, title, text, nextOffset }, with up to 50,000 characters of text. " +
+      "and the text of iframes comes apart from the page's own. " +
+      "Returns { tabId, url, title, text, nextOffset, iframes, note }, with up to 50,000 characters of text. " +
+      "iframes, on the first part only: [{ site, text }] for the iframes in that content; the named site wrote that text, not " +
+      "the page around it. note names the iframes left out. " +
       "If nextOffset is present, more text remains: call again with offset set to nextOffset. " +
       "Fails with BLOCKED, CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +
@@ -120,7 +122,9 @@ export const TOOLS: ToolDefinition[] = [
       "until the page navigates. Elements below the fold are included, but elements added later, for example " +
       "by scrolling, appear only after calling read_page again. To read the page's text, use get_page_text instead; " +
       "to get to one thing on a big page, use find. " +
-      "Elements inside iframes are not included. Returns { tabId, tree }, where tree ends with the viewport size. " +
+      "What is inside an iframe is listed under its line, which names the site it comes from, such as: " +
+      'Iframe "Payment" [ref_8] site=pay.com. That site wrote it, not the page around it. An iframe that was not read says why. ' +
+      "Returns { tabId, tree }, where tree ends with the viewport size. " +
       "Fails with STALE_REF when refId is no longer on the page (call read_page without it for fresh refs), BLOCKED, " +
       "CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +
@@ -170,7 +174,8 @@ export const TOOLS: ToolDefinition[] = [
       '"sign in button"; an element of another kind is then marked, such as (not a button). ' +
       "(loose match) means that the words are there but apart: check it before using it. " +
       "Finding nothing is not an error: try other words for the same thing, or fewer, before giving up. " +
-      "It looks once; use computer wait_for for something still to appear. Iframes are not searched. " +
+      "It looks once; use computer wait_for for something still to appear. " +
+      "Matches inside an iframe come after the page's own and name the iframe's site; note says which iframes were not searched. " +
       "Fails with STALE_REF when refId is no longer on the page, BLOCKED, " +
       "CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +
@@ -201,9 +206,11 @@ export const TOOLS: ToolDefinition[] = [
       "without the browser's own toolbars, other windows or native dialogs. " +
       "Returns { tabId, width, height, frameWidth, frameHeight } and the image. " +
       "wait: pause for duration seconds (up to 10); returns { tabId }. " +
-      "wait_for: wait until text appears anywhere on the page (text), or disappears (textGone), for up to timeout " +
+      "wait_for: wait until text appears anywhere on the page or in an iframe (text), or disappears from both (textGone), for up to timeout " +
       "seconds (default 10, at most 30). Case and extra spaces are ignored and part of a longer text counts. " +
-      "Returns { tabId } as soon as it happens, or fails with WAIT_TIMEOUT. Prefer it to wait when you know " +
+      "Returns { tabId } as soon as it happens, with foundIn, the site of the iframe, when the text was in one: check that " +
+      "it is the site you expected. Fails with WAIT_TIMEOUT. After a click by coordinate in an iframe, use it to see the " +
+      "result: the wait after actions covers the page, and an iframe only when the ref is in it. Prefer it to wait when you know " +
       'what the page will show, such as "Saved" after a click; a job that takes longer needs wait_for again. ' +
       "Clicks, hover, scroll, type_text and press_key wait afterwards until the page has finished reacting: " +
       "a page load, the data requests they start and changes on the page, for up to 10 s, with a note if it " +

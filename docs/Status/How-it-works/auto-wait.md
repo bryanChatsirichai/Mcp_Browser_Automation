@@ -4,7 +4,7 @@ After a click, a page often keeps reacting: a new page loads, results arrive, a 
 
 (Playwright's "auto-waiting" is something else: it waits **before** an action, for its element to be ready.)
 
-**Status:** built, and checked in Chrome on 2026-12-09 and 2026-12-12.
+**Status:** built, and checked in Chrome on 2026-12-09 and 2026-12-12, and inside iframes on 2026-12-27.
 
 ## 1. The three checks
 
@@ -100,14 +100,14 @@ runTool(tool, args, deadline)
       result + note, newTabs, pageBusy
 ```
 
-| Part               | What it does                                                                              | File                                   |
-| ------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------- |
-| The wait           | Wraps each action in the `WAITS_AFTER` list; the actions' own code does not know about it | `tools/wait/autowait.ts`               |
-| Page loads         | `chrome.tabs.onUpdated`, the signal `navigate` also uses                                  | `tools/wait/autowait.ts`               |
-| Requests           | Which of the main frame's requests are open, from Chrome's `Network` events               | `cdp/requests.ts`, fed by `cdp/cdp.ts` |
-| Changes and text   | Counts the page's changes with a `MutationObserver`; reads its text for `wait_for`        | `tools/wait/injected/probe.ts`         |
-| `wait_for`         | Checks every 0.1 s; reads the text only when the page changed, or once a second           | `tools/wait/wait-for.ts`               |
-| The isolated world | Runs the probe where the page's scripts can neither see nor change it                     | `tools/wait/world.ts`                  |
+| Part               | What it does                                                                                                                   | File                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| The wait           | Wraps each action in the `WAITS_AFTER` list; the actions' own code does not know about it                                      | `tools/wait/autowait.ts`               |
+| Page loads         | `chrome.tabs.onUpdated`, the signal `navigate` also uses                                                                       | `tools/wait/autowait.ts`               |
+| Requests           | Which of the main frame's requests are open, from Chrome's `Network` events                                                    | `cdp/requests.ts`, fed by `cdp/cdp.ts` |
+| Changes and text   | Counts the page's changes with a `MutationObserver`; reads its text for `wait_for`                                             | `tools/wait/injected/probe.ts`         |
+| `wait_for`         | Checks every 0.1 s, on the page and in each iframe a user can see; reads the text only when the page changed, or once a second | `tools/wait/wait-for.ts`               |
+| The isolated world | Runs the probe where the page's scripts can neither see nor change it                                                          | `tools/wait/world.ts`                  |
 
 - **Best effort:** if watching fails, the action still returns its normal result.
 - **`Runtime.enable` is never sent** for this: anti-bot services detect it ([rebrowser](https://rebrowser.net/blog/how-to-fix-runtime-enable-cdp-detection-of-puppeteer-playwright-and-other-automation-libraries)), and the isolated world does not need it.
@@ -147,7 +147,8 @@ To tune them, read the log: a limit reached often is too short, and slow actions
 ## 7. Limits
 
 - **Timers are not seen**, and neither is a request that starts after auto-wait has ended or more than 0.5 s after the action. The agent uses `wait_for`.
-- **Embedded frames (iframes) are not watched.**
+- **Iframes:** `wait_for` looks in every iframe a user can see, and names the one that had the text. Auto-wait watches an iframe only when the action's `ref` is in it, so that adverts do not slow every action; after a click by position in an iframe the agent uses `wait_for`.
+- **`textGone` with an iframe that never loads** runs to its time limit: while an iframe cannot be read, the text may still be in it. The error says so.
 - **Web components:** one added during the wait is not watched inside, and a closed shadow DOM is never seen. Text placed directly in a shadow root, outside any element, is not read by `wait_for`.
 - **Not watched:** a `navigate` without `tabId`, and a page load that began before the action.
 - **`newTabs` goes by time, not cause:** a tab the user opens in the group during the action is listed too.
@@ -159,19 +160,20 @@ To tune them, read the log: a limit reached often is too short, and slow actions
 
 Unit tests: `autowait`, `probe`, `requests`. In Chrome, on [test_dynamic.html](../../../test/pages/test_dynamic.html):
 
-| Case                                                           | Expected                                                                |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| A button that does nothing, also in a background tab           | Returns in about 0.2 s                                                  |
-| An in-page modal                                               | `read_page` straight after lists its buttons                            |
-| Text edited in place; a change inside a web component          | Counts as a change; `wait_for` finds the text                           |
-| Page code that replaces `MutationObserver`                     | Auto-wait still works                                                   |
-| A spinner, a late button, a navigation after 1 s (timers)      | `wait_for` returns once the text appears; a short limit: `WAIT_TIMEOUT` |
-| A click that opens an alert; an answer that opens a second one | The dialog is returned at once                                          |
-| A click that moves the tab to a blocked site                   | The wait stops; the next call returns `BLOCKED`                         |
-| A click on a stale ref                                         | Its error returns at once                                               |
-| `textGone` for text that is not there                          | Returns at once, with the note                                          |
-| A link with `target="_blank"`, and a `window.open` button      | The result lists the tab in `newTabs`                                   |
-| `window.open` with a size                                      | The note names the pop-up's site                                        |
+| Case                                                                               | Expected                                                                |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A button that does nothing, also in a background tab                               | Returns in about 0.2 s                                                  |
+| An in-page modal                                                                   | `read_page` straight after lists its buttons                            |
+| Text edited in place; a change inside a web component                              | Counts as a change; `wait_for` finds the text                           |
+| Text that appears, or goes away, in a same-site, an other-site and a nested iframe | `wait_for` returns; for text that appears it names the iframe's site    |
+| Page code that replaces `MutationObserver`                                         | Auto-wait still works                                                   |
+| A spinner, a late button, a navigation after 1 s (timers)                          | `wait_for` returns once the text appears; a short limit: `WAIT_TIMEOUT` |
+| A click that opens an alert; an answer that opens a second one                     | The dialog is returned at once                                          |
+| A click that moves the tab to a blocked site                                       | The wait stops; the next call returns `BLOCKED`                         |
+| A click on a stale ref                                                             | Its error returns at once                                               |
+| `textGone` for text that is not there                                              | Returns at once, with the note                                          |
+| A link with `target="_blank"`, and a `window.open` button                          | The result lists the tab in `newTabs`                                   |
+| `window.open` with a size                                                          | The note names the pop-up's site                                        |
 
 On [test_network.html](../../../test/pages/test_network.html), served by `node test/server.ts` at `http://127.0.0.1:8123/test_network.html`:
 

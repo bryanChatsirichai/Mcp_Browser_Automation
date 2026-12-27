@@ -45,7 +45,7 @@ What is built, and what is missing, is in [docs/Status](../Status/README.md#step
 | 13   | [step-13-record-overlay.md](step-13-record-overlay.md)         | Video, visual feedback                                     | `record`                                                          |
 | 14   | [step-14-hardening.md](step-14-hardening.md)                   | Tests, validation, cleanup, release checks                 |                                                                   |
 
-The first end-to-end result is step 3, an agent can use a site after step 6, and the core product is complete after step 8. Auto-wait and `wait_for`, built after step 8 and outside the numbered steps, are described in [auto-wait.md](../Status/How-it-works/auto-wait.md). Steps 9, 10 and 12 can be done in any order. Steps 11 and 13 need the hooks listed at the end of [step 4](step-04-cdp-navigate-guard.md#not-built-yet), and step 13 also needs step 9's upload route.
+The first end-to-end result is step 3, an agent can use a site after step 6, and the core product is complete after step 8. Auto-wait and `wait_for`, built after step 8 and outside the numbered steps, are described in [auto-wait.md](../Status/How-it-works/auto-wait.md). Steps 9, 10 and 12 can be done in any order. Step 13 needs the hook listed at the end of [step 4](step-04-cdp-navigate-guard.md#not-built-yet), and step 9's upload route.
 
 ## Tool design
 

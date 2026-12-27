@@ -22,7 +22,7 @@ test/axtree.test.ts                                                             
 
 ## Sub-tasks
 
-**7.1 `get_page_text`.** A script run in the page (`Runtime.evaluate`) returns the URL, the title, and the `innerText` of the first of `main`, `article` or `[role=main]`, else of `body`. Coerce every field to a string, since the page can tamper with what the script returns. Collapse runs of blank lines, then return 50,000 characters starting at `offset`, with `nextOffset` while more remains. A script failure is `SCRIPT_ERROR`. Text inside iframes is not included.
+**7.1 `get_page_text`.** A script run in the page (`Runtime.evaluate`) returns the URL, the title, and the `innerText` of the first of `main`, `article` or `[role=main]`, else of `body`. Coerce every field to a string, since the page can tamper with what the script returns. Collapse runs of blank lines, then return 50,000 characters starting at `offset`, with `nextOffset` while more remains. A script failure is `SCRIPT_ERROR`. Text inside iframes comes with step 11.
 
 **7.2 Refs.** Keep, per tab, `{ loaderId, ref → backendNodeId, backendNodeId → ref }`, and one counter shared by all tabs and never reset, so an old ref can never name an element of another page.
 

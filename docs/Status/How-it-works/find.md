@@ -49,9 +49,13 @@ It compares whole words, in this order:
 - **Languages without spaces between words**, such as Chinese, Japanese and Thai, work too: Chrome's own `Intl.Segmenter` splits the words.
 - **Link addresses are not searched**, because a person does not see them.
 
+A sentence that a link or a bold word splits is read as one. A field or a button in it counts as a word of its own, so what is typed in a field does not join the next word.
+
 ## 3. When it finds nothing
 
-That is a normal answer, not an error, so a batch goes on. The note tells the agent to try other words, or fewer. It also says when only text matched, when the page is still loading, and when the page has iframes, which are not searched.
+That is a normal answer, not an error, so a batch goes on. The note tells the agent to try other words, or fewer. It also says when only text matched, when the page is still loading, and which iframes were not searched; `read_page` says why.
+
+**Iframes** are searched too. The page's own matches come first, and the two are matched apart, so an exact match in an advert cannot hide a weaker one on the page. Each match in an iframe shows the iframe's site.
 
 ## 4. Design choices
 
@@ -79,7 +83,7 @@ That is a normal answer, not an error, so a batch goes on. The note tells the ag
 | `add to cart`                                             | 20 of 30 shown, each with the product before it; the one after "Product 7" is product 7's |
 | `return an item`                                          | The link, the button and the whole sentence                                               |
 | `anmelden button`, `iniciar sesion`, `购物车`, `ログイン` | One button each                                                                           |
-| `card number`, which is in an iframe                      | Nothing; the note says that one iframe was not searched                                   |
+| `card number`, which is in an iframe                      | The field, after the iframe and its site                                                  |
 | Three searches in a batch, the first in vain              | All three run                                                                             |
 | An unknown `refId`                                        | `STALE_REF`                                                                               |
 | `?slow`, while the page is loading                        | The matches so far, and a note that the page is still loading                             |
@@ -90,7 +94,6 @@ On Wikipedia, MDN, GitHub and Hacker News, the right element came first for 12 o
 
 ## 6. Limits
 
-- **Iframes are not searched** until [step 11](../../Build-guide/step-11-iframes.md).
 - **Only what has a ref can be searched inside.** A table without a header row, which Chrome takes for page layout, and a card made of plain boxes have none. What comes before each match tells them apart instead.
 - **An element without a name is not found by name,** such as an icon button with no label.
 - **Korean** joins endings to words, so the query needs the word as the page writes it.

@@ -58,7 +58,7 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 
 An action that can change the page also waits until the page has finished reacting. Planned tools, such as downloads, are in the [tool roadmap](docs/Status/tool-roadmap.md).
 
-**Limits:** the agent cannot use a pop-up window, such as "Sign in with Google"; it is told that one opened, and asks you to complete it. Its reading tools do not see inside embedded frames (iframes); screenshots do.
+**Limits:** the agent cannot use a pop-up window, such as "Sign in with Google"; it is told that one opened, and asks you to complete it. It cannot see the network requests and console messages of embedded frames (iframes) from other sites.
 
 ## Setup
 

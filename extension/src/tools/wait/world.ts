@@ -13,6 +13,7 @@
 // moment of a read (inspect/inspect.ts).
 
 import { sendCdpCommand } from "../../cdp/cdp.js";
+import type { CdpTarget } from "../../cdp/cdp.js";
 import { checkUrl } from "../../policy/policy.js";
 import type { SitePolicy } from "../../policy/policy.js";
 import { ToolError } from "../../shared/errors.js";
@@ -35,13 +36,60 @@ export async function callInWorld(
   ...args: unknown[]
 ): Promise<unknown> {
   await checkTabUrl(tabId, policy);
-  const executionContextId = await isolatedWorld(tabId);
+  const value = await callIn(tabId, undefined, fn, ...args);
+  await checkTabUrl(tabId, policy);
+  return value;
+}
+
+/**
+ * callInWorld without the check of the site policy, which is the caller's to make: in the iframe
+ * `frameId` of the session `target`, or without one in the session's own page.
+ */
+export async function callIn(
+  target: CdpTarget,
+  frameId: string | undefined,
+  fn: string,
+  ...args: unknown[]
+): Promise<unknown> {
+  const executionContextId = await isolatedWorld(target, frameId);
+  return call(target, { executionContextId }, fn, args);
+}
+
+/** callIn with an element of the iframe, or of the page, as `this`. */
+export async function callOn(
+  target: CdpTarget,
+  frameId: string,
+  backendNodeId: number,
+  fn: string,
+  ...args: unknown[]
+): Promise<unknown> {
+  const { object } = await sendCdpCommand(target, "DOM.resolveNode", {
+    backendNodeId,
+    executionContextId: await isolatedWorld(target, frameId),
+  });
+  const objectId = object.objectId!;
+  try {
+    return await call(target, { objectId }, fn, args);
+  } finally {
+    // An element with a handle on it stays in memory.
+    await sendCdpCommand(target, "Runtime.releaseObject", { objectId }).catch(
+      () => undefined,
+    );
+  }
+}
+
+async function call(
+  target: CdpTarget,
+  where: { executionContextId: number } | { objectId: string },
+  fn: string,
+  args: unknown[],
+): Promise<unknown> {
   const { result, exceptionDetails } = await sendCdpCommand(
-    tabId,
+    target,
     "Runtime.callFunctionOn",
     {
+      ...where,
       functionDeclaration: fn,
-      executionContextId,
       // Passed as values, never pasted into the source, so text from the model cannot become code.
       // Never pass null: chrome.debugger strips null from command params (its schema does not
       // set preserveNull), so { value: null } reaches the page as undefined.
@@ -55,17 +103,23 @@ export async function callInWorld(
       `The extension's page script failed: ${exceptionDetails.text}`,
     );
   }
-  await checkTabUrl(tabId, policy);
   return result.value;
 }
 
-/** The execution context id of the extension's world in the document the tab shows now. */
-export async function isolatedWorld(tabId: number): Promise<number> {
-  const { frameTree } = await sendCdpCommand(tabId, "Page.getFrameTree");
+/**
+ * The execution context id of the extension's world in the document the tab shows now, or in the
+ * iframe `frameId` of the session `target`.
+ */
+export async function isolatedWorld(
+  target: CdpTarget,
+  frameId?: string,
+): Promise<number> {
+  frameId ??= (await sendCdpCommand(target, "Page.getFrameTree")).frameTree
+    .frame.id;
   const { executionContextId } = await sendCdpCommand(
-    tabId,
+    target,
     "Page.createIsolatedWorld",
-    { frameId: frameTree.frame.id, worldName: WORLD_NAME },
+    { frameId, worldName: WORLD_NAME },
   );
   return executionContextId;
 }

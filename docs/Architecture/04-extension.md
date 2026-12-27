@@ -99,14 +99,17 @@ The current URL is checked on every call because pages redirect and links get cl
 
 Every other file reaches Chrome's debugger through these functions:
 
-| Function                                | Does                                                                              |
-| --------------------------------------- | --------------------------------------------------------------------------------- |
-| `sendCdpCommand(tabId, method, params)` | Attaches if needed, runs one typed CDP command, turns a failure into `CDP_ERROR`  |
-| `detachCdpFromAllTabs()`                | Waits for attaches in progress, then detaches from every tab (on Disconnect)      |
-| `tapEvents(tabId, listener)`            | Passes the tab's events to a listener until removed (the console read, auto-wait) |
-| `isAttached(tabId)`                     | Lets a wait stop once the tab closed or the user cancelled the debugging bar      |
+| Function                                 | Does                                                                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `sendCdpCommand(target, method, params)` | Attaches if needed, runs one typed CDP command on a tab, or on an iframe with its own session, turns a failure into `CDP_ERROR` |
+| `detachCdpFromAllTabs()`                 | Waits for attaches in progress, then detaches from every tab (on Disconnect)                                                    |
+| `tapEvents(target, listener)`            | Passes the events of a tab or an iframe session to a listener until removed (the console read, auto-wait, `file_upload`)        |
+| `isAttached(tabId)`                      | Lets a wait stop once the tab closed or the user cancelled the debugging bar                                                    |
+| `listIframeSessions(tabId)`              | The sessions of the iframes that Chrome runs in a process of their own                                                          |
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
+
+**Iframe sessions.** Every attach also sends `Target.setAutoAttach`, so Chrome opens a session for each iframe in a process of its own, now and later; the same is sent to each of those, for the iframes inside it. A command to such a session fails after 3 s without a reply, because an iframe that is moving to another page may never answer. Its events reach only a listener that asked for that session, not the records below.
 
 **Dialog and request events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`, and `Network.enable` with response buffers capped at 10 MB, so it reports requests. One `chrome.debugger.onEvent` listener, registered at the top level, passes each event through `routeEvent`: dialog events to `dialogs.ts`, and request events to `requests.ts` (auto-wait) and `network-log.ts` (the request list); `onDetach` clears the tab's dialog record and its request list.
 
@@ -134,7 +137,17 @@ The agent works only in an orange "MCP Browser" tab group, kept visibly apart fr
 
 ### Text (`text.ts`: `get_page_text`)
 
-A script in the page returns the `innerText` of `<main>`, `<article>` or `[role=main]`, else of `<body>`. Runs of blank lines are collapsed and the text is returned 50,000 characters at a time, with `nextOffset` while more remains. Text inside iframes is not included.
+A script in the page returns the `innerText` of `<main>`, `<article>` or `[role=main]`, else of `<body>`. Runs of blank lines are collapsed and the text is returned 50,000 characters at a time, with `nextOffset` while more remains. The text of the iframes in that content comes in a separate `iframes` list, where a page cannot fake another site's text.
+
+### Iframes (`iframes.ts`)
+
+Chrome runs most iframes from other sites, and sandboxed ones, in a process of their own. `cdp.ts` attaches to each with a CDP session of its own (`Target.setAutoAttach`), and commands about such an iframe go to that session. `iframes.ts` lists every document of the tab and decides which may be read:
+
+- the site policy applies to each iframe, and to all that is inside a refused one;
+- iframes under 10 px wide or high, hidden ones, and those more than 5 levels deep are left out;
+- one that does not answer within 0.25 s is reported as still loading, so it cannot hold up a call.
+
+A point inside an iframe is turned into a point on the page through every iframe around it. Before a click in an iframe with its own session, the mouse is moved until the iframe has seen it, because right after a scroll Chrome still sends it to the old place. Every click is refused when a blocked site's iframe is under the point. How it was measured: [step 11](../Build-guide/step-11-iframes.md#measured).
 
 ### Accessibility tree and refs (`refs.ts`, `axtree.ts`: `read_page`)
 
@@ -154,7 +167,8 @@ form [ref_6]
 
 - Wrappers that add no meaning (`generic`, `none`, layout nodes) are not printed, and their children keep the same depth.
 - Text that repeats its parent's name is left out.
-- `filter: "interactive"` prints only controls, without indentation.
+- `filter: "interactive"` prints only controls and the lines of iframes.
+- What is in an iframe is printed under its line, as a tree of its own.
 - Output past `maxChars` is cut at a line, with a note. The tree ends with the viewport size.
 
 **Search** (`find.ts`: `find`). `searchTree` compares whole words on the same nodes and returns at most 20 matches, with their refs and what they are in. Details: [find.md](../Status/How-it-works/find.md).
@@ -165,12 +179,13 @@ form [ref_6]
  read_page, find
     |  each element's backendNodeId -> ref_N   (numbers are never reused, across all tabs)
     v
- refsByTab[tabId] = { loaderId, ref <-> backendNodeId }
+ refsByTab[tabId] = { loaderId, ref <-> document + backendNodeId }
     |
  computer {ref} / form_input {ref} / file_upload {ref}
     v
  withRef
-    |-- unknown ref, or the document changed (new loaderId) --> STALE_REF
+    |-- unknown ref, or its document changed (new loaderId) -> STALE_REF
+    |-- in an iframe whose site is now blocked --------------> BLOCKED
     |-- DOM.resolveNode fails (element collected) -----------> STALE_REF
     |-- element no longer connected to the page -------------> STALE_REF
     v
@@ -212,7 +227,7 @@ Code runs through `Runtime.evaluate` in REPL mode, like the DevTools console: to
 
 ## Code that runs inside the page (`injected/` folders)
 
-Code the page itself must run is written as normal TypeScript functions in an `injected/` folder beside the code that sends it, one file per job: `tools/wait/injected/probe.ts` (counts changes and finds text, for `wait_for` and auto-wait), `tools/page/injected/form.ts` (sets a field, for `form_input`) and `tools/input/injected/file-pick.ts` (opens the file window and records the answer, for `file_upload`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
+Code the page itself must run is written as normal TypeScript functions in an `injected/` folder beside the code that sends it, one file per job: `tools/wait/injected/probe.ts` (counts changes and finds text, for `wait_for` and auto-wait), `tools/page/injected/form.ts` (sets a field, for `form_input`), `tools/page/injected/mouse.ts` (tells when the mouse has reached an element in an iframe) and `tools/input/injected/file-pick.ts` (opens the file window and records the answer, for `file_upload`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
 
 ## Inspect (`tools/inspect/`)
 

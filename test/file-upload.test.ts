@@ -88,7 +88,7 @@ function callInPage({
   objectId?: string;
   arguments?: Array<{ value: unknown }>;
 }) {
-  if (source.includes("isConnected")) return { result: { value: true } };
+  if (/isConnected|mcpMouse/.test(source)) return { result: { value: true } };
   if (source.includes("MutationObserver"))
     return { result: { value: { count: 0 } } }; // auto-wait's probe
   const self = objectId === `node-${BOX}` ? box : undefined;
@@ -503,4 +503,94 @@ test("a navigation that ends a look at the file window is reported the same way"
   await advance(3_000);
   navigatesDuringCall = true;
   await assert.rejects(settle(call), { code: "PAGE_CHANGED" });
+});
+
+test("an upload button inside an iframe: the box and the record are the iframe's", async () => {
+  const { debugger: api } = (globalThis as any).chrome;
+  const pageCommand = api.sendCommand;
+  const saved = { ...COMMANDS };
+  const [frameId, sessionId] = ["embedded", "session-1"];
+  const seen: Array<{ method: string; sessionId?: string }> = [];
+  const inIframe: typeof COMMANDS = {
+    "Page.getFrameTree": () => ({
+      frameTree: {
+        frame: {
+          id: frameId,
+          parentId: "main",
+          loaderId: "f",
+          url: "https://forms.example/",
+        },
+      },
+    }),
+    "Runtime.callFunctionOn": (params) =>
+      String(params.functionDeclaration).includes("innerWidth")
+        ? { result: { value: [100, 100] } }
+        : pageCommand({}, "Runtime.callFunctionOn", params),
+    // The click reports the file window in the iframe's own session.
+    "Page.setInterceptFileChooserDialog": (params) => {
+      steps.push(params.enabled ? "hold back" : "let through");
+      return {};
+    },
+  };
+  const frameNode = { ...button(3, "Form"), role: { value: "Iframe" } };
+  COMMANDS["DOM.getFrameOwner"] = () => ({ backendNodeId: 3 });
+  COMMANDS["DOM.getBoxModel"] = () => ({
+    model: {
+      width: 100,
+      height: 100,
+      content: [0, 0, 100, 0, 100, 100, 0, 100],
+    },
+  });
+  const pageTree = COMMANDS["Accessibility.getFullAXTree"]({});
+  COMMANDS["Accessibility.getFullAXTree"] = () => ({
+    nodes: [{ ...(pageTree as any).nodes[0], childIds: ["3"] }, frameNode],
+  });
+  inIframe["Accessibility.getFullAXTree"] = () => pageTree;
+  api.sendCommand = async (
+    target: { sessionId?: string },
+    method: string,
+    params: any = {},
+  ) => {
+    seen.push({ method, sessionId: target.sessionId });
+    if (target.sessionId && inIframe[method]) return inIframe[method](params);
+    if (
+      method === "Input.dispatchMouseEvent" &&
+      params.type === "mouseReleased"
+    ) {
+      steps.push("click");
+      sendEvent({ tabId: TAB, sessionId }, "Page.fileChooserOpened", {
+        frameId,
+        mode: "selectSingle",
+        backendNodeId: BOX,
+      });
+      return {};
+    }
+    return pageCommand(target, method, params);
+  };
+  try {
+    sendEvent({ tabId: TAB }, "Target.attachedToTarget", { sessionId });
+    const { cv } = await readRefs();
+    const call = upload(cv);
+    await advance(6_000);
+    box.pick(cvFile);
+    const { value } = await settle(call);
+    assert.equal(value.status, "chosen");
+    assert.deepEqual(value.files, [cvFile]);
+    const held = seen.filter(({ method }) => method.includes("Intercept"));
+    assert.deepEqual(
+      held.map((one) => one.sessionId),
+      [sessionId, sessionId],
+    );
+
+    // The iframe navigates while the window is open: the record goes with its document.
+    const next = upload(cv);
+    await advance(6_000);
+    navigatesDuringCall = true;
+    await assert.rejects(settle(next), { code: "PAGE_CHANGED" });
+  } finally {
+    api.sendCommand = pageCommand;
+    for (const name of Object.keys(COMMANDS)) delete COMMANDS[name];
+    Object.assign(COMMANDS, saved);
+    sendEvent({ tabId: TAB }, "Target.detachedFromTarget", { sessionId });
+  }
 });

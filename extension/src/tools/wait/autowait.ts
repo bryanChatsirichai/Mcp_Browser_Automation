@@ -9,8 +9,8 @@
 //              2. waits for the main frame's data requests the action started, or that start
 //                 within REQUEST_WINDOW_MS after it, to get their answers (cdp/requests.ts)
 //              3. after LOOK_MS, waits for QUIET_MS with no change on the page, counted by
-//                 injected/probe.ts in the extension's isolated world; after typing, for at least
-//                 TYPING_MS in all
+//                 injected/probe.ts in the extension's isolated world, and in the iframe the
+//                 action's ref is in; after typing, for at least TYPING_MS in all
 //              A load or request that starts during step 3 sends it back to waiting.
 // It ends at MAX_WAIT_MS or the call's deadline, and early on a dialog, a detached debugger, a
 // blocked site or a failed probe: auto-wait is best effort, so the action's result always comes
@@ -29,6 +29,7 @@ import { ToolError } from "../../shared/errors.js";
 import { log } from "../../shared/log.js";
 import { loadSettings } from "../../shared/settings.js";
 import { sleep } from "../../shared/sleep.js";
+import { iframeOf } from "../page/refs.js";
 import { currentUrl, groupTabs, tabContext } from "../tabs/tabs.js";
 import { countChanges } from "./wait-for.js";
 
@@ -132,6 +133,7 @@ export async function withAutoWait(
       label,
       kind,
       deadline,
+      typeof args.ref === "string" ? iframeOf(tabId, args.ref) : undefined,
     );
     const result: Record<string, unknown> = { ...data };
     // Added to a note of the action's own, such as file_upload's.
@@ -242,6 +244,7 @@ async function autoWait(
   label: string,
   kind: "action" | "typing",
   deadline: number,
+  frameId: string | undefined,
 ): Promise<Outcome> {
   const started = Date.now();
   const endBy = Math.min(started + MAX_WAIT_MS, deadline - REPLY_MARGIN_MS);
@@ -290,7 +293,7 @@ async function autoWait(
     } else if (Date.now() - started >= LOOK_MS) {
       let count: number;
       try {
-        count = await countChanges(tabId, policy);
+        count = await countChanges(tabId, policy, frameId);
         failures = 0;
       } catch (error) {
         // A page load can destroy the probe's world during the call, and Chrome may report the

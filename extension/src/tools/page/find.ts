@@ -13,12 +13,12 @@ import {
   listEntries,
   quote,
   refOf,
+  siteLabel,
   stateOf,
 } from "./axtree.js";
-import type { TreeEntry } from "./axtree.js";
+import type { IframeInfo, RefFor, TreeEntry } from "./axtree.js";
 
 type AXNode = Protocol.Accessibility.AXNode;
-type RefFor = (backendNodeId: number) => string;
 
 const MAX_SHOWN = 20;
 /** A longer name or sentence is cut to the part around the match. */
@@ -94,7 +94,9 @@ export interface FindResult {
 /**
  * Searches from `root` down for `query`: things to use first, then headings and text, at most
  * MAX_SHOWN in all. `refFor` gives the ref of a DOM node, and is called only for what is shown.
- * `loading` says that the page is still loading, for the note.
+ * `loading` says that the page is still loading, for the note. In each group the page's own matches
+ * come before those in `iframes`. The two are matched apart: a better match in an advert must not
+ * hide a weaker one on the page.
  */
 export function searchTree(
   nodes: AXNode[],
@@ -102,30 +104,45 @@ export function searchTree(
   query: string,
   refFor: RefFor,
   loading: boolean,
+  iframes?: ReadonlyMap<AXNode, IframeInfo>,
 ): FindResult {
   const wanted: Query = {
     words: wordsOf(query).map((word) => word.text),
     raw: query.trim().toLowerCase(),
   };
-  const entries = joinParagraphs(nodes, listEntries(nodes, root));
-  const usable = innermost(
-    bestMatches(
-      entries.filter(({ role }) => INTERACTIVE.has(role)),
-      wanted,
-    ),
-  );
-  const other = withoutRepeats(
-    usable,
-    bestMatches(
-      entries.filter(({ role }) => !INTERACTIVE.has(role)),
-      wanted,
-    ),
-  );
+  const entries = joinParagraphs(nodes, listEntries(nodes, root, iframes));
+  const found = [
+    entries.filter(({ iframe }) => !iframe),
+    entries.filter(({ iframe }) => iframe),
+  ].map((part) => {
+    const usable = innermost(
+      bestMatches(
+        part.filter(({ role }) => INTERACTIVE.has(role)),
+        wanted,
+      ),
+    );
+    const other = withoutRepeats(
+      usable,
+      bestMatches(
+        part.filter(({ role }) => !INTERACTIVE.has(role)),
+        wanted,
+      ),
+    );
+    return { usable, other };
+  });
+  const usable = found.flatMap((part) => part.usable);
+  const other = found.flatMap((part) => part.other);
 
   const shown = [...usable, ...other].slice(0, MAX_SHOWN);
   const lines = linesOf(shown, entries, refFor);
   const total = usable.length + other.length;
-  const frames = entries.filter(({ role }) => role === "Iframe").length;
+  const unread = entries.filter(
+    ({ role, info }) => role === "Iframe" && !info?.content,
+  );
+  const names = unread.map(
+    ({ name, info }) =>
+      info?.site || (name ? quote(name, 60) : "one without a name"),
+  );
   const notes = [
     total === 0 &&
       'No matches. find looks for words, not meaning: try other words for the same thing, such as "log in" for "sign in", or fewer words. If that fails, use read_page or a screenshot.',
@@ -136,10 +153,11 @@ export function searchTree(
       "To see the others, use more specific words, or refId to search inside one element.",
     loading &&
       "The page is still loading: use computer wait_for, then search again.",
-    frames > 0 &&
-      (frames === 1
-        ? "1 embedded frame (iframe) on this page was not searched."
-        : `${frames} embedded frames (iframes) on this page were not searched.`),
+    unread.length > 0 &&
+      (unread.length === 1
+        ? "1 embedded frame (iframe) on this page was not searched"
+        : `${unread.length} embedded frames (iframes) on this page were not searched`) +
+        `: ${names.join(", ")}. read_page says why.`,
   ].filter((note) => note !== false);
   return {
     matches: [
@@ -173,17 +191,20 @@ function section(title: string, total: number, lines: string[]): string {
 function joinParagraphs(nodes: AXNode[], entries: TreeEntry[]): TreeEntry[] {
   const byId = new Map(nodes.map((node) => [node.nodeId, node]));
   const textOf = (node: AXNode): string => {
-    switch (node.role?.value) {
-      case "StaticText":
-        return node.ignored ? "" : String(node.name?.value ?? "");
-      case "LineBreak":
-        return " ";
-      default:
-        return (node.childIds ?? [])
-          .map((id) => byId.get(id))
-          .map((child) => (child ? textOf(child) : ""))
-          .join("");
+    const role = String(node.role?.value ?? "");
+    if (role === "StaticText") {
+      return node.ignored ? "" : String(node.name?.value ?? "");
     }
+    if (role === "LineBreak") {
+      return " ";
+    }
+    const inside = (node.childIds ?? [])
+      .map((id) => byId.get(id))
+      .map((child) => (child ? textOf(child) : ""))
+      .join("");
+    // Chrome gives no space between a field or button and the text next to it. A link can be part
+    // of a word, so it gets none here either.
+    return INTERACTIVE.has(role) && role !== "link" ? ` ${inside} ` : inside;
   };
   const done = new Set<AXNode>();
   return entries.flatMap((entry) => {
@@ -393,14 +414,20 @@ function lineOf(
   entries: TreeEntry[],
   refFor: RefFor,
 ): string {
-  const path = around(entry)
-    .slice(0, MAX_AROUND)
-    .reverse()
-    .map((holder) => {
-      const name = nameOf(holder, entries);
-      const label = name ? ` ${quote(name, 60)}` : "";
-      return `${holder.role}${label}${refOf(holder.node, refFor)} > `;
-    });
+  const { iframe } = entry;
+  const holders = around(entry);
+  // The iframe is shown however deep the match is in it: it says whose content this is.
+  const shown = iframe
+    ? [
+        ...holders.slice(0, holders.indexOf(iframe)).slice(0, MAX_AROUND),
+        iframe,
+      ]
+    : holders.slice(0, MAX_AROUND);
+  const path = shown.reverse().map((holder) => {
+    const name = nameOf(holder, entries);
+    const label = name ? ` ${quote(name, 60)}` : "";
+    return `${holder.role}${label}${refOf(holder.node, refFor)}${siteLabel(holder)} > `;
+  });
   const { node, role, name } = entry;
   const label = name ? ` ${quote(partAround(name, at), MAX_LABEL + 2)}` : "";
   let mark = "";
@@ -418,7 +445,7 @@ function lineOf(
       // The ref goes before the text, which can be long.
       return `${start}paragraph${refOf(node, refFor)}${label}${mark}`;
     default:
-      return `${start}${role}${label}${refOf(node, refFor)}${stateOf(node)}${mark}`;
+      return `${start}${role}${label}${refOf(node, refFor)}${stateOf(node)}${siteLabel(entry)}${mark}`;
   }
 }
 
