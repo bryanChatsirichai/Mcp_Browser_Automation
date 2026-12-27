@@ -39,6 +39,7 @@ On any other element `form_input` returns an error naming the right tool.
 | ✅ `computer`: `wait_for`, and auto-wait            | `wait_for` waits for text; every action that changes the page waits by itself and lists the tabs it opened as `newTabs`. [Auto-wait](How-it-works/auto-wait.md)                          |
 | ✅ `form_input`                                     | See the table above. No visibility check: fields inside a collapsed `<details>` are still set.                                                                                           |
 | ✅ `file_upload`                                    | The user picks the file in Chrome's own window. [How it works](How-it-works/file-upload.md)                                                                                              |
+| ✅ `check_downloads`, `save_page_as_pdf`            | The files the agent's tabs download, and a page as PDF; the user chooses where each goes. [How it works](How-it-works/downloads.md)                                                      |
 | ✅ `javascript_tool`                                | The most security-sensitive tool: the user allows each run by default. [How it runs](How-it-works/javascript-tool.md), [approval](How-it-works/javascript-approval.md)                   |
 | ✅ `handle_dialog`                                  | Answers an alert, confirm, prompt or leave-page dialog. [Dialogs](How-it-works/dialogs.md)                                                                                               |
 | ✅ `read_network_requests`, `read_console_messages` | What DevTools' Network and Console tabs show, with secrets hidden. [Inspect](How-it-works/inspect.md)                                                                                    |
@@ -49,15 +50,14 @@ On any other element `form_input` returns an error naming the right tool.
 
 In the suggested order, which is not agreed yet.
 
-| Tool                                               | Difficulty | Usefulness | Notes                                                                                                                   |
-| -------------------------------------------------- | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------------- |
-| ⬜ `files`: `downloads_list`, `pdf`                | ★★☆☆☆      | Medium     | `chrome.downloads.search` and `Page.printToPDF` ([step 9](../Build-guide/step-09-files.md)).                            |
-| ⬜ `computer`: `zoom`                              | ★★☆☆☆      | Medium     | A sharper screenshot of one area ([step 5](../Build-guide/step-05-screenshots.md#not-built-yet)).                       |
-| ⬜ `files`: `download`                             | ★★★☆☆      | Medium     | Saves a URL with the browser's session. Needs size limits and path safety.                                              |
-| ⬜ `computer`: `left_click_drag`, `scroll_to`      | ★★★★☆      | Low–medium | Sites handle drag-and-drop differently ([step 6](../Build-guide/step-06-mouse-keyboard.md#not-built-yet)).              |
-| ⬜ Network and console tools in cross-site iframes | ★★★☆☆      | Low–medium | Left out of [step 11](../Build-guide/step-11-iframes.md): adverts and trackers would fill the lists.                    |
-| ⬜ `record`                                        | ★★★★★      | Low        | A tab as a WebM video ([step 13](../Build-guide/step-13-record-overlay.md)). Lots of work for a nice-to-have.           |
-| ⬜ `file_upload` from a path the user gives        | ★★★☆☆      | Low        | Left out for now: picking the file covers it ([plan](How-it-works/file-upload.md#8-not-built-the-user-names-the-file)). |
+| Tool                                                        | Difficulty | Usefulness | Notes                                                                                                                   |
+| ----------------------------------------------------------- | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------------- |
+| ⬜ `computer`: `zoom`                                       | ★★☆☆☆      | Medium     | A sharper screenshot of one area ([step 5](../Build-guide/step-05-screenshots.md#not-built-yet)).                       |
+| ⬜ `computer`: `left_click_drag`, `scroll_to`               | ★★★★☆      | Low–medium | Sites handle drag-and-drop differently ([step 6](../Build-guide/step-06-mouse-keyboard.md#not-built-yet)).              |
+| ⬜ Network and console tools in cross-site iframes          | ★★★☆☆      | Low–medium | Left out of [step 11](../Build-guide/step-11-iframes.md): adverts and trackers would fill the lists.                    |
+| ⬜ `record`                                                 | ★★★★★      | Low        | A tab as a WebM video ([step 13](../Build-guide/step-13-record-overlay.md)). Lots of work for a nice-to-have.           |
+| ⬜ Download a file that Chrome would show, such as an image | ★★☆☆☆      | Low        | `navigate` already downloads the others.                                                                                |
+| ⬜ `file_upload` from a path the user gives                 | ★★★☆☆      | Low        | Left out for now: picking the file covers it ([plan](How-it-works/file-upload.md#8-not-built-the-user-names-the-file)). |
 
 ## Open question: tool names
 

@@ -71,7 +71,7 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 - [ ] A tab that redirected to a blocked site is refused on the next call.
 - [ ] Metadata addresses are refused in decimal, hex and IPv4-mapped forms.
 - [ ] Uploads: paths outside the roots, dot-files, dot-folders and symlinks to any of them are refused, alone and inside a batch.
-- [ ] Downloads from before the connection are neither listed nor served.
+- [ ] The user's own downloads are never listed, and a file of the agent's is not saved before the user chooses a place.
 - [ ] A bad entry in the allowed or blocked list is named and nothing is saved.
 
 **Behaviour (steps 5 to 13)**

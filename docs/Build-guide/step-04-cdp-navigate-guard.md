@@ -122,7 +122,7 @@ The last line matters most: the live URL is re-checked on every call, because pa
 
 - `sendCdpCommand` is the only way to issue a CDP command, and it always attaches first.
 - `checkToolCall` runs before every handler.
-- New tools that take a URL (step 9's download) must call `checkUrl` in `checkToolCall`.
+- New tools that take a URL must call `checkUrl` in `checkToolCall`.
 
 ## Not built yet
 
