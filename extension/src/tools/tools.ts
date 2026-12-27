@@ -7,6 +7,7 @@
 //   page/     reading, searching and acting on the page: text, refs, screenshots, JavaScript
 //   input/    mouse and keyboard, and the file window for uploads
 //   inspect/  the page's console messages and network requests
+//   downloads/  the files the agent's tabs download
 //   wait/     auto-wait after an action (runTool), and wait_for
 // The files that make no `chrome` calls (axtree, find, frame, messages, redact, the injected/ folders)
 // are loaded by the tests; keep it that way.
@@ -34,6 +35,7 @@ import { ToolError } from "../shared/errors.js";
 import { log } from "../shared/log.js";
 import type {
   ComputerArgs,
+  CheckDownloadsArgs,
   FileUploadArgs,
   FindArgs,
   FormInputArgs,
@@ -51,6 +53,7 @@ import type {
 import { loadSettings } from "../shared/settings.js";
 import type { Settings } from "../shared/settings.js";
 import { sleep } from "../shared/sleep.js";
+import { listDownloads, newDownloads } from "./downloads/downloads.js";
 import { uploadFile } from "./input/file-upload.js";
 import {
   click,
@@ -112,7 +115,10 @@ export async function runTool(
   const data =
     typeof tabId === "number" ? await raceDialog(tabId, run) : await run();
   log(`[flow] browser -> extension: ${tool} done`);
-  return data;
+  // Not only after a click: a site can take seconds to prepare a file, so a download is mentioned
+  // in the first result after it starts, whichever tool that is.
+  const downloads = await newDownloads();
+  return downloads.length > 0 ? { ...data, newDownloads: downloads } : data;
 }
 
 /** The tools that work without a tabId. Any other must name its tab, or it is refused. */
@@ -120,6 +126,7 @@ const TAB_OPTIONAL: ReadonlySet<ToolName> = new Set<ToolName>([
   "tabs_list",
   "tab_open",
   "navigate",
+  "check_downloads",
 ]);
 
 /**
@@ -372,6 +379,11 @@ const handlers: Record<ToolName, Handler> = {
   async file_upload(args, deadline) {
     const { tabId, ref } = args as unknown as FileUploadArgs;
     return { tabId, ...(await uploadFile(tabId, ref, deadline)) };
+  },
+
+  async check_downloads(args, deadline) {
+    const { wait } = args as CheckDownloadsArgs;
+    return listDownloads(wait ?? false, deadline);
   },
 
   async javascript_tool(args) {

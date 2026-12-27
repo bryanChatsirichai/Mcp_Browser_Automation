@@ -242,7 +242,7 @@ async function findUploadBox(
   });
   try {
     if (target !== tabId) {
-      await sendCdpCommand(target, "Page.enable"); // cdp.ts enables it for the tab only
+      await sendCdpCommand(target, "Page.enable"); // cdp.ts sends it too, but does not wait for the reply
     }
     await sendCdpCommand(target, "Page.setInterceptFileChooserDialog", {
       enabled: true,
@@ -280,7 +280,7 @@ async function findUploadBox(
  * Brings the tab and its window in front of the user; returns whether the page is now visible.
  * For a hidden page Chrome opens no file window and tells the page that the user cancelled.
  */
-async function bringToFront(
+export async function bringToFront(
   tabId: number,
   policy: SitePolicy,
 ): Promise<boolean> {

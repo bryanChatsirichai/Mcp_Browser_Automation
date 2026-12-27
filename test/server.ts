@@ -7,6 +7,8 @@
 //   /api/login                  answers a fake login token, for the secret-hiding checks
 //   /api/long?chars=25000       answers JSON text that long (at most 100,000 characters)
 //   /api/authors?shipping=fast  answers its parameters back
+//   /download?name=report.csv   a file to save, 20 bytes; also by POST. wait=5 answers after 5 s,
+//                               seconds=20 sends it over 20 s, cut=1 breaks off halfway
 //
 // Listens on 127.0.0.1 only, so no other machine can reach it.
 
@@ -14,6 +16,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { ServerResponse } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const PORT = Number(process.env.PORT ?? 8123);
 const PAGES = join(import.meta.dirname, "pages");
@@ -37,6 +40,10 @@ createServer(async (request, response) => {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ waited: ms }));
     }, ms);
+    return;
+  }
+  if (url.pathname === "/download") {
+    await sendFile(response, url.searchParams);
     return;
   }
   if (url.pathname.startsWith("/api/")) {
@@ -83,5 +90,35 @@ function answer(response: ServerResponse, url: URL): void {
     json(200, Object.fromEntries(url.searchParams));
   } else {
     json(404, { error: "no such endpoint" });
+  }
+}
+
+/** A download, all at once or in one piece a second. Limited like /api/slow. */
+async function sendFile(
+  response: ServerResponse,
+  params: URLSearchParams,
+): Promise<void> {
+  const seconds = (name: string) =>
+    Math.min(Number(params.get(name)) || 0, MAX_DELAY_MS / 1000);
+  const pieces = Math.max(1, Math.floor(seconds("seconds")));
+  const piece = "name,total\nTea,1200\n";
+  await sleep(seconds("wait") * 1000);
+  const name = (params.get("name") ?? "report.csv").replace(/[^\w .-]/g, "_");
+  response.writeHead(200, {
+    "content-type": "application/octet-stream",
+    "content-disposition": `attachment; filename="${name}"`,
+    "content-length": piece.length * pieces * (params.has("cut") ? 2 : 1),
+  });
+  for (let i = 0; i < pieces; i++) {
+    response.write(piece);
+    if (pieces > 1) {
+      await sleep(1000);
+    }
+  }
+  if (params.has("cut")) {
+    await sleep(500); // else Chrome shows an error page instead of starting the download
+    response.destroy();
+  } else {
+    response.end();
   }
 }

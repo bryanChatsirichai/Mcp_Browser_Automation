@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Downloads test: Your receipt</title>
+    <style>
+      body {
+        font: 16px/1.5 system-ui;
+        max-width: 46rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      li {
+        margin: 0.4rem 0;
+      }
+      iframe {
+        width: 100%;
+        height: 4rem;
+      }
+      form {
+        display: inline;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Downloads</h1>
+    <p>
+      Needs <code>node test/server.ts</code>. What each one should do is in
+      docs/Status/How-it-works/downloads.md.
+    </p>
+    <ol>
+      <li><a href="/download?name=report.csv">Normal link</a></li>
+      <li>
+        <button id="export">Export button</button> (its link is gone at once)
+      </li>
+      <li>
+        <a href="/download?name=new-tab.csv" target="_blank">New tab link</a>
+      </li>
+      <li>
+        <a href="test_downloads_start.html" target="_blank">Thank-you page</a>
+        (a new tab that starts the download itself)
+      </li>
+      <li>
+        <form method="post" action="/download?name=invoice.csv">
+          <button>Create invoice</button>
+        </form>
+        (a form)
+      </li>
+      <li>
+        <a href="/download?name=slow.csv&amp;seconds=20">Slow file</a> (20 s)
+      </li>
+      <li>
+        <a href="/download?name=late.csv&amp;wait=8">Late file</a> (starts after
+        8 s)
+      </li>
+      <li><a href="/download?name=broken.csv&amp;cut=1">Broken file</a></li>
+      <li><a href="/download?name=tool.exe">Risky file</a> (not a program)</li>
+      <li><button id="three">Three files at once</button></li>
+    </ol>
+    <h2>In an iframe of another site</h2>
+    <iframe title="other site"></iframe>
+    <script>
+      const save = (href, name) => {
+        const link = document.createElement("a");
+        link.href = href;
+        link.download = name;
+        link.click();
+      };
+      document.getElementById("export").onclick = () => {
+        const url = URL.createObjectURL(new Blob(["name,total\nTea,1200\n"]));
+        save(url, "export.csv");
+        URL.revokeObjectURL(url);
+      };
+      document.getElementById("three").onclick = () => {
+        for (const i of [1, 2, 3]) {
+          setTimeout(() => save(`/download?name=part-${i}.csv`, ""), i * 300);
+        }
+      };
+      // localhost and 127.0.0.1 are two sites to Chrome.
+      const other =
+        location.hostname === "localhost" ? "127.0.0.1" : "localhost";
+      document.querySelector("iframe").src =
+        `http://${other}:${location.port}/test_downloads_frame.html`;
+    </script>
+  </body>
+</html>

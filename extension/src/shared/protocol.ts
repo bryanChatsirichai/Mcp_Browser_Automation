@@ -24,7 +24,8 @@ export type ToolName =
   | "javascript_tool"
   | "handle_dialog"
   | "read_console_messages"
-  | "read_network_requests";
+  | "read_network_requests"
+  | "check_downloads";
 
 export interface Hello {
   type: "hello";
@@ -207,6 +208,11 @@ export interface ReadNetworkRequestsArgs {
   requestId?: number;
   /** With requestId: the reply character to start from, the nextOffset of the previous call. */
   offset?: number;
+}
+
+export interface CheckDownloadsArgs {
+  /** Wait up to 45 s for the downloads to end. */
+  wait?: boolean;
 }
 
 /**

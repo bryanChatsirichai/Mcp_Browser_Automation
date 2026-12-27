@@ -60,6 +60,11 @@ export const JAVASCRIPT_SUMMARY: Record<JavaScriptMode, string> = {
   allow: "always allowed",
 };
 
+/** The "Save as" setting as shown on the collapsed "Downloads" row. */
+export function downloadsSummary(askWhereToSave: boolean): string {
+  return askWhereToSave ? "asks where to save" : "saved without asking";
+}
+
 /** The command that registers the relay's /mcp endpoint with Claude Code, for every project. */
 export function claudeCodeCommand(savedUrl: string): string {
   const base = savedUrl.replace(/\/+$/, "");

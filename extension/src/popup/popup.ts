@@ -6,7 +6,7 @@
 //
 // Flow: start → load settings, status and relay command → render
 //   button click / tab window change → saveSettings → background.ts reconnects
-//   site list / file:// / JavaScript change → saveSettings (no reconnect; read on every tool call)
+//   site list / file:// / JavaScript / downloads change → saveSettings (no reconnect; read on every tool call)
 //   storage change (onStorageChanged) → render
 
 import { parseSites } from "../policy/policy.js";
@@ -24,6 +24,7 @@ import type {
 } from "../shared/settings.js";
 import {
   claudeCodeCommand,
+  downloadsSummary,
   JAVASCRIPT_SUMMARY,
   siteAccessSummary,
   STATUS_COPY,
@@ -72,6 +73,13 @@ const javascriptSummary = document.querySelector<HTMLSpanElement>(
 const javascriptWarning = document.querySelector<HTMLParagraphElement>(
   "#javascript-warning",
 )!;
+const askWhereToSaveInputs = [
+  ...document.querySelectorAll<HTMLInputElement>(
+    'input[name="askWhereToSave"]',
+  ),
+];
+const downloadsSummaryText =
+  document.querySelector<HTMLSpanElement>("#downloads-summary")!;
 
 /** The settings as last saved; the URL field may hold an unsaved draft. */
 let savedSettings: Settings;
@@ -97,6 +105,13 @@ allowFileUrlsInput.addEventListener(
 // Neither does the JavaScript setting, for the same reason.
 for (const input of javascriptInputs) {
   input.addEventListener("change", () => onJavaScriptModeChange(input));
+}
+// Nor the downloads setting: it is read when a download starts.
+for (const input of askWhereToSaveInputs) {
+  input.addEventListener(
+    "change",
+    () => void saveChange({ askWhereToSave: input.value === "ask" }),
+  );
 }
 connectButton.addEventListener("click", () => void onConnectClick());
 urlInput.addEventListener("input", render);
@@ -159,6 +174,12 @@ function render(): void {
   javascriptSummary.textContent =
     JAVASCRIPT_SUMMARY[savedSettings.javascriptMode];
   javascriptWarning.hidden = savedSettings.javascriptMode !== "allow";
+  for (const input of askWhereToSaveInputs) {
+    input.checked = (input.value === "ask") === savedSettings.askWhereToSave;
+  }
+  downloadsSummaryText.textContent = downloadsSummary(
+    savedSettings.askWhereToSave,
+  );
   // Re-checked on every render: the user may enable incognito access while the popup is open.
   void chrome.extension.isAllowedIncognitoAccess().then((allowed) => {
     incognitoWarning.hidden =

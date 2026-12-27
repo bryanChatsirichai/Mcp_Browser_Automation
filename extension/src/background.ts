@@ -1,7 +1,7 @@
 // Service worker entry point (manifest.json "background"). Chrome runs this file when the browser
 // starts, when the extension is loaded or reloaded, and again whenever one of the events below
-// wakes a worker it had stopped. It only wires those events to connection/connection.ts and
-// approval/window.ts.
+// wakes a worker it had stopped. It only wires those events to connection/connection.ts,
+// approval/window.ts and tools/downloads/downloads.ts.
 //
 // Files, in the order one tool call passes through them:
 //   connection/connection.ts  the WebSocket to the relay: connect, hello/ready, ping, retry
@@ -12,6 +12,7 @@
 //   tools/page/               reading a page's content
 //   tools/wait/               waiting for the page after an action, and wait_for
 //   tools/input/input.ts      mouse and keyboard input
+//   tools/downloads/          the agent's downloads, and "Save as"
 //   policy/policy.ts          which URLs the agent may use (checked before every tool)
 //   cdp/cdp.ts                the DevTools Protocol link to each tab (chrome.debugger)
 // Logs: chrome://extensions › Browser Bridge › Inspect views: service worker. Lines about a call
@@ -28,6 +29,10 @@ import {
 } from "./connection/connection.js";
 import { connectionChanged } from "./shared/settings.js";
 import type { Settings } from "./shared/settings.js";
+import {
+  forgetDownloads,
+  onDeterminingFilename,
+} from "./tools/downloads/downloads.js";
 
 const RECONNECT_ALARM = "reconnect";
 
@@ -44,6 +49,7 @@ function main(): void {
   // The approval window: its page fetches the request and sends the answer; closing it refuses.
   chrome.runtime.onMessage.addListener(onApprovalMessage);
   chrome.windows.onRemoved.addListener(onApprovalWindowRemoved);
+  chrome.downloads.onDeterminingFilename.addListener(onDeterminingFilename);
   // The alarm wakes a worker that Chrome stopped and retries a lost connection.
   chrome.alarms.onAlarm.addListener(onAlarm);
   void ensureReconnectAlarm();
@@ -69,6 +75,7 @@ function onStorageChanged(
     // Disconnecting releases every tab, so Chrome's "started debugging this browser" bar goes away.
     if (!after?.enabled) {
       void detachCdpFromAllTabs();
+      void forgetDownloads();
     }
   }
 }

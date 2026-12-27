@@ -36,7 +36,7 @@ Object.assign(globalThis, {
 // Loaded after the stand-in: cdp.ts registers its listeners on `chrome` as it loads.
 const { runTool } = await import("../extension/dist/tools/tools.js");
 
-const WITHOUT_TAB = ["tabs_list", "tab_open", "navigate"];
+const WITHOUT_TAB = ["tabs_list", "tab_open", "navigate", "check_downloads"];
 const refusal = { code: "BAD_ARGS", message: /needs tabId/ };
 const call = (tool: string, args: object) =>
   runTool(tool, { url: "https://example.com/", ...args }, Date.now() + 30_000);
