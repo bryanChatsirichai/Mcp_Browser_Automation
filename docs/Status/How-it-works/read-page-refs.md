@@ -2,9 +2,9 @@
 
 `read_page` lists the elements of a page, each with a ref such as `ref_4`; [`find`](find.md) gives the same refs, for only what matches a few words. Other tools take that ref to act on the element: `computer` (clicks, hover, scroll), `form_input` and `file_upload`.
 
-Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`openTree`, `readPage`, `withRef`, `refPoint`, `setFormValue`) and [axtree.ts](../../../extension/src/tools/page/axtree.ts) (`listEntries`, `printTree`). Tests: `axtree`, `form`.
+Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`openTree`, `readPage`, `withRef`, `refPoint`, `setFormValue`) and [axtree.ts](../../../extension/src/tools/page/axtree.ts) (`listEntries`, `printTree`), with [iframes.ts](../../../extension/src/tools/page/iframes.ts) for what is in iframes. Tests: `axtree`, `form`, `iframes`.
 
-**Status:** built, checked in Chrome on 2026-11-30 and 2026-12-01.
+**Status:** built, checked in Chrome on 2026-11-30 and 2026-12-01, and inside iframes on 2026-12-27.
 
 ## The idea in four lines
 
@@ -46,12 +46,15 @@ Viewport: 1280x720
 ```js
 refsByTab[12] = {
   loaderId: "A", // which page this notebook belongs to
-  backendNodeIdByRef: { ref_5: 42 }, // ref -> element   (used by tools that take a ref)
-  refByBackendNodeId: { 42: "ref_5" }, // element -> ref   (used to give an element its old ref again)
+  // ref -> element, and the document it is in: the page or an iframe
+  targetByRef: { ref_5: { backendNodeId: 42, frameId: "F1", loaderId: "A" } },
+  // element -> ref, to give an element its old ref again
+  refByElement: { "F1:42": "ref_5" },
 };
 ```
 
 - **One notebook per tab, for the current page only.** After the tab loads a new page, the next `read_page` or `find` replaces it.
+- **The iframe is part of the key,** because an iframe from another site has element ids of its own, which can be the same numbers as the page's.
 - **Memory only.** If Chrome stops the extension's worker, the notebooks are lost and every ref returns `STALE_REF`.
 - **The counter is shared by all tabs and never restarts,** so an old ref can never match an element on another page.
 
@@ -66,21 +69,31 @@ refsByTab[12] = {
 3. **Print an element** if it has a name, is interactive, or groups others (form, list, table, dialog, …): `role "name" [ref] states`.
 4. **Stop** below `depth` levels (default 15).
 
-`filter: "interactive"` prints only controls, without indentation. `refId` starts from that element. Output over `maxChars` (default 50,000) is cut at a line, with a note.
+`filter: "interactive"` prints only controls and the lines of iframes, without indentation except inside an iframe. `refId` starts from that element. Output over `maxChars` (default 50,000) is cut at a line, with a note.
 
 **Give refs.** An element that already has a ref keeps it, so the same element has the same ref across calls. Otherwise it gets the next number.
+
+**Iframes.** What is in an iframe is printed under its line, which names its site, as a tree of its own: with its own `depth`, and at most 10,000 characters unless `refId` is in it. One that was not read says why. A ref also remembers the iframe it is in.
+
+```text
+Iframe "Payment" [ref_8] site=pay.com
+ textbox "Card number" [ref_9]
+Iframe "Advert" [ref_10] site=ads.com (not read: blocked by the site policy, do not use)
+```
 
 ## 4. Using a ref: the checks
 
 They run in order, and the first failure stops the call.
 
-| #   | Check                                                    | Fails when                                     | Error         |
-| --- | -------------------------------------------------------- | ---------------------------------------------- | ------------- |
-| 1   | The ref is in the notebook                               | Never given, or notebook lost (worker restart) | `STALE_REF`   |
-| 2   | `Page.getFrameTree`: the same `loaderId`                 | The page navigated or reloaded                 | `STALE_REF`   |
-| 3   | `DOM.resolveNode`                                        | Element removed and freed from memory          | `STALE_REF`   |
-| 4   | `this.isConnected`                                       | Element removed but still in memory            | `STALE_REF`   |
-| 5   | `DOM.scrollIntoViewIfNeeded`, then `DOM.getContentQuads` | No box on screen (hidden, closed menu)         | `NOT_VISIBLE` |
+| #   | Check                                                    | Fails when                                           | Error         |
+| --- | -------------------------------------------------------- | ---------------------------------------------------- | ------------- |
+| 1   | The ref is in the notebook                               | Never given, or notebook lost (worker restart)       | `STALE_REF`   |
+| 2   | `Page.getFrameTree`: the same `loaderId`                 | The page, or the ref's iframe, navigated or reloaded | `STALE_REF`   |
+| 3   | `DOM.resolveNode`                                        | Element removed and freed from memory                | `STALE_REF`   |
+| 4   | `this.isConnected`                                       | Element removed but still in memory                  | `STALE_REF`   |
+| 5   | `DOM.scrollIntoViewIfNeeded`, then `DOM.getContentQuads` | No box on screen (hidden, closed menu)               | `NOT_VISIBLE` |
+
+For an element in an iframe, check 2 also refuses one whose site the policy now blocks, with `BLOCKED`, and check 5 fails when the iframe itself is hidden.
 
 `withRef` runs checks 1 to 4, for every tool that takes a ref. `refPoint` adds check 5 and returns the centre of the box, for `computer`. `form_input` skips check 5, so its field does not need to be visible.
 
@@ -105,6 +118,7 @@ Errors: `WRONG_ELEMENT` (also for a disabled or read-only field), `NO_OPTION` (l
 | Change                                                   | Effect on refs                                                                                             |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Navigation or reload                                     | All old refs fail at check 2. The next `read_page` starts a new notebook.                                  |
+| An iframe navigates or reloads                           | Its refs fail at check 2; those of the page and of other iframes still work.                               |
 | Single-page app update                                   | Elements still on the page keep their refs; removed ones fail at check 3 or 4.                             |
 | Scrolling                                                | None. Acting on a ref scrolls to it first.                                                                 |
 | Infinite scroll adds elements                            | They appear after the next `read_page`, with the next numbers wherever they sit. Old elements keep theirs. |
@@ -112,9 +126,8 @@ Errors: `WRONG_ELEMENT` (also for a disabled or read-only field), `NO_OPTION` (l
 
 ## 7. Limits
 
-- **Embedded frames (iframes) are not listed.**
 - **Off-screen `content-visibility: auto` content is missing** until it is scrolled near the screen: Chrome leaves it out of the tree.
 - **With `filter: "interactive"`, a date input shows only its day, month and year parts.** Its own ref needs `filter: "all"`.
 - **Password fields show dots, one per character.** Chrome masks the value itself, so the password never reaches the agent, but its length does.
 
-The last three were seen in Chrome; the masking and the missing content in headless Chrome 159 on 2026-12-25.
+All three were seen in Chrome; the masking and the missing content in headless Chrome 159 on 2026-12-25.

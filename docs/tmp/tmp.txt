@@ -1,13 +1,14 @@
-WHERE I LEFT OFF  (2026-12-26)
+WHERE I LEFT OFF  (2026-12-27)
 ==============================
 Branch: main. Nothing in progress.
 15 tools are built, and GitHub runs the checks on every pull request.
 
 LAST MERGED
-  #14  find: the agent searches a page for a few words (docs/Status/How-it-works/find.md);
-       all documents checked against the code and shortened
+  Iframes (version 0.1.5): the reading tools, clicks, typing, form_input, wait_for and file_upload
+       work inside them, also those of other sites. Blocked sites are not read or clicked. How and
+       why: build guide step 11. Also a fix in find, for words next to a field or a button
+  #14  find: the agent searches a page for a few words (docs/Status/How-it-works/find.md)
   #13  the relay tested as a whole, and the GitHub checks
-  #12  typing stops when its call runs out of time
 
 
 TO DO NEXT
@@ -19,13 +20,11 @@ TO DO NEXT
 4  Build the next tool
 
 NEXT TOOLS  (suggested order, not agreed yet; details in docs/Status/tool-roadmap.md)
-1  Iframes              read_page, find, get_page_text and wait_for cannot see inside them.
-                        Same-site first, then cross-site. Plan and what was tried: build guide step 11
-                        DECIDE FIRST: skip frames whose address the site policy blocks? (I would)
-2  downloads_list, pdf  Need the new "downloads" permission.
+1  downloads_list, pdf  Need the new "downloads" permission.
                         DECIDE FIRST: return a local file path (I would), or a URL as step 9 plans?
-3  zoom                 A sharper screenshot of one area
-Later: files download, left_click_drag, scroll_to, record, the access token (step 12)
+2  zoom                 A sharper screenshot of one area
+Later: files download, left_click_drag, scroll_to, record, the access token (step 12), the network
+       and console tools in iframes of other sites
 Left out for now: file_upload from a file location I type in the chat
 
 
@@ -51,12 +50,13 @@ Errors and time
   B5  A call that times out can still finish while the next one runs (typing and keys do stop)
   B7  Two errors in tabs.ts reach the model as plain ERROR, with no specific code
 Wording
-  B4  Long tool descriptions: computer 3,200 characters, javascript_tool 1,700
+  B4  Long tool descriptions: computer 3,500 characters, javascript_tool 1,700
 
 
 NOT CHECKED YET
 ===============
-- find: its last small fixes, in my own Chrome
+- Iframes: one from a blocked site, in my own Chrome (passed in a separate one), and one from a
+  slow server (unit-tested only)
 - javascript_tool's approval window and the popup, since the code cleanup (need a person)
 - A pop-up already open before the extension attached, or when its worker restarts
 - That Runtime is off after each console read (needs the extension's own console)
@@ -73,4 +73,5 @@ HOW TO RUN
 2  npm run relay
 3  /mcp in Claude Code and reconnect, or it keeps the old tool list. A new chat can need it too
 4  Test pages: node test/server.ts, then http://127.0.0.1:8123/test_find.html
-   (or another file in test/pages)
+   (or another file in test/pages). Keep 127.0.0.1 for test_iframe.html: its iframe from another
+   site comes from localhost

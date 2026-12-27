@@ -4,7 +4,7 @@
 
 Code: [file-upload.ts](../../../extension/src/tools/input/file-upload.ts) and its page scripts in [injected/file-pick.ts](../../../extension/src/tools/input/injected/file-pick.ts). Tests: [file-upload.test.ts](../../../test/file-upload.test.ts). Test page: "File uploads" on [test_form.html](../../../test/pages/test_form.html).
 
-**Status:** built, checked in Chrome on 2026-12-25 ([results](#7-checks)). Not yet used on a real site.
+**Status:** built, checked in Chrome on 2026-12-25, and inside iframes on 2026-12-27 ([results](#7-checks)). Not yet used on a real site.
 
 ## The idea in four lines
 
@@ -66,6 +66,7 @@ runTool ─► checkToolCall          tab group, site policy, open dialog (as fo
 - **Why `showPicker()`.** It opens the window without a second click, which could run the site's own code twice.
 - **The record of the open window is on the page,** in the extension's isolated world, where the page cannot see or change it. So it survives when Chrome stops the extension's worker during a long wait. It is written before the page's own handler runs, because many pages empty the box at once.
 - **After the pick,** the call goes through [auto-wait](auto-wait.md) like other actions. If the page answers with an alert such as "File too large", the call returns that [dialog](dialogs.md), and the next `file_upload` call returns the pick.
+- **An upload button in an iframe** works the same way; the box and the record are then the iframe's.
 
 ## 4. Security and privacy
 
@@ -79,7 +80,6 @@ runTool ─► checkToolCall          tab group, site policy, open dialog (as fo
 Not supported:
 
 - areas where a file can only be dragged in;
-- an upload button inside another site's embedded form (iframe). With the tab in front, its file window opens anyway although the tool reports `NO_FILE_WINDOW`; the message says that such a window is the user's to answer;
 - the newer file window some web apps use (`showOpenFilePicker`);
 - a step in `browser_batch`, which would stand still until the user answers.
 
@@ -119,6 +119,8 @@ On [test_form.html](../../../test/pages/test_form.html), 2026-12-25, Chrome 159 
 | The page keeps no reference to the box, and memory is cleaned up               | The file is still returned                                           |
 
 **By a person, in their own Chrome, with the calls sent to the relay by script:** one file and four files, picked in seconds; a pick after 45 s, during the second wait; three files picked after 90 s, returned at once by the next call; Cancel; and the refusals. The page listed the same names and sizes.
+
+**In iframes,** on [test_iframe.html](../../../test/pages/test_iframe.html), 2026-12-27: by script in a same-site, an other-site and a nested iframe, and by a person in an other-site one. The file reached the iframe each time.
 
 **Still to check:** the agent choosing `file_upload` by itself, a real site, an incognito window, "Allow access to file URLs" turned off, macOS and Linux, and a box that takes a whole folder.
 

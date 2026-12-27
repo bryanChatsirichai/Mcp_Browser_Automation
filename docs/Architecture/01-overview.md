@@ -83,11 +83,13 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/tools/tabs/tabs.ts        the "MCP Browser" tab group, navigation, history
   src/tools/page/text.ts        get_page_text: the page's readable text
   src/tools/page/refs.ts        read_page and find: the tree and its refs; clicks and form_input by ref
+  src/tools/page/iframes.ts     the page's iframes: which may be read, and where they are
   src/tools/page/axtree.ts      prints the accessibility tree as text (pure)
   src/tools/page/find.ts        searches the accessibility tree for a few words (pure)
   src/tools/page/screenshot.ts  screenshots, in the frame the model clicks in
   src/tools/page/javascript.ts  javascript_tool: runs the model's code in the page
-  src/tools/page/injected/      form.ts: form_input's code that runs inside the page (pure)
+  src/tools/page/injected/      form.ts: form_input's code that runs inside the page; mouse.ts: tells
+                                when the mouse has reached an iframe (pure)
   src/tools/wait/autowait.ts    auto-wait: an action that changes the page waits for it
   src/tools/wait/wait-for.ts    wait_for: waits for text to appear or disappear
   src/tools/wait/world.ts       the extension's isolated world, for its own page scripts

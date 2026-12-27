@@ -85,7 +85,7 @@ A reply longer than one call comes in parts, as `get_page_text` does: the result
 
 - **Replies of a page the tab has left:** the request stays in the list, with its status and headers; the reply is gone.
 - **Requests made before the extension attached:** for example the first load of a tab a click opened, attached at its first tool call.
-- **Requests from cross-site iframes and workers:** they need build step 11.
+- **Requests from cross-site iframes and workers:** a later task ([roadmap](../tool-roadmap.md#planned)).
 
 ### Checks
 
@@ -148,7 +148,7 @@ Checked in Chromium 158 (2026-12-12): turning `Runtime` on later delivered earli
 
 - **Messages of a page the tab has left:** Chrome clears them on navigation. The request list keeps that page's requests.
 - **Contents of logged objects:** `console.log({ id: 5 })` shows as `Object`. Text, numbers and errors with their stack come through in full.
-- **Messages from cross-site iframes and workers:** they need build step 11.
+- **Messages from cross-site iframes and workers:** a later task ([roadmap](../tool-roadmap.md#planned)).
 
 ### Checks
 
