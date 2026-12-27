@@ -43,7 +43,7 @@ Refs live in worker memory and are lost when the worker restarts; the `STALE_REF
 - **State**: ` value="…"`, ` href="…"`, ` level=2`, ` expanded` or ` collapsed`, ` checked=mixed`, and ` checked`, ` pressed`, ` selected`, ` disabled`, ` required`, ` focused` when true.
 - Names and values are cut to 120 characters, text and URLs to 300, and quoted with `JSON.stringify`.
 - `filter: "interactive"` prints only controls, without indentation.
-- Output past `maxChars` is cut at a line boundary, with a note suggesting `refId` or a smaller `depth`.
+- Output past `maxChars` is cut at a line boundary, with a note on how to see the rest.
 
 **7.4 `read_page`.** Arguments: `tabId`; optional `filter` (`all` or `interactive`), `depth` (1–50, default 15), `refId` (print only that element's subtree; unknown or stale → `STALE_REF`), `maxChars` (at least 1,000, default 50,000). Mint refs only for printed nodes. End the output with `Viewport: <width>x<height>`.
 
@@ -91,7 +91,8 @@ The four clicks, `hover` and `scroll` now take **exactly one** of `coordinate` o
 - Any tool that targets an element takes a `ref` and goes through `withRef`.
 - Step 11 adds frames: write the walk so it can run again for another frame.
 
+`find`, added later, searches the same tree for a few words: [find.md](../Status/How-it-works/find.md).
+
 ## Not built yet
 
-- **`find(tabId, query)`: keyword search, no model.** Parse the query into subject words, container words (after "in", "inside", "within", "under") and quoted phrases, dropping stopwords and folding plurals. Score each printed entry against its role, name, state and a context string (its ancestors' roles and names): a word naming the entry's kind, a whole-word or substring match, a container match in the context, a quoted phrase, a bonus for interactive roles. Keep entries within 70 % of the best score, at most 20, as `- ref_N: role "name"`. Put parsing and scoring in a pure module with tests.
 - **A `scroll_to` action** that scrolls a ref into view without clicking.

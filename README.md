@@ -46,6 +46,7 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 | `navigate`              | Loads a URL in a group tab, or goes back or forward, and waits for it to finish       |
 | `get_page_text`         | Reads a page's text, preferring the main content                                      |
 | `read_page`             | Lists the page's elements as an accessibility tree, each with a `ref` to act on       |
+| `find`                  | Searches the page for a few words: matching buttons, links, fields and sentences      |
 | `computer`              | Screenshot, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
 | `form_input`            | Sets a select, checkbox, radio, date, time or range field                             |
 | `file_upload`           | Opens Chrome's file window on an upload button and waits while you pick the file      |
@@ -55,7 +56,7 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 | `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings          |
 | `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                |
 
-An action that can change the page also waits until the page has finished reacting. Planned tools, such as find and downloads, are in the [tool roadmap](docs/Status/tool-roadmap.md).
+An action that can change the page also waits until the page has finished reacting. Planned tools, such as downloads, are in the [tool roadmap](docs/Status/tool-roadmap.md).
 
 **Limits:** the agent cannot use a pop-up window, such as "Sign in with Google"; it is told that one opened, and asks you to complete it. Its reading tools do not see inside embedded frames (iframes); screenshots do.
 
@@ -135,7 +136,7 @@ npm run format -- <files>   # format files with Prettier
 
 GitHub runs the same checks on every pull request ([checks.yml](.github/workflows/checks.yml)), on Linux and Windows.
 
-After changing extension code, run `npm run build` and press the reload button on the extension's card in `chrome://extensions`.
+After changing extension code, run `npm run build` and press the reload button on the extension's card in `chrome://extensions`. After changing the relay or a tool's description, restart the relay and reconnect your MCP client (`/mcp` in Claude Code), or it keeps the old tool list.
 
 ## Project layout
 
@@ -147,8 +148,8 @@ relay/                 the MCP server (Node, no build step)
 extension/             the browser extension (TypeScript, compiled to dist/)
   src/connection/      the WebSocket to the relay, one call at a time
   src/tools/           tool handlers; tabs/ (the tab group), page/ (reading,
-                       screenshots, forms, JavaScript), input/ (mouse, keyboard and
-                       the file window), wait/ (waiting for the page
+                       searching, screenshots, forms, JavaScript), input/ (mouse,
+                       keyboard and the file window), wait/ (waiting for the page
                        after actions), inspect/ (console and network)
   src/policy/          the site policy: which URLs are allowed
   src/approval/        the window where you allow or deny a javascript_tool run

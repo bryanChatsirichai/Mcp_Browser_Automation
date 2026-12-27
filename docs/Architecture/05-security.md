@@ -37,7 +37,7 @@ T2 cannot be solved by code alone, so there are two layers: tell the model what 
    page
      |
      v
-   [ extension ]  output caps         text 50,000, tree 50,000, JavaScript 25,000 characters
+   [ extension ]  output caps         text 50,000, tree 50,000, JavaScript 25,000 characters; find 20 matches
      |
      v  WebSocket
    [ relay ]      fence               strip invisible characters, defang the tag, wrap with a random id
@@ -140,7 +140,7 @@ Policy changes apply from the next call, without reconnecting.
 
 ### Output and resource limits
 
-Page text and the accessibility tree are capped at 50,000 characters per call, JavaScript results at 25,000, a network reply at 10,000 per call and a console message at 1,000, tab titles at 100 and URLs at 200. A page cannot force a huge screenshot by overwriting `devicePixelRatio`, because the value is clamped. These protect the model's context and bound how much a single call can extract.
+Page text and, by default, the accessibility tree are capped at 50,000 characters per call, `find` at 20 matches, JavaScript results at 25,000, a network reply at 10,000 per call and a console message at 1,000, tab titles at 100 and URLs at 200. A page cannot force a huge screenshot by overwriting `devicePixelRatio`, because the value is clamped. These protect the model's context and bound how much a single call can extract.
 
 ### Logs
 

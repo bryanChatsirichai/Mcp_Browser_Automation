@@ -4,11 +4,11 @@
 //
 // The handlers call into:
 //   tabs/     the "MCP Browser" tab group: open, close and navigate its tabs
-//   page/     reading and acting on the page: text, refs, screenshots, JavaScript
+//   page/     reading, searching and acting on the page: text, refs, screenshots, JavaScript
 //   input/    mouse and keyboard, and the file window for uploads
 //   inspect/  the page's console messages and network requests
 //   wait/     auto-wait after an action (runTool), and wait_for
-// The files that make no `chrome` calls (axtree, frame, messages, redact, the injected/ folders)
+// The files that make no `chrome` calls (axtree, find, frame, messages, redact, the injected/ folders)
 // are loaded by the tests; keep it that way.
 //
 // Native dialogs (../cdp/dialogs.ts): checkToolCall refuses a tab paused on one, runTool races
@@ -35,6 +35,7 @@ import { log } from "../shared/log.js";
 import type {
   ComputerArgs,
   FileUploadArgs,
+  FindArgs,
   FormInputArgs,
   GetPageTextArgs,
   HandleDialogArgs,
@@ -62,7 +63,7 @@ import {
 import type { CssPoint } from "./input/input.js";
 import { readConsoleMessages, readNetworkRequests } from "./inspect/inspect.js";
 import { runJavaScript } from "./page/javascript.js";
-import { readPage, refPoint, setFormValue } from "./page/refs.js";
+import { findInPage, readPage, refPoint, setFormValue } from "./page/refs.js";
 import { captureViewport } from "./page/screenshot.js";
 import { getPageText } from "./page/text.js";
 import { withAutoWait } from "./wait/autowait.js";
@@ -250,6 +251,17 @@ const handlers: Record<ToolName, Handler> = {
   async read_page(args) {
     const { tabId, ...options } = args as unknown as ReadPageArgs;
     return { tabId, tree: await readPage(tabId, options) };
+  },
+
+  async find(args) {
+    const { tabId, query, refId } = args as unknown as FindArgs;
+    if (!query.trim()) {
+      throw new ToolError(
+        "BAD_ARGS",
+        'find needs query: the words to look for, such as "add to cart".',
+      );
+    }
+    return { tabId, ...(await findInPage(tabId, query, refId)) };
   },
 
   async computer(args, deadline) {

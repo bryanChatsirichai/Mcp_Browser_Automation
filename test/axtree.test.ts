@@ -123,7 +123,7 @@ test("printTree: long output is cut at a line boundary with a note", () => {
   assert.equal(text.split("\n")[0], "navigation [ref_3]");
   assert.match(
     text,
-    /\n\[Cut at 40 of \d+ characters\. Use refId or a smaller depth to see the rest\.\]$/,
+    /\n\[Cut at 40 of \d+ characters\. Use find to get to one thing, or refId or a smaller depth to see the rest\.\]$/,
   );
 });
 

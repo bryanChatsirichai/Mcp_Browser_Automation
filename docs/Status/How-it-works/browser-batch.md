@@ -2,9 +2,9 @@
 
 `browser_batch` runs several tool calls in one call, in order. It follows [step 8 of the build guide](../../Build-guide/step-08-js-forms-batch.md#browser_batch).
 
-Code: `runBatch` and the tool definition in [relay/mcp/batch.ts](../../../relay/mcp/batch.ts), registered in `buildServer` in [relay/mcp/server.ts](../../../relay/mcp/server.ts). Tests: [test/batch.test.ts](../../../test/batch.test.ts).
+Code: `runBatch` and the tool definition in [relay/mcp/batch.ts](../../../relay/mcp/batch.ts), registered in `buildServer` in [relay/mcp/server.ts](../../../relay/mcp/server.ts). Tests: [batch.test.ts](../../../test/batch.test.ts), and [relay.test.ts](../../../test/relay.test.ts) through the whole relay.
 
-**Status:** built, checked on 2026-12-05 against a relay with no browser and in Chrome through Claude Code ([results](#7-checks)).
+**Status:** built, checked in Chrome on 2026-12-05 ([results](#7-checks)).
 
 ## The idea in four lines
 
@@ -120,27 +120,16 @@ The extension's only gain would be one hop per step, which is small next to the 
 
 ## 7. Checks
 
-### Run
+The tests cover the order and labels, prefixed names, images, wrong lists and stopping at the first error. In Chrome, through Claude Code, on 2026-12-05:
 
-| Date       | Check                                                                                                                                                                                           | Result                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 2026-12-05 | `npm test` ([batch.test.ts](../../../test/batch.test.ts)): order and labels, prefixed name, image kept after its step, several problems listed with nothing run, stop at the first failing step | Pass                                                           |
-| 2026-12-05 | Relay with no browser: `tools/list`                                                                                                                                                             | Lists `browser_batch`                                          |
-| 2026-12-05 | Relay with no browser: a step without `tabId` and a `javascript_tool` step                                                                                                                      | Both listed; nothing run                                       |
-| 2026-12-05 | Relay with no browser: a valid two-step batch                                                                                                                                                   | `Step 1` with `NO_EXTENSION`, then "1 of 2 steps were not run" |
-| 2026-12-05 | Relay with no browser: empty `actions`                                                                                                                                                          | Refused by the schema                                          |
-
-### In Chrome, through Claude Code
-
-| Date       | Check                                                                                                                                                                                                      | Result                                                                                                        |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 2026-12-05 | On [test_form.html](../../../test/pages/test_form.html): `left_click` the name box, `type_text`, `form_input` on a checkbox (sent as `mcp__mcp_browser_automation__form_input`), `screenshot` at scale 0.5 | Four labelled results in order and one image; the text was typed and `read_page` shows the checkbox checked   |
-| 2026-12-05 | On [test_ref.html](../../../test/pages/test_ref.html): click "Remove me", click it again, `screenshot`                                                                                                     | Step 1 ran (log: "removed"); step 2 `STALE_REF`; "Stopped at step 2: 1 of 3 steps were not run."              |
-| 2026-12-05 | A batch with a valid click, `javascript_tool`, `screenshot` without `tabId`, `navigate` without `tabId` and an unknown tool                                                                                | Steps 2 to 5 listed; nothing run                                                                              |
-| 2026-12-05 | A click on "Far button" plus `javascript_tool`, then the same click plus `get_page_text`                                                                                                                   | The first was refused and the page log stayed empty; the second logged "far click" and returned the page text |
+| Check                                                                                                                                                                                                      | Result                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| On [test_form.html](../../../test/pages/test_form.html): `left_click` the name box, `type_text`, `form_input` on a checkbox (sent as `mcp__mcp_browser_automation__form_input`), `screenshot` at scale 0.5 | Four labelled results in order and one image; the text was typed and `read_page` shows the checkbox checked |
+| On [test_ref.html](../../../test/pages/test_ref.html): click "Remove me", click it again, `screenshot`                                                                                                     | Step 1 ran; step 2 `STALE_REF`; "Stopped at step 2: 1 of 3 steps were not run."                             |
+| A valid click, `javascript_tool`, `screenshot` without `tabId`, `navigate` without `tabId` and an unknown tool                                                                                             | Steps 2 to 5 listed; nothing run, not even the click                                                        |
 
 ## 8. Limits
 
-- **Steps wait for the page.** Each action that changes the page waits until the page has finished reacting: page loads, data requests and changes ([auto-wait](auto-wait.md)). A step that leaves the page still loading or waiting for data stops the batch, as an error does; for a slower result the description tells the model to add `computer` `wait_for`.
+- **A slow result:** each step waits for the page ([auto-wait](auto-wait.md)), for up to 10 s. For a result that takes longer, the description tells the model to add `computer` `wait_for`.
 - **Other calls can run between steps** if the model sends calls in parallel; each step is its own call to the extension. The description tells the model not to.
 - **The client's own time limit:** a batch is one call to the client. A batch of 120 s came back normally through Claude Code on 2026-12-26; longer is not tried, and some other clients end a call after 60 s. The worst case is 20 slow steps.

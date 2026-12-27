@@ -118,7 +118,8 @@ export const TOOLS: ToolDefinition[] = [
       `List the elements of the page in a tab of ${GROUP} as an accessibility tree, one per line and indented ` +
       'to show nesting, such as: textbox "Email" [ref_4] required. Each element has a ref that stays the same ' +
       "until the page navigates. Elements below the fold are included, but elements added later, for example " +
-      "by scrolling, appear only after calling read_page again. To read the page's text, use get_page_text instead. " +
+      "by scrolling, appear only after calling read_page again. To read the page's text, use get_page_text instead; " +
+      "to get to one thing on a big page, use find. " +
       "Elements inside iframes are not included. Returns { tabId, tree }, where tree ends with the viewport size. " +
       "Fails with STALE_REF when refId is no longer on the page (call read_page without it for fresh refs), BLOCKED, " +
       "CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
@@ -155,6 +156,41 @@ export const TOOLS: ToolDefinition[] = [
         .optional()
         .describe(
           "Longer output is cut at a line, with a note. Defaults to 50,000.",
+        ),
+    }),
+  },
+  {
+    name: "find",
+    description:
+      `Search the page in a tab of ${GROUP} for a few words. Use it to get to one thing on a big page, or to look ` +
+      "something up in the page's text. Returns { tabId, matches, note }: at most 20 matches and the total, buttons, " +
+      "links and fields first, then headings and text. Each match shows what it is in and its ref, for computer, " +
+      'form_input and file_upload, such as: row "Order 102" [ref_30] > button "Cancel" [ref_35]. ' +
+      "It matches words on the page, not meaning. A word for the kind of element may be added, such as " +
+      '"sign in button"; an element of another kind is then marked, such as (not a button). ' +
+      "(loose match) means that the words are there but apart: check it before using it. " +
+      "Finding nothing is not an error: try other words for the same thing, or fewer, before giving up. " +
+      "It looks once; use computer wait_for for something still to appear. Iframes are not searched. " +
+      "Fails with STALE_REF when refId is no longer on the page, BLOCKED, " +
+      "CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
+      "or NOT_IN_GROUP for any tab outside the group. " +
+      BLOCKED,
+    inputSchema: z.object({
+      tabId: z
+        .number()
+        .int()
+        .describe("Id of the tab to search, from availableTabs."),
+      query: z
+        .string()
+        .min(1)
+        .describe(
+          'The words to look for, such as "add to cart" or "sign in button". Capitals and accents do not matter.',
+        ),
+      refId: z
+        .string()
+        .optional()
+        .describe(
+          "A ref from find or read_page, such as ref_30: search only inside that element, for example one row of a table.",
         ),
     }),
   },

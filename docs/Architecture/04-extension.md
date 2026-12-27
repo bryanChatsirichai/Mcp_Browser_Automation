@@ -21,7 +21,8 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
   tab group, navigate   text.ts, refs.ts,      mouse, keyboard        which URLs are allowed
   history               screenshot.ts,         (frame.ts: pixels)
                         javascript.ts          file-upload.ts
-                        (axtree.ts: prints
+                        (axtree.ts, find.ts:
+                        print and search
                         the tree)
                         tools/wait/: auto-wait
                         and wait_for
@@ -156,10 +157,12 @@ form [ref_6]
 - `filter: "interactive"` prints only controls, without indentation.
 - Output past `maxChars` is cut at a line, with a note. The tree ends with the viewport size.
 
+**Search** (`find.ts`: `find`). `searchTree` compares whole words on the same nodes and returns at most 20 matches, with their refs and what they are in. Details: [find.md](../Status/How-it-works/find.md).
+
 **Refs** are handles the model passes back to `computer`, `form_input` and `file_upload`.
 
 ```text
- read_page
+ read_page, find
     |  each element's backendNodeId -> ref_N   (numbers are never reused, across all tabs)
     v
  refsByTab[tabId] = { loaderId, ref <-> backendNodeId }
@@ -219,13 +222,13 @@ Code the page itself must run is written as normal TypeScript functions in an `i
 
 All input goes through CDP `Input.*` events, which pages treat as trusted, unlike events a script dispatches.
 
-| Action     | Events                                                                                                                                                                                                                                                                                |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Click      | `mouseMoved`, then a press and release per click. A double click is two pairs with `clickCount` 1 then 2, as a real mouse reports it; pages fire `dblclick` on the second.                                                                                                            |
-| Hover      | `mouseMoved` only; the pointer stays until the next mouse event                                                                                                                                                                                                                       |
-| Scroll     | One `mouseWheel` of 100 px per tick at the point, so the element under it scrolls, not always the page                                                                                                                                                                                |
-| Type text  | One key press per printable ASCII character, so pages listening for keydown see it; other characters (emoji, accents) are inserted as text. Stops 1 s before the call's time runs out, with a `TIMEOUT` that quotes the last characters typed, so the model can go on in another call |
-| Press keys | Chords such as `ctrl+a`. With ctrl, alt or cmd held, no text is sent, so `ctrl+a` selects instead of typing "a". Zoom chords are refused, since zooming would move every coordinate. Stops in time like typing, saying how many keys were pressed.                                    |
+| Action     | Events                                                                                                                                                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Click      | `mouseMoved`, then a press and release per click. A double click is two pairs with `clickCount` 1 then 2, as a real mouse reports it; pages fire `dblclick` on the second.                                                 |
+| Hover      | `mouseMoved` only; the pointer stays until the next mouse event                                                                                                                                                            |
+| Scroll     | One `mouseWheel` of 100 px per tick at the point, so the element under it scrolls, not always the page                                                                                                                     |
+| Type text  | One key press per printable ASCII character, so pages listening for keydown see it; other characters (emoji, accents) are inserted as text. Stops when the call runs out of time ([timeouts](02-request-flow.md#timeouts)) |
+| Press keys | Chords such as `ctrl+a`. With ctrl, alt or cmd held, no text is sent, so `ctrl+a` selects instead of typing "a". Zoom chords are refused, since zooming would move every coordinate.                                       |
 
 ### File uploads (`file-upload.ts`: `file_upload`)
 

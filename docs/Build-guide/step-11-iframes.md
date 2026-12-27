@@ -1,8 +1,12 @@
 # Step 11: Iframes
 
-**Goal.** `read_page`, refs (clicks, `hover`, `scroll`, `form_input`) and the inspect tools (`read_network_requests`, `read_console_messages`) work inside iframes, including cross-site ones that run in another process.
+**Goal.** `read_page`, `find`, `get_page_text`, `wait_for`, refs (clicks, `hover`, `scroll`, `form_input`) and the inspect tools (`read_network_requests`, `read_console_messages`) work inside iframes, including cross-site ones that run in another process.
 
-**Builds on.** Steps 7 and 10. The most intricate step: do it only when everything before it is solid, and change one layer at a time.
+**Builds on.** Steps 7 and 10. The most intricate step: change one layer at a time. Same-site iframes first: they need no sessions, so 11.1 to 11.3 and 11.8 can wait.
+
+**Decide first:** whether to skip iframes whose URL fails `checkUrl`. An allowed page can embed any site, and without the check `read_page` would read it.
+
+**Tried** on 2026-12-26 in headless Chrome 159, over CDP without the extension: reading, clicking and the frame offset, for one same-site and one cross-site iframe, with `Runtime` off. Not tried: nested iframes and a scrolled page.
 
 ## Background
 
@@ -22,7 +26,7 @@
 ```text
 extension/src/cdp/cdp.ts               + targets with a session id, auto-attach, sessions, frames
 extension/src/tools/page/refs.ts       readPage walks into iframes; refs carry their session; refPoint adds the frame offset
-extension/src/tools/page/axtree.ts     printTree can be called per frame and nested
+extension/src/tools/page/axtree.ts     printTree and listEntries can run per frame, nested
 extension/src/cdp/network-log.ts        request entries keep their session id
 ```
 
@@ -35,15 +39,14 @@ extension/src/cdp/network-log.ts        request entries keep their session id
 **11.3 Track sessions.** Per tab, a map from child session id to parent session id.
 
 - On `Target.attachedToTarget`, arriving on session P with child session C: record C's parent as P, then run the `onAttach` listeners for target (tab, C). That enables the domains in the child and makes **it** auto-attach its own iframes. Ignore failures: the frame may already be gone.
-- On `Target.detachedFromTarget`: delete the session and every frame that belonged to it.
+- On `Target.detachedFromTarget`: delete the session.
 
-**11.4 Track frames.** Per tab, a map from frame id to `{ sessionId, contextId }`.
+**11.4 Find frames.** No event tracking is needed:
 
-- On `Runtime.executionContextCreated`, when the context is the frame's default one: record the frame with the session the event arrived on.
-- On `Runtime.executionContextDestroyed`: delete the entry with that session and context id.
-- On `Runtime.executionContextsCleared`: delete every frame of that session.
+- `Page.getFrameTree` on a session lists that session's frames. A cross-site iframe is missing from its parent's list and is the main frame of its own session.
+- `Page.createIsolatedWorld` with a frame id returns a context id for that frame, as `world.ts` already does for the main frame. Do not use the `Runtime.executionContext…` events: they need `Runtime` on, which sites can detect.
 
-**11.5 Resolve a frame** (`resolveFrame(tabId, frameId?)`): attach, then return the root target for the main frame, or the tab, frame id, session id and context id from the map. An unknown frame id: `NO_FRAME`. Scripts that run in a page (page text, `form_input`) pass the frame's context id to `Runtime.evaluate`.
+**11.5 Resolve a frame** (`resolveFrame(tabId, frameId?)`): attach, then return the root target for the main frame, or the tab, frame id, session id and context id. An unknown frame id: `NO_FRAME`. Scripts that run in a page by themselves (page text, `wait_for`) run in the frame's context; `form_input` needs none, because it runs on an element.
 
 **11.6 Refs carry their session.** Backend node ids are unique only within a session, so:
 
@@ -52,7 +55,7 @@ extension/src/cdp/network-log.ts        request entries keep their session id
 - `withRef` sends `DOM.resolveNode` to that session, and every later call on the element goes to the same session;
 - each frame's document has its own `loaderId`, so check staleness per frame, not only for the main frame.
 
-**11.7 `readPage` walks into iframes.** Make the per-frame walk a function of a frame, a base depth and a nesting level:
+**11.7 `readPage` and `find` walk into iframes.** Make the per-frame walk a function of a frame, a base depth and a nesting level:
 
 1. Fetch the tree with `Accessibility.getFullAXTree` on the frame's session, passing the frame id when there is one.
 2. Mint refs with that frame's session.
@@ -99,7 +102,6 @@ Build a local test page that embeds a same-origin iframe, a cross-origin iframe 
 - **Sending a child's command to the root session** fails with "node not found" or, worse, hits a different node with the same id. Always carry the session with the node id.
 - **Forgetting to recurse the frame offset** makes clicks in nested OOPIFs land off by exactly the outer iframe's offset.
 - **Whether an iframe is out-of-process depends on site isolation**, so two iframes that look alike can take different paths. Test both kinds.
-- **Iframe URLs are not checked against the site policy.** An allowed page can embed any site and `read_page` will read it. Decide whether to skip frames whose URL fails `checkUrl` (step 14 lists this).
 
 ## Carry forward
 

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>find test page</title>
+    <style>
+      body {
+        font: 16px sans-serif;
+        margin: 24px;
+        max-width: 800px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+      }
+      .cards div {
+        border: 1px solid #ccc;
+        padding: 8px;
+      }
+      td {
+        padding: 4px 16px 4px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Cases and expected results: docs/Status/How-it-works/find.md. With ?slow, the page keeps
+         loading for 5 s (needs test/server.ts). -->
+    <nav aria-label="Site">
+      <a href="#home">Home</a>
+      <a href="#login">Log in</a>
+      <a href="#new">Create account</a>
+    </nav>
+    <main>
+      <h1>find test page</h1>
+      <p id="status" role="status">Nothing clicked yet.</p>
+
+      <h2>Search</h2>
+      <input type="search" aria-label="Search products" />
+      <button>Filter</button>
+
+      <h2>Orders</h2>
+      <!-- Without the header row Chrome takes the table for page layout, and its rows get no ref. -->
+      <table aria-label="Orders">
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Item</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="orders"></tbody>
+      </table>
+
+      <h2>Returns</h2>
+      <p>
+        You can <a href="#returns">return an item</a> within <b>30 days</b> of
+        delivery.
+      </p>
+      <button>Return an item</button>
+
+      <h2>Products</h2>
+      <div class="cards" id="cards"></div>
+
+      <h2>Other languages</h2>
+      <button>Jetzt anmelden</button>
+      <button>Iniciar sesión</button>
+      <button>添加到购物车</button>
+      <button>ログインする</button>
+
+      <h2>Payment</h2>
+      <iframe
+        title="Payment"
+        srcdoc="<label>Card number <input></label><button>Pay now</button>"
+      ></iframe>
+    </main>
+    <script>
+      const orders = ["Blue mug", "Green plate", "Red bowl"];
+      document.getElementById("orders").innerHTML = orders
+        .map(
+          (name, i) =>
+            `<tr><td>Order ${101 + i}</td><td>${name}</td><td><button data-for="order ${101 + i}">Cancel</button></td></tr>`,
+        )
+        .join("");
+      document.getElementById("cards").innerHTML = Array.from(
+        { length: 30 },
+        (_, i) =>
+          `<div><span>Product ${i + 1}</span><br /><span>$${i + 5}</span><br /><button data-for="product ${i + 1}">Add to cart</button></div>`,
+      ).join("");
+      document.addEventListener("click", ({ target }) => {
+        const clicked = target.closest("button, a");
+        if (clicked) {
+          document.getElementById("status").textContent =
+            `Clicked ${clicked.textContent} ${clicked.dataset.for ?? ""}`.trim() +
+            ".";
+        }
+      });
+      if (location.search.includes("slow")) {
+        document.body.append(
+          Object.assign(new Image(), { src: "/api/slow?ms=5000" }),
+        );
+      }
+    </script>
+  </body>
+</html>

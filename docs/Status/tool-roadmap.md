@@ -5,7 +5,7 @@ Every tool, built (✅) or planned (⬜). Difficulty (★ an afternoon, ★★�
 ## How a model works on a page
 
 1. `tab_open` a new tab, and `navigate` to the URL.
-2. Find the target: a `computer` `screenshot` (read coordinates off the image), or `read_page` (get a `ref`).
+2. Find the target: a `computer` `screenshot` (read coordinates off the image), `read_page`, or on a big page `find` (get a `ref`).
 3. Act with `computer`: click, type, press keys, scroll, then look again.
 4. `tab_close` when done, unless the user wants the tab kept.
 
@@ -32,6 +32,7 @@ On any other element `form_input` returns an error naming the right tool.
 | ✅ `navigate`                                       | Without `tabId`, uses the group's first tab. `"back"` and `"forward"` need a `tabId`.                                                                                  |
 | ✅ `get_page_text`                                  | 50,000 characters per call; `offset` for the rest.                                                                                                                     |
 | ✅ `read_page`                                      | The accessibility tree, with refs. [How refs work](How-it-works/read-page-refs.md)                                                                                     |
+| ✅ `find`                                           | Up to 20 matches for a few words, with refs; also inside one element. No AI model, so words, not meaning. [How it works](How-it-works/find.md)                         |
 | ✅ `computer`: `screenshot`, `wait`                 | `scale` shrinks the image, but coordinates are always in the full-size frame. `wait` is at most 10 s.                                                                  |
 | ✅ `computer`: clicks, `hover`, `scroll`            | By `coordinate` or `ref`. **Known gap:** `hover` fires `mouseenter`, but CSS `:hover` styles do not show, so CSS-only hover menus stay closed. Not investigated.       |
 | ✅ `computer`: `type_text`, `press_key`             | Page-zoom keys are refused. Left out on purpose: click modifiers and key repeat.                                                                                       |
@@ -47,17 +48,16 @@ On any other element `form_input` returns an error naming the right tool.
 
 In the suggested order, which is not agreed yet.
 
-| Tool                                          | Difficulty | Usefulness | Notes                                                                                                                                            |
-| --------------------------------------------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ⬜ `find`                                     | ★★★★☆      | Medium     | Up to 20 matches with refs, by keyword search ([step 7](../Build-guide/step-07-read-page.md#not-built-yet)). Small pages need only `read_page`.  |
-| ⬜ Iframes                                    | ★★★★★      | High       | `read_page`, `get_page_text`, `wait_for` and refs do not see inside them. Same-site frames first ([step 11](../Build-guide/step-11-iframes.md)). |
-| ⬜ `files`: `downloads_list`, `pdf`           | ★★☆☆☆      | Medium     | `chrome.downloads.search` and `Page.printToPDF` ([step 9](../Build-guide/step-09-files.md)).                                                     |
-| ⬜ `computer`: `zoom`                         | ★★☆☆☆      | Medium     | A sharper screenshot of one area ([step 5](../Build-guide/step-05-screenshots.md#not-built-yet)).                                                |
-| ⬜ `files`: `download`                        | ★★★☆☆      | Medium     | Saves a URL with the browser's session. Needs size limits and path safety.                                                                       |
-| ⬜ `computer`: `left_click_drag`, `scroll_to` | ★★★★☆      | Low–medium | Sites handle drag-and-drop differently ([step 6](../Build-guide/step-06-mouse-keyboard.md#not-built-yet)).                                       |
-| ⬜ `record`                                   | ★★★★★      | Low        | A tab as a WebM video ([step 13](../Build-guide/step-13-record-overlay.md)). Lots of work for a nice-to-have.                                    |
-| ⬜ `file_upload` from a path the user gives   | ★★★☆☆      | Low        | Left out for now: picking the file covers it ([plan](How-it-works/file-upload.md#8-not-built-the-user-names-the-file)).                          |
+| Tool                                          | Difficulty | Usefulness | Notes                                                                                                                                              |
+| --------------------------------------------- | ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ⬜ Iframes                                    | ★★★★★      | High       | `read_page`, `find`, `get_page_text` and `wait_for` do not see inside them. Same-site frames first ([step 11](../Build-guide/step-11-iframes.md)). |
+| ⬜ `files`: `downloads_list`, `pdf`           | ★★☆☆☆      | Medium     | `chrome.downloads.search` and `Page.printToPDF` ([step 9](../Build-guide/step-09-files.md)).                                                       |
+| ⬜ `computer`: `zoom`                         | ★★☆☆☆      | Medium     | A sharper screenshot of one area ([step 5](../Build-guide/step-05-screenshots.md#not-built-yet)).                                                  |
+| ⬜ `files`: `download`                        | ★★★☆☆      | Medium     | Saves a URL with the browser's session. Needs size limits and path safety.                                                                         |
+| ⬜ `computer`: `left_click_drag`, `scroll_to` | ★★★★☆      | Low–medium | Sites handle drag-and-drop differently ([step 6](../Build-guide/step-06-mouse-keyboard.md#not-built-yet)).                                         |
+| ⬜ `record`                                   | ★★★★★      | Low        | A tab as a WebM video ([step 13](../Build-guide/step-13-record-overlay.md)). Lots of work for a nice-to-have.                                      |
+| ⬜ `file_upload` from a path the user gives   | ★★★☆☆      | Low        | Left out for now: picking the file covers it ([plan](How-it-works/file-upload.md#8-not-built-the-user-names-the-file)).                            |
 
 ## Open question: tool names
 
-The tab tools have this project's own short names; Claude in Chrome calls them `tabs_context_mcp`, `tabs_create_mcp` and `tabs_close_mcp`. A model may do better with names it has seen before, though that is unverified. Switching means renaming the three tools and every description that mentions them. `form_input`, `file_upload`, `read_network_requests` and `read_console_messages` already use its names.
+The tab tools have this project's own short names; Claude in Chrome calls them `tabs_context_mcp`, `tabs_create_mcp` and `tabs_close_mcp`. A model may do better with names it has seen before, though that is unverified. Switching means renaming the three tools and every description that mentions them. `find`, `form_input`, `file_upload`, `read_network_requests` and `read_console_messages` already use its names.
