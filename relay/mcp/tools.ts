@@ -237,7 +237,7 @@ export const TOOLS: ToolDefinition[] = [
       "read_page lists the element: it targets the element's centre and scrolls to it first. Use coordinate for " +
       "what read_page does not list, such as a canvas or map. " +
       "Fails with STALE_REF when the ref's element is gone (call read_page for fresh refs), NOT_VISIBLE when it " +
-      "is hidden, TIMEOUT when type_text or press_key runs out of time, saying how far it got so you can go on from there, " +
+      "is hidden, TIMEOUT when a screenshot takes over 10 seconds, or when type_text or press_key runs out of time, saying how far it got so you can go on from there, " +
       "BLOCKED, CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +
       BLOCKED,

@@ -10,6 +10,7 @@
 //   listIframeSessions    the iframes of a tab that Chrome runs in a process of their own; each
 //                         has a CDP session of its own, which commands for it must name
 //   whileDrawing          keeps a tab drawing while a tool works in it, also when nobody can see it
+//   limited               a reply, or an error when it takes too long
 //   tapEvents             passes a tab's events to a listener until removed, for a read that
 //                         collects what Chrome sends while it runs (read_console_messages)
 // It also passes each tab's dialog events to dialogs.ts, and its request events to requests.ts
@@ -289,7 +290,7 @@ function onPicture(tabId: number, sessionId: number): void {
 }
 
 /** `reply`, or an error when it takes longer than `ms`. */
-async function limited<T>(reply: Promise<T>, ms: number): Promise<T> {
+export async function limited<T>(reply: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`no reply in ${ms} ms`)), ms);

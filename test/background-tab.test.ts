@@ -185,3 +185,16 @@ test("each picture is acknowledged, or Chrome stops drawing; one that is not wan
     ["Page.stopScreencast"],
   );
 });
+
+test("a screenshot that Chrome never delivers fails after 10 s instead of holding up the rest", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  screenshotHangs = true;
+  const shot = call("computer", { action: "screenshot" });
+  const failed = assert.rejects(shot, {
+    code: "TIMEOUT",
+    message: /read_page/,
+  });
+  await settle();
+  mock.timers.tick(10_000);
+  await failed;
+});
