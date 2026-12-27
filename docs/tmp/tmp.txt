@@ -1,28 +1,28 @@
 WHERE I LEFT OFF  (2026-12-27)
 ==============================
-Branch: feature/downloads (version 0.1.7), built and tested. Its pull request is open.
-17 tools are built, and GitHub runs the checks on every pull request.
-
-IN THIS BRANCH
-  check_downloads    what the agent downloaded, whether it is finished, and where it is
-  save_page_as_pdf   saves a page as a PDF
-  "Save as"          opens for each of the agent's files, so I choose the folder. To turn it off:
-                     popup > Downloads > Save without asking
-  How and why: docs/Status/How-it-works/downloads.md
+Branch: main. Nothing in progress.
+17 tools are built (version 0.1.7), and GitHub runs the checks on every pull request.
 
 LAST MERGED
+  #16  Downloads (docs/Status/How-it-works/downloads.md)
+         check_downloads    what the agent downloaded, whether it is finished, and where it is
+         save_page_as_pdf   saves a page as a PDF
+         "Save as"          opens for each of the agent's files, so I choose the folder. To turn it
+                            off: popup > Downloads > Save without asking
   #15  Iframes: the tools work inside them; blocked sites are not read or clicked (build guide 11)
   #14  find: the agent searches a page for a few words (docs/Status/How-it-works/find.md)
 
 
 TO DO NEXT
 ==========
-1  Merge the feature/downloads pull request
+1  Switch to main and pull, then follow HOW TO RUN below, so Chrome and the relay use the merged code
 2  Test in a NEW chat that an agent uses the tools by itself:
-   - check_downloads, after "download the report and tell me the total"
+   - check_downloads: "download the report from http://127.0.0.1:8123/test_downloads.html and tell
+     me the total" (it should answer 1200)
    - find with other words: the "register link" on test_find.html says "Create account"
 3  Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
-4  Decide: make the GitHub checks required before merging (main-protection rule on GitHub)
+4  Build the next tool: zoom, unless another one matters more
+5  Decide: make the GitHub checks required before merging (main-protection rule on GitHub)
 
 NEXT TOOLS  (suggested order, not agreed yet; details in docs/Status/tool-roadmap.md)
 1  zoom       A sharper screenshot of one area

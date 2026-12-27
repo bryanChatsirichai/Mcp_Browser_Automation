@@ -31,6 +31,18 @@ Code: [tools/downloads/](../../../extension/src/tools/downloads/) and [cdp/downl
 | `failed`                       | With Chrome's `error`, such as `NETWORK_FAILED`                                                     |
 | `paused`, `deleted`, `unknown` | Paused by the user; no longer where it was saved; removed from Chrome's list                        |
 
+### Why `save_page_as_pdf`, when there are screenshots?
+
+A screenshot lets the **agent** see the page; a PDF is a file the **user** keeps, such as a receipt from a site with no download button. Chrome's own print window is out of the agent's reach.
+
+|           | `computer` `screenshot`              | `save_page_as_pdf`             |
+| --------- | ------------------------------------ | ------------------------------ |
+| Result    | An image, only to the agent          | A file, where the user chooses |
+| Covers    | The visible part                     | The whole page                 |
+| Use it to | Check the page, find a spot to click | Keep or send a copy            |
+
+When the site offers a file itself, the agent clicks that instead.
+
 ## 3. Flow
 
 ```text
