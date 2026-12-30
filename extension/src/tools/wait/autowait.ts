@@ -70,6 +70,7 @@ const WAITS_AFTER: Record<string, "action" | "typing"> = {
   "computer left_click_drag": "action",
   "computer hover": "action",
   "computer scroll": "action",
+  "computer scroll_to": "action",
   "computer type_text": "typing",
   "computer press_key": "typing",
   form_input: "action",

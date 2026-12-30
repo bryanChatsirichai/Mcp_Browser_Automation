@@ -5,6 +5,7 @@
 //   readPage      the accessibility tree with a ref on each element (axtree.ts)
 //   findInPage    the elements and sentences that match a few words, with refs (find.ts)
 //   refPoint      the centre of the element a ref names, scrolled into view, for clicks
+//   scrollToRef   brings the element a ref names into view, without the mouse
 //   setFormValue  sets a select, checkbox, radio, date, time or range field by its ref
 //   iframeOf      which iframe a ref's element is in
 //   withRef       turns a ref back into the live element, or fails with STALE_REF
@@ -26,6 +27,7 @@ import { checkFrame, listFrames, readTree, toPagePoint } from "./iframes.js";
 import type { PageFrame, PageTree } from "./iframes.js";
 import { SET_FORM_VALUE } from "./injected/form.js";
 import { MOUSE_ARRIVED } from "./injected/mouse.js";
+import { SCROLL_TO_ELEMENT } from "./injected/scroll.js";
 
 /** How long to wait for the mouse to reach an element in an iframe before clicking anyway. */
 const MOUSE_LIMIT_MS = 1_500;
@@ -194,10 +196,7 @@ export async function refPoint(tabId: number, ref: string): Promise<CssPoint> {
         });
       } catch {
         // The element, or an iframe around it, has no box.
-        throw new ToolError(
-          "NOT_VISIBLE",
-          `${ref} is on the page but not shown, for example inside a closed menu. Make it visible first.`,
-        );
+        throw notVisible(ref);
       }
     };
     // Fails for an element without a box too, which centre() then reports.
@@ -208,6 +207,25 @@ export async function refPoint(tabId: number, ref: string): Promise<CssPoint> {
       ? moveOnto(tabId, centre)
       : moveInto(tabId, frame, backendNodeId, centre);
   });
+}
+
+/**
+ * Brings the element `ref` names into view; injected/scroll.ts says where it ends up.
+ * Throws STALE_REF when the element is gone and NOT_VISIBLE when it is not shown.
+ */
+export async function scrollToRef(tabId: number, ref: string): Promise<void> {
+  await withRef(tabId, ref, async (_, { target, id }, backendNodeId) => {
+    if (!(await callOn(target, id, backendNodeId, SCROLL_TO_ELEMENT))) {
+      throw notVisible(ref);
+    }
+  });
+}
+
+function notVisible(ref: string): ToolError {
+  return new ToolError(
+    "NOT_VISIBLE",
+    `${ref} is on the page but not shown, for example inside a closed menu. Make it visible first.`,
+  );
 }
 
 /**

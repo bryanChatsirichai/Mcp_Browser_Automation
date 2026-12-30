@@ -69,7 +69,13 @@ import {
 import type { CssPoint } from "./input/input.js";
 import { readConsoleMessages, readNetworkRequests } from "./inspect/inspect.js";
 import { runJavaScript } from "./page/javascript.js";
-import { findInPage, readPage, refPoint, setFormValue } from "./page/refs.js";
+import {
+  findInPage,
+  readPage,
+  refPoint,
+  scrollToRef,
+  setFormValue,
+} from "./page/refs.js";
 import { captureViewport } from "./page/screenshot.js";
 import { getPageText } from "./page/text.js";
 import { withAutoWait } from "./wait/autowait.js";
@@ -380,6 +386,15 @@ const handlers: Record<ToolName, Handler> = {
         await scroll(tabId, point, scrollDirection, scrollAmount ?? 3);
         return { tabId };
       }
+      case "scroll_to":
+        if (ref === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            "scroll_to needs ref, an element's ref from find or read_page. To scroll by an amount use scroll.",
+          );
+        }
+        await scrollToRef(tabId, ref);
+        return { tabId };
       case "screenshot":
         return { tabId, ...(await captureViewport(tabId, scale)) };
       case "zoom":

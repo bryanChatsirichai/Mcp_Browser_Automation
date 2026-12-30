@@ -132,7 +132,8 @@ export interface ComputerArgs {
     | "hover"
     | "type_text"
     | "press_key"
-    | "scroll";
+    | "scroll"
+    | "scroll_to";
   tabId: number;
   /**
    * Shrinks the screenshot or zoom image to save tokens. 0.1 to 1, default 1 (the relay rejects other values).
@@ -150,7 +151,7 @@ export interface ComputerArgs {
   coordinate?: [number, number];
   /** left_click_drag: where to press, in the same frame as coordinate. */
   startCoordinate?: [number, number];
-  /** Clicks, hover and scroll: an element's ref from read_page, in place of coordinate. */
+  /** Clicks, hover and scroll: an element's ref from read_page, in place of coordinate. scroll_to: the element. */
   ref?: string;
   /** type_text: text to type into the focused element. wait_for: text to wait for on the page. */
   text?: string;
