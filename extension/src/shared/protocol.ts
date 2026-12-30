@@ -128,6 +128,7 @@ export interface ComputerArgs {
     | "right_click"
     | "double_click"
     | "triple_click"
+    | "left_click_drag"
     | "hover"
     | "type_text"
     | "press_key"
@@ -142,8 +143,13 @@ export interface ComputerArgs {
   region?: Region;
   /** wait: seconds to pause, 0 to 10 (the relay rejects other values). */
   duration?: number;
-  /** Clicks, hover and scroll: [x, y] in the full frame, whatever scale the screenshot was taken at. */
+  /**
+   * Clicks, hover and scroll: [x, y] in the full frame, whatever scale the screenshot was taken at.
+   * left_click_drag: where to let go.
+   */
   coordinate?: [number, number];
+  /** left_click_drag: where to press, in the same frame as coordinate. */
+  startCoordinate?: [number, number];
   /** Clicks, hover and scroll: an element's ref from read_page, in place of coordinate. */
   ref?: string;
   /** type_text: text to type into the focused element. wait_for: text to wait for on the page. */

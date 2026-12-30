@@ -60,6 +60,7 @@ import { uploadFile } from "./input/file-upload.js";
 import {
   click,
   cssPointOf,
+  drag,
   hover,
   pressKeys,
   scroll,
@@ -286,6 +287,7 @@ const handlers: Record<ToolName, Handler> = {
       region,
       duration,
       coordinate,
+      startCoordinate,
       text,
       textGone,
       timeout,
@@ -306,6 +308,19 @@ const handlers: Record<ToolName, Handler> = {
           tabId,
           await targetOf(tabId, action, coordinate, ref),
           action,
+        );
+        return { tabId };
+      case "left_click_drag":
+        if (startCoordinate === undefined || coordinate === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            "left_click_drag needs startCoordinate, where to press, and coordinate, where to let go: both [x, y] in the full frame.",
+          );
+        }
+        await drag(
+          tabId,
+          await cssPointOf(tabId, startCoordinate),
+          await cssPointOf(tabId, coordinate),
         );
         return { tabId };
       case "hover":

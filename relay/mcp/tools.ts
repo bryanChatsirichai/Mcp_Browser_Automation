@@ -217,7 +217,7 @@ export const TOOLS: ToolDefinition[] = [
       "it is the site you expected. Fails with WAIT_TIMEOUT. After a click by coordinate in an iframe, use it to see the " +
       "result: the wait after actions covers the page, and an iframe only when the ref is in it. Prefer it to wait when you know " +
       'what the page will show, such as "Saved" after a click; a job that takes longer needs wait_for again. ' +
-      "Clicks, hover, scroll, type_text and press_key wait afterwards until the page has finished reacting: " +
+      "Clicks, drags, hover, scroll, type_text and press_key wait afterwards until the page has finished reacting: " +
       "a page load, the data requests they start and changes on the page, for up to 10 s, with a note if it " +
       "was still busy. Use wait_for for a result that takes longer, or that the page shows after a delay. " +
       "When an action opens a new tab, such as a link that opens in a new tab, the result adds newTabs: " +
@@ -228,6 +228,9 @@ export const TOOLS: ToolDefinition[] = [
       "For a button that uploads or attaches a file use file_upload instead. " +
       "right_click, double_click, triple_click: the same with the right button, or two or three clicks " +
       "(a double click selects a word, a triple click its line or paragraph); returns { tabId }. " +
+      "left_click_drag: press the left button at startCoordinate and let go at coordinate, to move a slider, a card or a " +
+      "list item, pan a map or select text. Read both off one screenshot that shows both. Returns { tabId }, also when the " +
+      "page ignored the drop: take a screenshot to see the result. For <input type=range> prefer form_input. " +
       "hover: move the mouse to coordinate without clicking, to open menus or tooltips that show on hover; " +
       "it stays there until the next mouse action; returns { tabId }. Take a screenshot to see the result. " +
       "type_text: type text where the cursor is, adding to any text already there; click the field first, " +
@@ -256,6 +259,7 @@ export const TOOLS: ToolDefinition[] = [
           "right_click",
           "double_click",
           "triple_click",
+          "left_click_drag",
           "hover",
           "type_text",
           "press_key",
@@ -266,6 +270,7 @@ export const TOOLS: ToolDefinition[] = [
             "wait: pause for duration seconds. " +
             "wait_for: wait for text to appear or disappear. " +
             "left_click, right_click, double_click, triple_click: click at coordinate. " +
+            "left_click_drag: drag from startCoordinate to coordinate. " +
             "hover: move the mouse to coordinate. " +
             "type_text: type text where the cursor is. press_key: press keys. " +
             "scroll: turn the mouse wheel at coordinate.",
@@ -297,7 +302,13 @@ export const TOOLS: ToolDefinition[] = [
         .optional()
         .describe(
           "Clicks, hover and scroll: [x, y] in the full frame, even for a screenshot taken with scale below 1. " +
-            "Give coordinate or ref for every click, hover and scroll.",
+            "Give coordinate or ref for every click, hover and scroll. left_click_drag: where to let go.",
+        ),
+      startCoordinate: z
+        .tuple([z.number(), z.number()])
+        .optional()
+        .describe(
+          "left_click_drag: [x, y] where to press, in the full frame. Required for left_click_drag, with coordinate.",
         ),
       ref: z
         .string()
