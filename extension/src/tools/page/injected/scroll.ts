@@ -6,7 +6,8 @@
 
 /**
  * Scrolls the window, and every scrolling box and iframe around the element, until it is in the
- * middle; one larger than the window shows its beginning. False when the element is not shown.
+ * middle; one that would then reach under a fixed header shows its beginning instead, below it.
+ * False when the element is not shown.
  * DOM.scrollIntoViewIfNeeded would leave an element where it is when a fixed header covers it.
  */
 export function scrollToElement(this: Element): boolean {
@@ -14,7 +15,9 @@ export function scrollToElement(this: Element): boolean {
     return false;
   }
   const { width, height } = this.getBoundingClientRect();
-  const tall = height > innerHeight;
+  // The page's own fixed headers are not known; this is more than they usually take.
+  const headerRoom = innerHeight / 5;
+  const tall = height > innerHeight - 2 * headerRoom;
   // "instant", or a page that scrolls smoothly would still be moving at the next screenshot.
   this.scrollIntoView({
     block: tall ? "start" : "center",
@@ -22,8 +25,9 @@ export function scrollToElement(this: Element): boolean {
     behavior: "instant",
   });
   if (tall) {
-    // Its beginning is at the very top now, where a fixed header would cover it.
-    scrollBy({ top: -innerHeight / 5, behavior: "instant" });
+    // Measured, as the end of the page can stop the scroll before the element is at the top.
+    const { top } = this.getBoundingClientRect();
+    scrollBy({ top: top - headerRoom, behavior: "instant" });
   }
   return true;
 }

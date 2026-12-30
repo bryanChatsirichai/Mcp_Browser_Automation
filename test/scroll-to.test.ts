@@ -129,7 +129,7 @@ test("scroll_to fails for an element that is hidden, gone or unknown", async () 
 });
 
 /** Runs the function on an element of this size, in a window 1000 px wide and 800 px high. */
-function scrolled(width: number, height: number, visible = true) {
+function scrolled(width: number, height: number, visible = true, top = 0) {
   const done: unknown[] = [];
   Object.assign(globalThis, {
     innerWidth: 1000,
@@ -139,7 +139,8 @@ function scrolled(width: number, height: number, visible = true) {
   const result = scrollToElement.call({
     // Also false inside a closed <details>, where the element still has a size.
     checkVisibility: () => visible,
-    getBoundingClientRect: () => ({ width, height }),
+    // `top` is where it is once scrollIntoView has run.
+    getBoundingClientRect: () => ({ width, height, top }),
     scrollIntoView: (options: object) => done.push(options),
   } as unknown as Element);
   return { result, done };
@@ -152,12 +153,21 @@ test("an element goes to the middle, away from fixed headers, without a slow scr
   });
 });
 
-test("one that is taller than the window shows its beginning, below a fixed header", () => {
-  const { done } = scrolled(1200, 3000);
-  assert.deepEqual(done, [
-    { block: "start", inline: "start", behavior: "instant" },
-    { top: -160, behavior: "instant" },
-  ]);
+test("a tall one shows its beginning, below a fixed header", () => {
+  // In the middle of this window, 700 px would begin at 50 px, where a header can cover it.
+  for (const height of [700, 3000]) {
+    const { done } = scrolled(1200, height);
+    assert.deepEqual(done, [
+      { block: "start", inline: "start", behavior: "instant" },
+      { top: -160, behavior: "instant" },
+    ]);
+  }
+});
+
+test("a tall one at the end of the page is not pushed out of view", () => {
+  // The page could not scroll further, so it begins at 240 px already.
+  const { done } = scrolled(200, 560, true, 240);
+  assert.deepEqual(done.at(-1), { top: 80, behavior: "instant" });
 });
 
 test("an element that is not shown is not scrolled to", () => {

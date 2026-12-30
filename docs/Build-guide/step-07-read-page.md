@@ -63,7 +63,7 @@ The four clicks, `hover` and `scroll` now take **exactly one** of `coordinate` o
 **`scroll_to`** takes only a `ref` and brings the element into view, without the mouse: before a screenshot, a zoom or a drag, or to make a page load what is further down. `scrollToRef` runs the element's own `scrollIntoView` in the extension's world, where the page cannot replace it:
 
 - **To the middle,** away from fixed headers and footers. `DOM.scrollIntoViewIfNeeded`, which `refPoint` uses, leaves an element where it is when a fixed header covers it; Playwright and Puppeteer had to work around the same.
-- **One taller than the window shows its beginning,** a fifth of the window down, so that a fixed header does not cover it.
+- **One taller than 60% of the window shows its beginning,** a fifth of the window down. In the middle, its heading could be under a fixed header.
 - **`behavior: "instant"`,** or a page that scrolls smoothly would still be moving at the next screenshot.
 - Every scrolling box and iframe around the element scrolls too, also from another site.
 - An element that is not shown (`checkVisibility`), also in a closed `<details>`, is `NOT_VISIBLE`.
