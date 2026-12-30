@@ -1,6 +1,6 @@
 # Build status
 
-Where this project stands against the [Build guide](../Build-guide/README.md), and how each part was checked. Updated 2026-12-26.
+Where this project stands against the [Build guide](../Build-guide/README.md), and how each part was checked. Updated 2026-12-30.
 
 [tool-roadmap.md](tool-roadmap.md) lists every tool, built or planned. [How-it-works/](How-it-works/) explains each built feature, why it works that way, and its checks:
 
@@ -26,7 +26,7 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
                    2  Extension connects                BUILT
                    3  Round trip, first tools           BUILT
  DRIVING A PAGE    4  Debugger, navigate, checks        PARTLY   (no "other tabs")
-                   5  Screenshots                       PARTLY   (no zoom)
+                   5  Screenshots                       BUILT
                    6  Mouse and keyboard                PARTLY   (no drag)
                    7  Reading the page                  PARTLY   (no scroll_to)
                    8  JavaScript, forms, batch          PARTLY   (no label-to-control refs)
@@ -44,15 +44,15 @@ Auto-wait and `wait_for` are built too, outside the numbered steps. The file of 
 
 ### Automated
 
-Last run 2026-12-27 on Windows with Node 24. [checks.yml](../../.github/workflows/checks.yml) runs the same on GitHub for every pull request, on Windows and on Linux with Node 22.18, the oldest supported version.
+Last run 2026-12-30 on Windows with Node 24. [checks.yml](../../.github/workflows/checks.yml) runs the same on GitHub for every pull request, on Windows and on Linux with Node 22.18, the oldest supported version.
 
 | Check                            | Result           |
 | -------------------------------- | ---------------- |
 | `npm run check`, `npm run build` | Pass             |
-| `npm test`                       | 257 pass, 0 fail |
+| `npm test`                       | 297 pass, 0 fail |
 | `npm run format:check -- .`      | Pass             |
 
-[test/relay.test.ts](../../test/relay.test.ts) runs the whole relay with a stand-in for the extension. Not covered: the 180 s call timeout, the 60 s silence limit, and starting the browser.
+[test/relay.test.ts](../../test/relay.test.ts) runs the whole relay with a stand-in for the extension. Not covered: the 180 s call timeout, the 60 s silence limit, and starting the browser. Its test "a web page cannot connect as the extension" fails now and then (5 of 48 runs): the test misses an error, while the relay does refuse the connection.
 
 ### In Chrome
 
@@ -77,6 +77,8 @@ All passed. The pages are in [test/pages/](../../test/pages/); each linked file 
 | 2026-12-26 | `find`, also on four public sites ([cases](How-it-works/find.md#5-checks))                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-12-27 | Iframes, on [test_iframe.html](../../test/pages/test_iframe.html), W3Schools and Wikipedia: reading, clicks, typing, `form_input`, `find`, `get_page_text`, `wait_for`, and `file_upload` with a person picking the file; same-site, other-site, sandboxed and nested ones. In a throwaway headless Chrome 159 with the real extension: the same with the tab in the background, and blocked iframes, not read and not clickable |
 | 2026-12-27 | Downloads and `save_page_as_pdf`, by script in a separate Chrome 159, then with a person in their own Chrome ([cases](How-it-works/downloads.md#7-checks))                                                                                                                                                                                                                                                                       |
+| 2026-12-30 | `zoom`, in the user's own Chrome, on [test_zoom.html](../../test/pages/test_zoom.html) and a Wikipedia diagram; an agent in a new chat zoomed by itself and read the diagram correctly. The user saw the tab flash: a [known limit](../Build-guide/step-05-screenshots.md). By script in a throwaway headless Chrome 159, also in a tab behind another one                                                                       |
+| 2026-12-30 | 15 popular sites in the user's own Chrome ([report](../tmp/test-report-popular-sites-2026-12-30.md)): screenshots and `zoom` were wrong when a site's browser zoom was not 100%. Fixed, then all the sites again: right on GitHub at 80% and YouTube at 67%. Also by script in a throwaway headless Chrome 159: 50% to 200%, scrolled, at a scale factor of 1 and 2, with clicks at what the picture shows                       |
 
 ### Not run
 

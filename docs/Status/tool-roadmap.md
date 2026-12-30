@@ -34,6 +34,7 @@ On any other element `form_input` returns an error naming the right tool.
 | ✅ `read_page`                                      | The accessibility tree, with refs. [How refs work](How-it-works/read-page-refs.md)                                                                                                       |
 | ✅ `find`                                           | Up to 20 matches for a few words, with refs; also inside one element. No AI model, so words, not meaning. [How it works](How-it-works/find.md)                                           |
 | ✅ `computer`: `screenshot`, `wait`                 | `scale` shrinks the image, but coordinates are always in the full-size frame. `wait` is at most 10 s.                                                                                    |
+| ✅ `computer`: `zoom`                               | One area, drawn again up to 4 times larger. A canvas and iframes from other sites stay soft. [Step 5](../Build-guide/step-05-screenshots.md)                                             |
 | ✅ `computer`: clicks, `hover`, `scroll`            | By `coordinate` or `ref`. **Known gap:** `hover` fires `mouseenter`, but CSS `:hover` styles do not show, so CSS-only hover menus stay closed. Not investigated.                         |
 | ✅ `computer`: `type_text`, `press_key`             | Page-zoom keys are refused. Left out on purpose: click modifiers and key repeat.                                                                                                         |
 | ✅ `computer`: `wait_for`, and auto-wait            | `wait_for` waits for text; every action that changes the page waits by itself and lists the tabs it opened as `newTabs`. [Auto-wait](How-it-works/auto-wait.md)                          |
@@ -52,7 +53,6 @@ In the suggested order, which is not agreed yet.
 
 | Tool                                                        | Difficulty | Usefulness | Notes                                                                                                                   |
 | ----------------------------------------------------------- | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------------- |
-| ⬜ `computer`: `zoom`                                       | ★★☆☆☆      | Medium     | A sharper screenshot of one area ([step 5](../Build-guide/step-05-screenshots.md#not-built-yet)).                       |
 | ⬜ `computer`: `left_click_drag`, `scroll_to`               | ★★★★☆      | Low–medium | Sites handle drag-and-drop differently ([step 6](../Build-guide/step-06-mouse-keyboard.md#not-built-yet)).              |
 | ⬜ Network and console tools in cross-site iframes          | ★★★☆☆      | Low–medium | Left out of [step 11](../Build-guide/step-11-iframes.md): adverts and trackers would fill the lists.                    |
 | ⬜ `record`                                                 | ★★★★★      | Low        | A tab as a WebM video ([step 13](../Build-guide/step-13-record-overlay.md)). Lots of work for a nice-to-have.           |
