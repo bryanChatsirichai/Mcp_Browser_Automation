@@ -283,6 +283,7 @@ const handlers: Record<ToolName, Handler> = {
       action,
       tabId,
       scale,
+      region,
       duration,
       coordinate,
       text,
@@ -366,6 +367,14 @@ const handlers: Record<ToolName, Handler> = {
       }
       case "screenshot":
         return { tabId, ...(await captureViewport(tabId, scale)) };
+      case "zoom":
+        if (region === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            "zoom needs region: [x0, y0, x1, y1], the area to enlarge, in the full frame.",
+          );
+        }
+        return { tabId, ...(await captureViewport(tabId, scale, region)) };
       default: {
         // Every action has a case above. One added to ComputerArgs without a case makes this a
         // compile error, and a call the relay let through anyway is refused instead of guessed at.
