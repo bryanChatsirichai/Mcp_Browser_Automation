@@ -115,9 +115,13 @@ export interface FindArgs {
   refId?: string;
 }
 
+/** [x0, y0, x1, y1]: the top-left and bottom-right corners of an area, in the full frame. */
+export type Region = [number, number, number, number];
+
 export interface ComputerArgs {
   action:
     | "screenshot"
+    | "zoom"
     | "wait"
     | "wait_for"
     | "left_click"
@@ -130,10 +134,12 @@ export interface ComputerArgs {
     | "scroll";
   tabId: number;
   /**
-   * Shrinks the screenshot to save tokens. 0.1 to 1, default 1 (the relay rejects other values).
+   * Shrinks the screenshot or zoom image to save tokens. 0.1 to 1, default 1 (the relay rejects other values).
    * Clicks always use full-size positions, so the model must scale them up by 1/scale before sending them to the relay.
    */
   scale?: number;
+  /** zoom: the area to enlarge. */
+  region?: Region;
   /** wait: seconds to pause, 0 to 10 (the relay rejects other values). */
   duration?: number;
   /** Clicks, hover and scroll: [x, y] in the full frame, whatever scale the screenshot was taken at. */

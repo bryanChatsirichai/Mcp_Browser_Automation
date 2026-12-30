@@ -86,7 +86,7 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/tools/page/iframes.ts     the page's iframes: which may be read, and where they are
   src/tools/page/axtree.ts      prints the accessibility tree as text (pure)
   src/tools/page/find.ts        searches the accessibility tree for a few words (pure)
-  src/tools/page/screenshot.ts  screenshots, in the frame the model clicks in
+  src/tools/page/screenshot.ts  screenshots and zoom, in the frame the model clicks in
   src/tools/page/javascript.ts  javascript_tool: runs the model's code in the page
   src/tools/page/injected/      form.ts: form_input's code that runs inside the page; mouse.ts: tells
                                 when the mouse has reached an iframe (pure)

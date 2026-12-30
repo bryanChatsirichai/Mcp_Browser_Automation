@@ -206,6 +206,10 @@ export const TOOLS: ToolDefinition[] = [
       `Act on the page in a tab of ${GROUP}. screenshot: a JPEG of the visible part of the page, ` +
       "without the browser's own toolbars, other windows or native dialogs. " +
       "Returns { tabId, width, height, frameWidth, frameHeight } and the image. " +
+      "zoom: a new, sharper picture of region, a small area read off a screenshot, up to 4 times larger. Use it for what is " +
+      "too small to read there, such as text inside an image, an icon or a chart label; for ordinary text get_page_text or " +
+      "find is cheaper and exact. Returns the same as screenshot, with enlarged and a note. Coordinates stay those of the " +
+      "full frame, not of the zoom image. If the page has scrolled or changed, or the frame size differs, take a new screenshot first. " +
       "wait: pause for duration seconds (up to 10); returns { tabId }. " +
       "wait_for: wait until text appears anywhere on the page or in an iframe (text), or disappears from both (textGone), for up to timeout " +
       "seconds (default 10, at most 30). Case and extra spaces are ignored and part of a longer text counts. " +
@@ -237,7 +241,7 @@ export const TOOLS: ToolDefinition[] = [
       "read_page lists the element: it targets the element's centre and scrolls to it first. Use coordinate for " +
       "what read_page does not list, such as a canvas or map. " +
       "Fails with STALE_REF when the ref's element is gone (call read_page for fresh refs), NOT_VISIBLE when it " +
-      "is hidden, TIMEOUT when a screenshot takes over 10 seconds, or when type_text or press_key runs out of time, saying how far it got so you can go on from there, " +
+      "is hidden, TIMEOUT when a screenshot or zoom takes over 10 seconds, or when type_text or press_key runs out of time, saying how far it got so you can go on from there, " +
       "BLOCKED, CDP_ERROR for pages the browser does not let extensions read (such as the extension store), " +
       "or NOT_IN_GROUP for any tab outside the group. " +
       BLOCKED,
@@ -245,6 +249,7 @@ export const TOOLS: ToolDefinition[] = [
       action: z
         .enum([
           "screenshot",
+          "zoom",
           "wait",
           "wait_for",
           "left_click",
@@ -257,7 +262,8 @@ export const TOOLS: ToolDefinition[] = [
           "scroll",
         ])
         .describe(
-          "screenshot: capture the visible part of the page. wait: pause for duration seconds. " +
+          "screenshot: capture the visible part of the page. zoom: capture region, enlarged. " +
+            "wait: pause for duration seconds. " +
             "wait_for: wait for text to appear or disappear. " +
             "left_click, right_click, double_click, triple_click: click at coordinate. " +
             "hover: move the mouse to coordinate. " +
@@ -271,7 +277,14 @@ export const TOOLS: ToolDefinition[] = [
         .max(1)
         .optional()
         .describe(
-          "screenshot: shrink the image by this factor to save tokens. Defaults to 1.",
+          "screenshot and zoom: shrink the image by this factor to save tokens. Defaults to 1.",
+        ),
+      region: z
+        .tuple([z.number(), z.number(), z.number(), z.number()])
+        .optional()
+        .describe(
+          "zoom: [x0, y0, x1, y1], the top-left and bottom-right corners of the area in the full frame, " +
+            "as for coordinate. Required for zoom.",
         ),
       duration: z
         .number()

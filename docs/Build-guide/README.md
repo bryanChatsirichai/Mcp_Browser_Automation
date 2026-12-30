@@ -34,7 +34,7 @@ What is built, and what is missing, is in [docs/Status](../Status/README.md#step
 | 2    | [step-02-extension-connects.md](step-02-extension-connects.md) | WebSocket link, handshake, keep-alive, popup               |                                                                   |
 | 3    | [step-03-round-trip.md](step-03-round-trip.md)                 | Call and result, queue, timeouts, errors, fence, tab group | `tabs_list`, `tab_open`, `tab_close`                              |
 | 4    | [step-04-cdp-navigate-guard.md](step-04-cdp-navigate-guard.md) | CDP wrapper, navigation, tab scope, site policy            | `navigate`                                                        |
-| 5    | [step-05-screenshots.md](step-05-screenshots.md)               | Capture and the coordinate frame                           | `computer` `screenshot`, `wait`                                   |
+| 5    | [step-05-screenshots.md](step-05-screenshots.md)               | Capture and the coordinate frame                           | `computer` `screenshot`, `zoom`, `wait`                           |
 | 6    | [step-06-mouse-keyboard.md](step-06-mouse-keyboard.md)         | Trusted input events                                       | `computer` clicks, `hover`, `type_text`, `press_key`, `scroll`    |
 | 7    | [step-07-read-page.md](step-07-read-page.md)                   | Page text, accessibility tree, element refs                | `get_page_text`, `read_page`, `find`                              |
 | 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls, batches                    | `javascript_tool`, `form_input`, `browser_batch`                  |
@@ -49,7 +49,7 @@ The first end-to-end result is step 3, an agent can use a site after step 6, and
 
 ## Tool design
 
-This project groups page actions into one **`computer`** tool whose `action` argument selects `screenshot`, `wait`, `wait_for`, a click, `hover`, `type_text`, `press_key` or `scroll`. Fewer tools keep the model's tool list short; the cost is that one schema cannot make an argument required for one action only, so the extension checks those itself. The other tools have one job each (`navigate`, `read_page`, `form_input`, …).
+This project groups page actions into one **`computer`** tool whose `action` argument selects `screenshot`, `zoom`, `wait`, `wait_for`, a click, `hover`, `type_text`, `press_key` or `scroll`. Fewer tools keep the model's tool list short; the cost is that one schema cannot make an argument required for one action only, so the extension checks those itself. The other tools have one job each (`navigate`, `read_page`, `form_input`, …).
 
 A good description says what the tool does, what each argument means and its unit, what it returns, and which errors to expect. Every description in `relay/mcp/tools.ts` follows that pattern.
 

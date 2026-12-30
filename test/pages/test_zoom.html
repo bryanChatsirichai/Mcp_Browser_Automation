@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>zoom test page</title>
+    <style>
+      body {
+        font: 16px sans-serif;
+        margin: 24px;
+        min-height: 2500px;
+      }
+      .small {
+        font-size: 8px;
+      }
+      iframe {
+        border: 1px solid #ccc;
+        width: 300px;
+        height: 40px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Cases and expected results: docs/Build-guide/step-05-screenshots.md, "Done when". Open it
+         on 127.0.0.1 with test/server.ts: the iframe is this same page on localhost, another site. -->
+    <main>
+      <h1>zoom test page</h1>
+      <p id="status" role="status">Nothing clicked yet.</p>
+      <p id="events">The page saw: 0 resizes, 0 scrolls</p>
+
+      <h2>Small text</h2>
+      <p class="small">Invoice 8361-B, total 1,284.57</p>
+
+      <h2>Text in a picture</h2>
+      <!-- The number is only in the picture, so the reading tools cannot find it. -->
+      <img id="label" alt="Label on the back of the device" />
+
+      <h2>Canvas</h2>
+      <canvas id="canvas" width="200" height="30"></canvas>
+
+      <h2>Iframe from another site</h2>
+      <iframe id="frame" title="Card fee"></iframe>
+
+      <h2>Small button</h2>
+      <button id="button" class="small">Confirm</button>
+    </main>
+    <script>
+      if (location.search === "?inner") {
+        document.body.innerHTML =
+          "<span class='small'>Card fee 2.40, ref 8B6S5</span>";
+        document.body.style.margin = "8px";
+        document.body.style.minHeight = "0";
+      } else {
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="60">' +
+          '<rect width="260" height="60" fill="#eee"/>' +
+          '<text x="10" y="35" font-family="Arial" font-size="6">Serial no. 8B6S5-0147-Q</text></svg>';
+        document.getElementById("label").src =
+          "data:image/svg+xml," + encodeURIComponent(svg);
+
+        const context = document.getElementById("canvas").getContext("2d");
+        context.font = "8px Arial";
+        context.fillText("Peak 5,836 on 8 March", 4, 18);
+
+        document.getElementById("frame").src =
+          `http://localhost:${location.port}/test_zoom.html?inner`;
+
+        const seen = { resize: 0, scroll: 0 };
+        for (const type of ["resize", "scroll"]) {
+          addEventListener(type, () => {
+            seen[type]++;
+            document.getElementById("events").textContent =
+              `The page saw: ${seen.resize} resizes, ${seen.scroll} scrolls`;
+          });
+        }
+        document.getElementById("button").addEventListener("click", () => {
+          document.getElementById("status").textContent = "Confirm clicked.";
+        });
+      }
+    </script>
+  </body>
+</html>

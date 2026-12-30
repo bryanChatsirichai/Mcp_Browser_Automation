@@ -212,7 +212,9 @@ Screens differ in pixel density, and large viewports would make images too big f
              ratio = min(1, 1568 / longer CSS edge)
 ```
 
-`captureViewport` measures the viewport fresh on every call (scrolling and resizing change it) and captures a JPEG of the visible area at the frame size times `scale`. `devicePixelRatio` is read from the page, which can overwrite it, so it is clamped to what real screens and zoom levels give. Coordinates from the model are always in the full frame, even for a screenshot taken with `scale` below 1; `toCss` converts them and refuses points outside the frame with `BAD_ARGS`.
+`captureViewport` measures the viewport fresh on every call (scrolling and resizing change it) and captures a JPEG of the visible area at the frame size times `scale`. Chrome takes the area to capture in window px, which is CSS px times the user's browser zoom, so the area is multiplied by it; clicks stay in CSS px. `devicePixelRatio` is read from the page, which can overwrite it, so it is clamped to what real screens and zoom levels give. Coordinates from the model are always in the full frame, even for a screenshot taken with `scale` below 1; `toCss` converts them and refuses points outside the frame with `BAD_ARGS`.
+
+`zoom` is the same capture of one region, drawn again up to 4 times larger (`zoomOf` in `frame.ts`), so small text is sharp. Sizes, refusals and limits: [step 5](../Build-guide/step-05-screenshots.md).
 
 ### JavaScript (`javascript.ts`: `javascript_tool`)
 

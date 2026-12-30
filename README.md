@@ -38,25 +38,25 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 
 ## Tools
 
-| Tool                    | What it does                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------- |
-| `tabs_list`             | Lists the tabs in the agent's tab group                                               |
-| `tab_open`              | Opens a new blank tab in the group                                                    |
-| `tab_close`             | Closes a tab in the group                                                             |
-| `navigate`              | Loads a URL in a group tab, or goes back or forward, and waits for it to finish       |
-| `get_page_text`         | Reads a page's text, preferring the main content                                      |
-| `read_page`             | Lists the page's elements as an accessibility tree, each with a `ref` to act on       |
-| `find`                  | Searches the page for a few words: matching buttons, links, fields and sentences      |
-| `computer`              | Screenshot, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
-| `form_input`            | Sets a select, checkbox, radio, date, time or range field                             |
-| `file_upload`           | Opens Chrome's file window on an upload button and waits while you pick the file      |
-| `check_downloads`       | Lists the files the agent's tabs downloaded; you choose where each one is saved       |
-| `save_page_as_pdf`      | Saves a page as a PDF, also where you choose                                          |
-| `javascript_tool`       | Runs JavaScript in the page, like the DevTools console                                |
-| `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog                                |
-| `read_network_requests` | Lists the page's requests, or shows one in full with its reply; secrets hidden        |
-| `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings          |
-| `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                |
+| Tool                    | What it does                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `tabs_list`             | Lists the tabs in the agent's tab group                                                     |
+| `tab_open`              | Opens a new blank tab in the group                                                          |
+| `tab_close`             | Closes a tab in the group                                                                   |
+| `navigate`              | Loads a URL in a group tab, or goes back or forward, and waits for it to finish             |
+| `get_page_text`         | Reads a page's text, preferring the main content                                            |
+| `read_page`             | Lists the page's elements as an accessibility tree, each with a `ref` to act on             |
+| `find`                  | Searches the page for a few words: matching buttons, links, fields and sentences            |
+| `computer`              | Screenshot, zoom, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
+| `form_input`            | Sets a select, checkbox, radio, date, time or range field                                   |
+| `file_upload`           | Opens Chrome's file window on an upload button and waits while you pick the file            |
+| `check_downloads`       | Lists the files the agent's tabs downloaded; you choose where each one is saved             |
+| `save_page_as_pdf`      | Saves a page as a PDF, also where you choose                                                |
+| `javascript_tool`       | Runs JavaScript in the page, like the DevTools console                                      |
+| `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog                                      |
+| `read_network_requests` | Lists the page's requests, or shows one in full with its reply; secrets hidden              |
+| `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings                |
+| `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                      |
 
 An action that can change the page also waits until the page has finished reacting. Planned tools are in the [tool roadmap](docs/Status/tool-roadmap.md).
 

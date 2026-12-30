@@ -60,7 +60,7 @@ const REPLY_MARGIN_MS = 1_000;
 
 /**
  * The actions that wait: a tool, or "computer <action>". An action that only looks
- * (screenshot, read_page, get_page_text, wait, wait_for, the tab tools) does not.
+ * (screenshot, zoom, read_page, get_page_text, wait, wait_for, the tab tools) does not.
  */
 const WAITS_AFTER: Record<string, "action" | "typing"> = {
   "computer left_click": "action",
