@@ -44,7 +44,7 @@ In a tab in front, "Download ZIP" worked before too. In the user's own Chrome af
 
 ## 5. Limits
 
-- **Something on top of the element,** such as a cookie banner, still gets the click.
+- **Something on top of the element,** such as a cookie banner or a fixed header, still gets the click.
 - **Clicks by coordinate** do not follow a moving element: nothing says which one was meant.
 - **An animated page** costs about 20% of one CPU core while the agent works in it, and about 1% once the recording has ended.
 - **Not checked:** macOS, Linux and battery use.

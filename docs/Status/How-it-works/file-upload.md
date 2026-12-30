@@ -126,10 +126,8 @@ On [test_form.html](../../../test/pages/test_form.html), 2026-12-25, Chrome 159 
 
 ## 8. Not built: the user names the file
 
-The user would give the exact location in the chat ("Upload `C:\Users\me\Docs\cv.pdf`") and the agent would pass it to the tool. Left out for now, because picking covers the need. Agreed if it is built:
+The user would give the exact location in the chat ("Upload `C:\Users\me\Docs\cv.pdf`") and the agent would pass it to the tool. Decided against ([why](../tool-roadmap.md#decided-not-to-build)), because picking covers the need. Agreed if that changes:
 
 - An **Allow window** shows the file and the site for every upload, like the one for [JavaScript](javascript-approval.md). It is what protects the user, since the tool cannot see the chat and so cannot check that the user really named the file.
 - A popup setting with two choices, **Never** and **Ask me first**. There is no "Always allow".
 - The relay checks every path first. Chrome does not: it accepts a missing file, or a folder, as an empty file without an error.
-
-Still to decide: which folders are allowed and where that list is set, how files such as `.env` are refused (a proposal is in steps 9.11 and 9.12 of the [build guide](../../Build-guide/step-09-files.md)), and what the Allow window shows.
