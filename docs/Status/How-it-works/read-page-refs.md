@@ -1,8 +1,8 @@
 # read_page: how refs work
 
-`read_page` lists the elements of a page, each with a ref such as `ref_4`; [`find`](find.md) gives the same refs, for only what matches a few words. Other tools take that ref to act on the element: `computer` (clicks, hover, scroll), `form_input` and `file_upload`.
+`read_page` lists the elements of a page, each with a ref such as `ref_4`; [`find`](find.md) gives the same refs, for only what matches a few words. Other tools take that ref to act on the element: `computer` (clicks, hover, scroll, `scroll_to`), `form_input` and `file_upload`.
 
-Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`openTree`, `readPage`, `withRef`, `refPoint`, `setFormValue`) and [axtree.ts](../../../extension/src/tools/page/axtree.ts) (`listEntries`, `printTree`), with [iframes.ts](../../../extension/src/tools/page/iframes.ts) for what is in iframes. Tests: `axtree`, `form`, `iframes`.
+Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`openTree`, `readPage`, `withRef`, `refPoint`, `scrollToRef`, `setFormValue`) and [axtree.ts](../../../extension/src/tools/page/axtree.ts) (`listEntries`, `printTree`), with [iframes.ts](../../../extension/src/tools/page/iframes.ts) for what is in iframes. Tests: `axtree`, `form`, `iframes`, `scroll-to`.
 
 **Status:** built, checked in Chrome on 2026-11-30 and 2026-12-01, and inside iframes on 2026-12-27.
 
@@ -95,7 +95,7 @@ They run in order, and the first failure stops the call.
 
 For an element in an iframe, check 2 also refuses one whose site the policy now blocks, with `BLOCKED`, and check 5 fails when the iframe itself is hidden.
 
-`withRef` runs checks 1 to 4, for every tool that takes a ref. `refPoint` adds check 5 and returns the centre of the box, for `computer`. `form_input` skips check 5, so its field does not need to be visible.
+`withRef` runs checks 1 to 4, for every tool that takes a ref. `refPoint` adds check 5 and returns the centre of the box, for `computer`. `scrollToRef` makes its own check 5, and brings the element into view for `scroll_to`. `form_input` skips check 5, so its field does not need to be visible.
 
 Both 3 and 4 are needed: a removed element stays in memory while the site's JavaScript still holds it.
 

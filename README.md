@@ -38,25 +38,25 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 
 ## Tools
 
-| Tool                    | What it does                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| `tabs_list`             | Lists the tabs in the agent's tab group                                                     |
-| `tab_open`              | Opens a new blank tab in the group                                                          |
-| `tab_close`             | Closes a tab in the group                                                                   |
-| `navigate`              | Loads a URL in a group tab, or goes back or forward, and waits for it to finish             |
-| `get_page_text`         | Reads a page's text, preferring the main content                                            |
-| `read_page`             | Lists the page's elements as an accessibility tree, each with a `ref` to act on             |
-| `find`                  | Searches the page for a few words: matching buttons, links, fields and sentences            |
-| `computer`              | Screenshot, zoom, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
-| `form_input`            | Sets a select, checkbox, radio, date, time or range field                                   |
-| `file_upload`           | Opens Chrome's file window on an upload button and waits while you pick the file            |
-| `check_downloads`       | Lists the files the agent's tabs downloaded; you choose where each one is saved             |
-| `save_page_as_pdf`      | Saves a page as a PDF, also where you choose                                                |
-| `javascript_tool`       | Runs JavaScript in the page, like the DevTools console                                      |
-| `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog                                      |
-| `read_network_requests` | Lists the page's requests, or shows one in full with its reply; secrets hidden              |
-| `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings                |
-| `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                      |
+| Tool                    | What it does                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `tabs_list`             | Lists the tabs in the agent's tab group                                                           |
+| `tab_open`              | Opens a new blank tab in the group                                                                |
+| `tab_close`             | Closes a tab in the group                                                                         |
+| `navigate`              | Loads a URL in a group tab, or goes back or forward, and waits for it to finish                   |
+| `get_page_text`         | Reads a page's text, preferring the main content                                                  |
+| `read_page`             | Lists the page's elements as an accessibility tree, each with a `ref` to act on                   |
+| `find`                  | Searches the page for a few words: matching buttons, links, fields and sentences                  |
+| `computer`              | Screenshot, zoom, wait, click, drag, hover, type, press keys and scroll, at a point or on a `ref` |
+| `form_input`            | Sets a select, checkbox, radio, date, time or range field                                         |
+| `file_upload`           | Opens Chrome's file window on an upload button and waits while you pick the file                  |
+| `check_downloads`       | Lists the files the agent's tabs downloaded; you choose where each one is saved                   |
+| `save_page_as_pdf`      | Saves a page as a PDF, also where you choose                                                      |
+| `javascript_tool`       | Runs JavaScript in the page, like the DevTools console                                            |
+| `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog                                            |
+| `read_network_requests` | Lists the page's requests, or shows one in full with its reply; secrets hidden                    |
+| `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings                      |
+| `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                            |
 
 An action that can change the page also waits until the page has finished reacting. Planned tools are in the [tool roadmap](docs/Status/tool-roadmap.md).
 
@@ -97,16 +97,17 @@ If a call arrives while the browser is closed, the relay starts Chrome and waits
 
 ### Settings
 
-| Where                        | Setting                                                                                                                                            | Default                  |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| Environment                  | `PORT`: relay port                                                                                                                                 | `8787`                   |
-| Environment                  | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` or empty disables it                            | Chrome for your platform |
-| Popup › Advanced             | Relay URL                                                                                                                                          | `http://127.0.0.1:8787`  |
-| Popup › Advanced             | Open agent tabs in: your main window, a separate window, or incognito                                                                              | Separate window          |
-| Popup › Site access          | Blocked sites, allowed sites (one per line; an empty allowed list allows every site), allow `file://` URLs                                         | None, none, off          |
-| Popup › Run code on websites | Whether `javascript_tool` runs: Never, Ask me first (a window shows the site and the code, and nothing runs until you press Allow) or Always allow | Ask me first             |
+| Where                        | Setting                                                                                                                                                       | Default                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Environment                  | `PORT`: relay port                                                                                                                                            | `8787`                   |
+| Environment                  | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` or empty disables it                                       | Chrome for your platform |
+| Popup › Advanced             | Relay URL                                                                                                                                                     | `http://127.0.0.1:8787`  |
+| Popup › Advanced             | Open agent tabs in: your main window, a separate window, or incognito                                                                                         | Separate window          |
+| Popup › Site access          | Blocked sites, allowed sites (one per line; an empty allowed list allows every site), allow `file://` URLs                                                    | None, none, off          |
+| Popup › Run code on websites | Whether `javascript_tool` runs: Never, Ask me first (a window shows the site and the code, and nothing runs until you press Allow) or Always allow            | Ask me first             |
+| Popup › Downloads            | Whether "Save as" opens for each file the agent downloads or saves as a PDF: Ask me where to save, or Save without asking (straight to your Downloads folder) | Ask me where to save     |
 
-Site access and "Run code on websites" changes apply from the next tool call, without reconnecting.
+Changes to Site access, "Run code on websites" and Downloads apply at once, without reconnecting.
 
 ## Safety and limits
 

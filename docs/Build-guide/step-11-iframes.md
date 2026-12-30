@@ -1,6 +1,6 @@
 # Step 11: Iframes
 
-**Goal.** `read_page`, `find`, `get_page_text`, `wait_for`, `file_upload` and every action that takes a ref (clicks, `hover`, `scroll`, `form_input`) work inside iframes, including cross-site ones that run in another process. Clicks inside a blocked site's iframe are refused.
+**Goal.** `read_page`, `find`, `get_page_text`, `wait_for`, `file_upload` and every action that takes a ref (clicks, `hover`, `scroll`, `scroll_to`, `form_input`) work inside iframes, including cross-site ones that run in another process. Clicks inside a blocked site's iframe are refused.
 
 **Status.** Built, and checked on 2026-12-27 in a normal Chrome window, on `test_iframe.html`, W3Schools and Wikipedia, with a person picking the file for `file_upload`. Blocked iframes were checked in headless Chrome with the real extension.
 
@@ -148,7 +148,7 @@ A same-process iframe needs none of this: Chrome already gives points in its ses
 - it is the `<iframe>` of an allowed OOPIF that holds a blocked frame: turn the point into that frame's coordinates and look again;
 - anything else, such as a menu that covers the iframe: click.
 
-`hover` and `scroll` by position are not refused: neither presses anything, and a wheel over an advert usually scrolls the page.
+`left_click_drag` is checked in the same way at both ends, before it presses. `hover` and `scroll` by position are not refused: neither presses anything, and a wheel over an advert usually scrolls the page.
 
 ## Part 3: the remaining tools
 

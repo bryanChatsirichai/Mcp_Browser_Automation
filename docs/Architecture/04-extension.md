@@ -71,7 +71,7 @@ The alarm is created only when missing, because `alarms.create` with an existing
  navigate with a URL?  -------- yes -->  checkUrl(target)          (back/forward: checked later,
         |                                                            once the history entry is known)
         v
- tabId a number?  ------------- no --->  done for tabs_list, tab_open and navigate without one;
+ tabId a number?  ------------- no --->  done for tabs_list, tab_open, check_downloads, and navigate
         |                                BAD_ARGS for anything else
         |
         v
@@ -93,7 +93,7 @@ The current URL is checked on every call because pages redirect and links get cl
 
 **Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first; that includes `handle_dialog`, so a dialog that opens right after it answers one is returned at once. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/How-it-works/dialogs.md).
 
-**`computer`** is a `switch` on the action. Each case checks the arguments only that action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`; `wait_for` takes exactly one of `text` or `textGone`. The `default` case is typed `never`, so an action added to `ComputerArgs` without a case fails to compile.
+**`computer`** is a `switch` on the action. Each case checks the arguments only that action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`; `left_click_drag` takes `startCoordinate` and `coordinate`; `scroll_to` takes a `ref`; `wait_for` takes exactly one of `text` or `textGone`. The `default` case is typed `never`, so an action added to `ComputerArgs` without a case fails to compile.
 
 ## The debugger layer (`cdp/cdp.ts`)
 
@@ -150,7 +150,7 @@ Chrome runs most iframes from other sites, and sandboxed ones, in a process of t
 - iframes under 10 px wide or high, hidden ones, and those more than 5 levels deep are left out;
 - one that does not answer within 0.25 s is reported as still loading, so it cannot hold up a call.
 
-A point inside an iframe is turned into a point on the page through every iframe around it. Before a click in an iframe with its own session, the mouse is moved until the iframe has seen it, because right after a scroll Chrome still sends it to the old place. Every click is refused when a blocked site's iframe is under the point. How it was measured: [step 11](../Build-guide/step-11-iframes.md#measured).
+A point inside an iframe is turned into a point on the page through every iframe around it. Before a click in an iframe with its own session, the mouse is moved until the iframe has seen it, because right after a scroll Chrome still sends it to the old place. Every click, and a drag at either end, is refused when a blocked site's iframe is under the point. How it was measured: [step 11](../Build-guide/step-11-iframes.md#measured).
 
 ### Accessibility tree and refs (`refs.ts`, `axtree.ts`: `read_page`)
 
@@ -228,11 +228,11 @@ Code runs through `Runtime.evaluate` in REPL mode, like the DevTools console: to
 
 ### Auto-wait (`autowait.ts`)
 
-`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, hover, scroll, typing, keys, `form_input`, `file_upload`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits for a page load, for the data requests it started, and until the page has gone 0.1 s without a change, 10 s in all. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs that opened meanwhile are listed as `newTabs`; a pop-up window outside the group is only named in the note, for the user to complete. Timings, reasons and limits: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, drags, hover, scroll, `scroll_to`, typing, keys, `form_input`, `file_upload`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits for a page load, for the data requests it started, and until the page has gone 0.1 s without a change, 10 s in all. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs that opened meanwhile are listed as `newTabs`; a pop-up window outside the group is only named in the note, for the user to complete. Timings, reasons and limits: [auto-wait.md](../Status/How-it-works/auto-wait.md).
 
 ## Code that runs inside the page (`injected/` folders)
 
-Code the page itself must run is written as normal TypeScript functions in an `injected/` folder beside the code that sends it, one file per job: `tools/wait/injected/probe.ts` (counts changes and finds text, for `wait_for` and auto-wait), `tools/page/injected/form.ts` (sets a field, for `form_input`), `tools/page/injected/mouse.ts` (tells when the mouse has reached an element in an iframe) and `tools/input/injected/file-pick.ts` (opens the file window and records the answer, for `file_upload`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
+Code the page itself must run is written as normal TypeScript functions in an `injected/` folder beside the code that sends it, one file per job: `tools/wait/injected/probe.ts` (counts changes and finds text, for `wait_for` and auto-wait), `tools/page/injected/form.ts` (sets a field, for `form_input`), `tools/page/injected/mouse.ts` (tells when the mouse has reached an element in an iframe), `tools/page/injected/scroll.ts` (brings an element into view, for `scroll_to`) and `tools/input/injected/file-pick.ts` (opens the file window and records the answer, for `file_upload`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
 
 ## Inspect (`tools/inspect/`)
 
@@ -245,8 +245,10 @@ All input goes through CDP `Input.*` events, which pages treat as trusted, unlik
 | Action     | Events                                                                                                                                                                                                                     |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Click      | `mouseMoved`, then a press and release per click. A double click is two pairs with `clickCount` 1 then 2, as a real mouse reports it; pages fire `dblclick` on the second.                                                 |
+| Drag       | A press, 0.3 s held, 10 moves with the button held, a release, which happens whatever goes wrong. Chrome makes the browser's own drag and drop out of these ([why this timing](../Build-guide/step-06-mouse-keyboard.md))  |
 | Hover      | `mouseMoved` only; the pointer stays until the next mouse event                                                                                                                                                            |
 | Scroll     | One `mouseWheel` of 100 px per tick at the point, so the element under it scrolls, not always the page                                                                                                                     |
+| Scroll to  | No input event: the element's own `scrollIntoView`, run in the extension's world, puts it in the middle of the window ([why](../Build-guide/step-07-read-page.md))                                                         |
 | Type text  | One key press per printable ASCII character, so pages listening for keydown see it; other characters (emoji, accents) are inserted as text. Stops when the call runs out of time ([timeouts](02-request-flow.md#timeouts)) |
 | Press keys | Chords such as `ctrl+a`. With ctrl, alt or cmd held, no text is sent, so `ctrl+a` selects instead of typing "a". Zoom chords are refused, since zooming would move every coordinate.                                       |
 

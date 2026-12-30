@@ -27,7 +27,7 @@ Checks 1 and 2 together are **auto-wait**, which takes at most 10 s in all. Each
 
 An action that can change the page waits; one that only looks does not.
 
-- **Wait:** the four clicks, `hover`, `scroll`, `type_text`, `press_key`, `form_input`, `handle_dialog`, `javascript_tool`, `navigate` (after its own page load), and `file_upload` once the user has answered.
+- **Wait:** the four clicks, `left_click_drag`, `hover`, `scroll`, `scroll_to`, `type_text`, `press_key`, `form_input`, `handle_dialog`, `javascript_tool`, `navigate` (after its own page load), and `file_upload` once the user has answered.
 - **Do not wait:** `screenshot`, `zoom`, `wait`, `wait_for`, `read_page`, `find`, `get_page_text`, the console and network tools, and the tab tools.
 
 ### What counts
