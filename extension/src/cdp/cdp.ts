@@ -9,6 +9,8 @@
 //   isAttached            whether this worker is attached to a tab now
 //   listIframeSessions    the iframes of a tab that Chrome runs in a process of their own; each
 //                         has a CDP session of its own, which commands for it must name
+//   whileDrawing          keeps a tab drawing while a tool works in it, also when nobody can see it
+//   limited               a reply, or an error when it takes too long
 //   tapEvents             passes a tab's events to a listener until removed, for a read that
 //                         collects what Chrome sends while it runs (read_console_messages)
 // It also passes each tab's dialog events to dialogs.ts, and its request events to requests.ts
@@ -48,6 +50,10 @@ const AUTO_ATTACH: Protocol.Target.SetAutoAttachRequest = {
 const IFRAME_LIMIT_MS = 3_000;
 const IFRAME_ATTACH_LIMIT_MS = 250;
 
+/** How long a tab goes on drawing after a call, so that one call after another does not restart it. */
+const DRAW_AFTER_MS = 10_000;
+const DRAW_START_LIMIT_MS = 1_000;
+
 /** The CDP session of a tab, or of an iframe in it that has its own. */
 export type CdpTarget = number | { tabId: number; sessionId: string };
 
@@ -64,6 +70,8 @@ const iframeSessions = new Map<number, Map<string, IframeSession>>();
 const attached = new Set<number>();
 /** Attaches in progress, so two calls on one tab share a single attach. */
 const attaching = new Map<number, Promise<void>>();
+/** Tabs that whileDrawing keeps drawing, with the timer that ends it once no call runs. */
+const drawing = new Map<number, ReturnType<typeof setTimeout> | undefined>();
 /** Listeners added by tapEvents, per tab or iframe session. */
 const taps = new Map<number | string, Set<CdpEventListener>>();
 
@@ -74,6 +82,8 @@ chrome.debugger.onDetach.addListener((source) => {
   if (source.tabId !== undefined) {
     attached.delete(source.tabId);
     iframeSessions.delete(source.tabId);
+    clearTimeout(drawing.get(source.tabId));
+    drawing.delete(source.tabId);
     // No more events arrive for this tab, so a record kept now could only go stale.
     dialogClosed(source.tabId);
     forgetTab(source.tabId);
@@ -84,6 +94,12 @@ chrome.debugger.onDetach.addListener((source) => {
 // Registered at the top level so Chrome delivers them to a service worker that it restarted.
 chrome.debugger.onEvent.addListener((source, method, params) => {
   if (source.tabId === undefined) {
+    return;
+  }
+  if (method === "Page.screencastFrame") {
+    const { sessionId } =
+      params as unknown as Protocol.Page.ScreencastFrameEvent;
+    onPicture(source.tabId, sessionId);
     return;
   }
   if (method.startsWith("Target.")) {
@@ -215,8 +231,66 @@ export async function listIframeSessions(tabId: number): Promise<CdpTarget[]> {
   return [...sessions.keys()].map((sessionId) => ({ tabId, sessionId }));
 }
 
+/**
+ * Runs `run` while the tab is kept drawing, and for DRAW_AFTER_MS after it. Chrome draws a tab that
+ * nobody can see about once a second or not at all, and much waits for that: a menu moves to its
+ * place, a mouse event is answered, a screenshot is taken. Recording the tab makes Chrome draw it
+ * as if it were in front. The pictures, as small as they can be, are thrown away.
+ * Not switched off after each call: one started right after a stop sometimes has no effect.
+ */
+export async function whileDrawing<T>(
+  tabId: number,
+  run: () => Promise<T>,
+): Promise<T> {
+  const on = drawing.has(tabId);
+  clearTimeout(drawing.get(tabId));
+  drawing.set(tabId, undefined); // before the start, or onPicture ends it at the first picture
+  if (!on) {
+    // A failure is ignored: the tools work without it, as they do in a tab in front.
+    await limited(
+      sendCdpCommand(tabId, "Page.startScreencast", {
+        format: "jpeg",
+        quality: 1,
+        maxWidth: 32,
+        maxHeight: 32,
+      }),
+      DRAW_START_LIMIT_MS,
+    ).catch(() => undefined);
+  }
+  try {
+    return await run();
+  } finally {
+    // Missing when the debugger detached meanwhile.
+    if (drawing.has(tabId)) {
+      drawing.set(
+        tabId,
+        setTimeout(() => stopDrawing(tabId), DRAW_AFTER_MS),
+      );
+    }
+  }
+}
+
+function stopDrawing(tabId: number): void {
+  drawing.delete(tabId);
+  chrome.debugger
+    .sendCommand({ tabId }, "Page.stopScreencast")
+    .catch(() => undefined);
+}
+
+/** Chrome stops drawing until a picture is acknowledged. */
+function onPicture(tabId: number, sessionId: number): void {
+  if (!drawing.has(tabId)) {
+    // Left on by a worker that Chrome stopped: its timer went with it.
+    stopDrawing(tabId);
+    return;
+  }
+  chrome.debugger
+    .sendCommand({ tabId }, "Page.screencastFrameAck", { sessionId })
+    .catch(() => undefined);
+}
+
 /** `reply`, or an error when it takes longer than `ms`. */
-async function limited<T>(reply: Promise<T>, ms: number): Promise<T> {
+export async function limited<T>(reply: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`no reply in ${ms} ms`)), ms);
@@ -270,6 +344,8 @@ export async function detachCdpFromAllTabs(): Promise<void> {
       ),
   );
   attached.clear();
+  drawing.forEach((timer) => clearTimeout(timer));
+  drawing.clear();
 }
 
 /**

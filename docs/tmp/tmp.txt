@@ -4,6 +4,8 @@ Branch: main. Nothing in progress.
 17 tools are built (version 0.1.7), and GitHub runs the checks on every pull request.
 
 LAST MERGED
+  #17  Clicks and screenshots work in tabs behind others
+       (docs/Status/How-it-works/background-tabs.md). Found by testing 15 popular sites
   #16  Downloads (docs/Status/How-it-works/downloads.md)
          check_downloads    what the agent downloaded, whether it is finished, and where it is
          save_page_as_pdf   saves a page as a PDF
@@ -39,6 +41,7 @@ OPEN BUGS  (fix only if the user agrees)
 3  Right after the first page load in a browser that has just started, the page can miss a click
    (4 of 8 in a test). Clicks a moment later all arrived. Cause not known
 4  save_page_as_pdf once told the agent to stop after one 45 s wait instead of two. Not reproduced
+5  type_text says it worked when the page takes the focus away halfway, such as an advert loading
 
 
 SMALL CHANGES TO DECIDE  (found in reviews, none done)

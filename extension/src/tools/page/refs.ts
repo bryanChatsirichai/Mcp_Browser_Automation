@@ -205,9 +205,31 @@ export async function refPoint(tabId: number, ref: string): Promise<CssPoint> {
       objectId,
     }).catch(() => undefined);
     return target === tabId
-      ? centre()
+      ? moveOnto(tabId, centre)
       : moveInto(tabId, frame, backendNodeId, centre);
   });
+}
+
+/**
+ * Moves the mouse to `centre` until it is still there afterwards, and returns the point. A menu may
+ * move to its place only when the mouse does, and a click where it was would press something else.
+ * Gives up after MOUSE_LIMIT_MS, for an element that never stops moving.
+ */
+async function moveOnto(
+  tabId: number,
+  centre: () => Promise<CssPoint>,
+): Promise<CssPoint> {
+  const endBy = Date.now() + MOUSE_LIMIT_MS;
+  let point = await centre();
+  for (;;) {
+    await hover(tabId, point);
+    const now = await centre();
+    const moved = Math.hypot(now.x - point.x, now.y - point.y) >= 1;
+    if (!moved || Date.now() >= endBy) {
+      return now;
+    }
+    point = now;
+  }
 }
 
 /**

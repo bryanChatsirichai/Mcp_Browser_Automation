@@ -11,6 +11,7 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
 | [auto-wait.md](How-it-works/auto-wait.md)                     | How actions wait for the page, and how `wait_for` waits for text                        |
 | [file-upload.md](How-it-works/file-upload.md)                 | How `file_upload` lets the user pick a file for an upload button                        |
 | [downloads.md](How-it-works/downloads.md)                     | How the agent's downloads are told apart and saved where the user says; PDFs            |
+| [background-tabs.md](How-it-works/background-tabs.md)         | How clicks and screenshots work in a tab nobody can see                                 |
 | [dialogs.md](How-it-works/dialogs.md)                         | How native dialogs are caught and answered with `handle_dialog`                         |
 | [browser-batch.md](How-it-works/browser-batch.md)             | How `browser_batch` checks and runs a list of calls                                     |
 | [javascript-tool.md](How-it-works/javascript-tool.md)         | How `javascript_tool` runs code, and its limits                                         |

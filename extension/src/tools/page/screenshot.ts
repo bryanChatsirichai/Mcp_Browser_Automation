@@ -1,13 +1,16 @@
 // computer screenshot: a JPEG of the visible part of the page, in the frame that the model's
 // coordinates use (../input/frame.ts). checkToolCall has already checked the tab and its URL.
 
-import { sendCdpCommand } from "../../cdp/cdp.js";
+import { limited, sendCdpCommand } from "../../cdp/cdp.js";
+import { ToolError } from "../../shared/errors.js";
 import type { ToolImage } from "../../shared/protocol.js";
 import { frameOf } from "../input/frame.js";
 
 /** devicePixelRatio is the screen's scale times the zoom level (25% to 500% in Chrome). */
 const MIN_DEVICE_PIXEL_RATIO = 0.25;
 const MAX_DEVICE_PIXEL_RATIO = 10;
+/** Chrome can wait for ever to draw a tab that nobody can see, and the calls behind it would too. */
+const CAPTURE_LIMIT_MS = 10_000;
 
 export interface Screenshot {
   /** Sent to the model as an image part, not as JSON text. */
@@ -45,7 +48,7 @@ export async function captureViewport(
   );
   // The size the model sees and clicks in: the visible area shrunk to fit MAX_FRAME_EDGE.
   const frame = frameOf(view.clientWidth, view.clientHeight);
-  const { data } = await sendCdpCommand(tabId, "Page.captureScreenshot", {
+  const capture = sendCdpCommand(tabId, "Page.captureScreenshot", {
     format: "jpeg",
     quality: 80,
     // Chrome makes the image CSS px x clip scale x devicePixelRatio (measured at a scale
@@ -57,6 +60,15 @@ export async function captureViewport(
       height: view.clientHeight,
       scale: (frame.ratio * scale) / devicePixelRatio,
     },
+  });
+  const { data } = await limited(capture, CAPTURE_LIMIT_MS).catch((error) => {
+    if (error instanceof ToolError) {
+      throw error;
+    }
+    throw new ToolError(
+      "TIMEOUT",
+      "The browser did not deliver the screenshot within 10 s. Try once more, or use read_page or get_page_text.",
+    );
   });
   return {
     image: { data, mimeType: "image/jpeg" },

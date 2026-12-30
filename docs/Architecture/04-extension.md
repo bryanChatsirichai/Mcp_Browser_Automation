@@ -104,10 +104,13 @@ Every other file reaches Chrome's debugger through these functions:
 | `sendCdpCommand(target, method, params)` | Attaches if needed, runs one typed CDP command on a tab, or on an iframe with its own session, turns a failure into `CDP_ERROR` |
 | `detachCdpFromAllTabs()`                 | Waits for attaches in progress, then detaches from every tab (on Disconnect)                                                    |
 | `tapEvents(target, listener)`            | Passes the events of a tab or an iframe session to a listener until removed (the console read, auto-wait, `file_upload`)        |
+| `whileDrawing(tabId, run)`               | Keeps the tab drawing while a tool works in it, and for 10 s after                                                              |
 | `isAttached(tabId)`                      | Lets a wait stop once the tab closed or the user cancelled the debugging bar                                                    |
 | `listIframeSessions(tabId)`              | The sessions of the iframes that Chrome runs in a process of their own                                                          |
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
+
+**Drawing.** Even so, Chrome hardly draws a tab that nobody can see, so a menu may not be in its place yet and a screenshot can wait for ever. `runTool` therefore runs each tool inside `whileDrawing`, which has Chrome record the tab as tiny pictures and throws them away, and a click by ref measures again after the mouse has moved. Why, and what else was tried: [background-tabs.md](../Status/How-it-works/background-tabs.md).
 
 **Iframe sessions.** Every attach also sends `Target.setAutoAttach`, so Chrome opens a session for each iframe in a process of its own, now and later; the same is sent to each of those, for the iframes inside it. A command to such a session fails after 3 s without a reply, because an iframe that is moving to another page may never answer. Its events reach only a listener that asked for that session, not the records below.
 
