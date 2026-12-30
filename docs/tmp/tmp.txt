@@ -54,15 +54,14 @@ Clicks and typing
      Cause not known
   3  type_text says it worked when the page takes the focus away halfway (W3Schools, 2026-12-27)
   4  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered
-  5  CSS :hover styles do not show in the agent's tab. They do in a plain headless Chrome, so look
-     at the tab or its window, not at the mouse event
-  6  Older Claude models may shrink a full-size screenshot, so clicks by position could be about 7%
+  5  Older Claude models may shrink a full-size screenshot, so clicks by position could be about 7%
      off. Worked out from the docs, not tried
 Waiting and finding
-  7  navigate says "loaded" while a "Just a moment" check shows (Stack Overflow, npm).
+  6  navigate says "loaded" while a "Just a moment" check shows (Stack Overflow, npm).
      Way round it: wait_for a word from the page
-  8  wait_for does not see the grey hint text in an empty field (Google Maps). find does
-  9  find does not see a field that has no name (Wikipedia's search page). read_page does
+  7  wait_for does not see the grey hint text in an empty field (Google Maps). find does
+  8  find does not see a field that has no name (Wikipedia's search page). read_page does
+  9  find does not know "slider" as a kind of element. The name of the slider works
  10  A screenshot taken while fonts load can have no text (npm, seen once)
 Files
  11  save_page_as_pdf once told the agent to stop after one 45 s wait instead of two.

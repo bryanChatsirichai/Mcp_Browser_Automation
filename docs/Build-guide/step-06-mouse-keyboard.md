@@ -94,7 +94,6 @@ All return `{ tabId }`; the model takes a screenshot to see the result. The hand
 - **A list that needs a longer press than 0.3 s** does not start dragging.
 - **Parallel calls would interleave key and mouse sequences.** This is why step 3's queue is serial.
 - **A long text can outlive its call.** `typeText` and `pressKeys` take the call's deadline and stop just before it, saying how far they got; otherwise the rest would go into whatever field the next call focuses.
-- **CSS `:hover` styles do not show in the agent's tab** after `hover`, though `mouseenter` fires, so CSS-only hover menus stay closed. Not investigated yet.
 
 ## Carry forward
 
