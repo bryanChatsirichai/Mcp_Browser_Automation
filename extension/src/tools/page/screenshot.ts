@@ -70,16 +70,19 @@ export async function captureViewport(
       };
   // Image px per CSS px.
   const imageScale = frame.ratio * enlarged * scale;
+  // Window px per CSS px: what the user set with Ctrl and + or -. Chrome reads the clip in window
+  // px, but mouse events in CSS px, so a click must not be multiplied by it.
+  const browserZoom = view.zoom ?? 1;
   const capture = sendCdpCommand(tabId, "Page.captureScreenshot", {
     format: "jpeg",
     quality: 80,
-    // Chrome makes the image CSS px x clip scale x devicePixelRatio (measured at a scale
-    // factor of 2), so divide by devicePixelRatio or HiDPI screens get double-size images.
+    // Chrome makes the image clip px x clip scale x the screen's scale. devicePixelRatio is the
+    // screen's scale x browserZoom, so dividing by it gives CSS px x imageScale.
     clip: {
-      x: view.pageX + area.x,
-      y: view.pageY + area.y,
-      width: area.width,
-      height: area.height,
+      x: (view.pageX + area.x) * browserZoom,
+      y: (view.pageY + area.y) * browserZoom,
+      width: area.width * browserZoom,
+      height: area.height * browserZoom,
       scale: imageScale / devicePixelRatio,
     },
   });

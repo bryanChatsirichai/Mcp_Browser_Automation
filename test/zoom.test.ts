@@ -9,17 +9,29 @@ const noEvents = { addListener() {}, removeListener() {} };
 type Params = Record<string, any>;
 
 let captures: Params[] = [];
+let mouse: Params[] = [];
+/** The browser zoom, set with Ctrl and + or -. The protocol lets Chrome leave it out. */
+let browserZoom: number | undefined;
 /** A 3136x1764 viewport, so 2 CSS px to a frame px, on a HiDPI screen and scrolled down. */
 const REPLIES: Record<string, (params: Params) => unknown> = {
-  "Runtime.evaluate": () => ({ result: { value: 2 } }),
+  "Page.getFrameTree": () => ({
+    frameTree: {
+      frame: { id: "main", loaderId: "L", url: "https://a.example/" },
+    },
+  }),
+  "Runtime.evaluate": () => ({ result: { value: 2 * (browserZoom ?? 1) } }),
   "Page.getLayoutMetrics": () => ({
     cssVisualViewport: {
       clientWidth: 3136,
       clientHeight: 1764,
       pageX: 10,
       pageY: 5000,
+      zoom: browserZoom,
     },
   }),
+  "Input.dispatchMouseEvent": (params) => {
+    mouse.push(params);
+  },
   "Page.captureScreenshot": (params) => {
     captures.push(params);
     return { data: "AAAA" };
@@ -59,7 +71,11 @@ const computer = (args: object) =>
     Date.now() + 60_000,
   ) as Promise<Params>;
 
-beforeEach(() => (captures = []));
+beforeEach(() => {
+  captures = [];
+  mouse = [];
+  browserZoom = undefined;
+});
 
 test("zoom captures only the region, where the page is scrolled to, 4 times the frame's size", async () => {
   const { note, ...result } = await computer({
@@ -127,3 +143,54 @@ test("a screenshot still captures the whole viewport at the frame's size", async
     frameHeight: 882,
   });
 });
+
+// Chrome reads the clip in window px (CSS px x browser zoom), but a click in CSS px.
+for (const zoom of [0.8, 1.5]) {
+  const close = (actual: Params, expected: Params) => {
+    for (const [key, value] of Object.entries(expected)) {
+      assert.ok(
+        Math.abs(actual[key] - value) < 1e-6,
+        `${key}: ${actual[key]}, expected ${value}`,
+      );
+    }
+  };
+
+  test(`at a browser zoom of ${zoom * 100}%, a scrolled page is captured where it is, at the reported size`, async () => {
+    browserZoom = zoom;
+    const shot = await computer({ action: "screenshot" });
+    const region = [400, 300, 700, 500];
+    const zoomed = await computer({ action: "zoom", region });
+    close(captures[0].clip, {
+      x: 10 * zoom,
+      y: 5000 * zoom,
+      width: 3136 * zoom,
+      height: 1764 * zoom,
+    });
+    close(captures[1].clip, {
+      x: 810 * zoom,
+      y: 5600 * zoom,
+      width: 600 * zoom,
+      height: 400 * zoom,
+    });
+    // Chrome makes the image clip px x clip scale x the screen's scale, here 2.
+    [shot, zoomed].forEach(({ width, height }, i) => {
+      const { clip } = captures[i];
+      close(
+        { width, height },
+        {
+          width: clip.width * clip.scale * 2,
+          height: clip.height * clip.scale * 2,
+        },
+      );
+    });
+  });
+
+  test(`at a browser zoom of ${zoom * 100}%, a click stays in CSS px`, async () => {
+    browserZoom = zoom;
+    await computer({ action: "left_click", coordinate: [400, 300] });
+    assert.ok(mouse.some(({ type }) => type === "mousePressed"));
+    for (const { x, y } of mouse) {
+      assert.deepEqual([x, y], [800, 600]);
+    }
+  });
+}
