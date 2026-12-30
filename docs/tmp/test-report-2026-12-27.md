@@ -1,58 +1,47 @@
 # Browser test report, 2026-12-27
 
-**Result: nothing is broken by the iframe work.** All three parts are built and every area passed. One older bug in `find` turned up, also in the version on `main`; it is fixed.
+**Result: downloads and `save_page_as_pdf` work, and the older tools still do.** One wrong message was seen once and not explained ([below](#one-open-question)).
 
-- **Tested first:** part 1 of [iframe support](../Build-guide/step-11-iframes.md), after the code cleanup. Branch `feature/iframes`, not committed.
-- **How:** through the browser MCP in the user's own Chrome 159, on the pages in `test/pages` and on W3Schools.
-- **Automated checks:** 233 of 233 tests passed then, 257 of 257 at the end; type check and formatting are clean.
+- **What:** branch `feature/downloads`, version 0.1.7.
+- **Where:** the user's own Chrome 159 through the browser MCP, and separate Chrome 159 windows driven by a script, both with the real relay and extension.
+- **Automated:** 279 of 279 tests; type check and formatting clean.
 
-## Results
+## Downloads and PDF
 
-| Area                  | What was checked                                                                                                                   | Result             |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| Reading iframes       | Same site, nested, shrunken, `role=presentation`, written in the page; each with its site                                          | Pass               |
-| Acting in iframes     | Clicks in 5 iframes, typing in 3, ticking 3 boxes, each time after scrolling                                                       | Pass               |
-| Iframes in a back tab | Clicks in 5 iframes, typing, ticking                                                                                               | Pass               |
-| Iframes not read      | A tiny one skipped with a note; sandboxed and other-site ones marked "not read"                                                    | Pass               |
-| Reloading an iframe   | Its old refs are refused; refs in the other iframes still work                                                                     | Pass               |
-| Clicks by position    | In a sandboxed and an other-site iframe, and typing in the latter                                                                  | Pass               |
-| Forms                 | Text with accents, Thai and emoji, replacing text, dropdown, multi-select, tick box, radio, slider, submit; 2 wrong values refused | Pass               |
-| Mouse and refs        | Hover, right, double and triple click, scroll; removed, hidden and out-of-range targets refused                                    | Pass               |
-| Pages and tabs        | Load, back, forward, a link that opens a new tab, closing tabs                                                                     | Pass               |
-| Waiting               | Text that appears late, text in a web component, a time-out                                                                        | Pass               |
-| Dialogs               | Prompt with an answer, confirm followed by alert; other tools refused meanwhile                                                    | Pass               |
-| Site policy           | `chrome://settings` and an always-blocked address refused                                                                          | Pass               |
-| `javascript_tool`     | Reads the page title; reloads an iframe                                                                                            | Pass               |
-| Network and console   | Lists, errors only, failed only, one request in full; passwords and tokens hidden                                                  | Pass               |
-| `find`                | Links, repeated buttons, Spanish and Chinese, no match, inside iframes                                                             | 1 bug, since fixed |
-| W3Schools             | Reads and clicks inside its own iframe; a long iframe is cut and the rest of the page still listed                                 | Pass               |
+Every case is in [downloads.md](../Status/How-it-works/downloads.md#7-checks). In short:
 
-## Bug found: `find` can miss a word next to a text box
+| Area                                                                       | Own Chrome | Script |
+| -------------------------------------------------------------------------- | ---------- | ------ |
+| "Save as" for a link, form, new tab, iframe, page that starts it by itself | Pass       | Pass   |
+| Cancel; another folder; another name                                       | Pass       | Pass   |
+| Slow, late and broken files                                                | Pass       | Pass   |
+| A real website: 10 MB from nodejs.org                                      | Pass       |        |
+| PDF of the test page, and of a Wikipedia page                              | Pass       | Pass   |
+| "Save as" left unanswered for 45 s                                         | Pass       | Pass   |
+| A file moved away afterwards is reported as `deleted`                      | Pass       |        |
+| "Save without asking", incognito, blocked site, Disconnect                 |            | Pass   |
+| A download in the user's own tab stays hidden                              |            | Pass   |
 
-- **What happens:** when a paragraph holds a text box, `find` joins the typed text to the words after it.
-- **Example:** on `test_dynamic.html`, type `abc` in the Filter box. The page shows "Filtered: abc", but `find` sees `abcFiltered: abc`, so a search for "filtered" finds nothing.
-- **Cause:** `joinParagraphs` in `extension/src/tools/page/find.ts` joins the pieces without a space around a field.
-- **Not from this work:** the version on `main` gives the same result on the same content.
-- **Effect:** small. `read_page`, `get_page_text` and `wait_for` are not affected.
-- **Fixed afterwards, on the same day:** a field or button in a paragraph now has a space on each side. Buttons had the same problem (`SaveSaved`). Covered by a test in `test/find.test.ts`.
+## The other tools, in the user's Chrome
 
-## Later the same day: parts 2 and 3
+| Area             | What was checked                                                                                                | Result |
+| ---------------- | --------------------------------------------------------------------------------------------------------------- | ------ |
+| Iframes          | Reading 9; clicks in same-site, nested, shrunken and sandboxed ones; typing and ticking in other-site ones      | Pass   |
+| Forms            | Accents, Thai and emoji; dropdown, multi-select, tick box, radio, slider, submit; an option that does not exist | Pass   |
+| Waiting, `find`  | Late results, a search box that waits for typing to stop, text next to a field                                  | Pass   |
+| Tabs, history    | A link to a new tab, closing it, back, forward                                                                  | Pass   |
+| Dialogs          | Prompt with an answer; confirm followed by an alert                                                             | Pass   |
+| Refs             | Hover, a button far down the page, a removed element refused                                                    | Pass   |
+| Network, console | Lists, failed only, an uncaught error; the token and card number hidden                                         | Pass   |
+| Site policy      | `chrome://settings` and a metadata address refused                                                              | Pass   |
+| Public sites     | Wikipedia and nodejs.org: loading, `find`, a screenshot                                                         | Pass   |
 
-Checked in the user's Chrome after the parts above, and again, apart from `file_upload` and Wikipedia, after a last review and cleanup of the code.
+## One open question
 
-| Area               | What was checked                                                                         | Result |
-| ------------------ | ---------------------------------------------------------------------------------------- | ------ |
-| Other-site iframes | Reading, clicks, typing and ticking in a sandboxed, an other-site and a nested iframe    | Pass   |
-| `get_page_text`    | Iframe text in its own list, each with its site; adverts on W3Schools short and labelled | Pass   |
-| `wait_for`         | Text appearing and disappearing in iframes, the iframe named, a time-out that names it   | Pass   |
-| `file_upload`      | The user picked a file in an other-site iframe; the agent got only its name and size     | Pass   |
-| Wikipedia          | `find` and `wait_for` on a long page without iframes                                     | Pass   |
+`save_page_as_pdf` waited 45 s for the user while an older "Save as" window was also open. Its note told the agent to stop and tell the user, which should come only after 60 s. The file was saved correctly. A unit test and three replays in a separate Chrome gave the right note, so the cause is not known.
 
-## Not tested in the browser
+## Not tested
 
-- An iframe from a site on the blocked list: it needs a change to the user's settings. It was checked in a separate headless Chrome with the real extension: not read, and clicks refused by ref and by position.
-
-## Known limits
-
-- Tab can move the cursor into a blocked site's iframe, and typing then goes there.
-- `read_network_requests` and `read_console_messages` do not cover iframes from other sites.
+- An agent choosing the new tools by itself in a new chat: this chat had the old tool list, so the two new tools were called directly on the relay.
+- A download that takes minutes; macOS and Linux.
+- `file_upload` and the `javascript_tool` approval window, which these changes do not touch apart from sharing the code that brings Chrome to the front.

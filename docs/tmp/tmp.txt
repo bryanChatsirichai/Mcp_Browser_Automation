@@ -1,30 +1,35 @@
 WHERE I LEFT OFF  (2026-12-27)
 ==============================
 Branch: main. Nothing in progress.
-15 tools are built, and GitHub runs the checks on every pull request.
+17 tools are built (version 0.1.7), and GitHub runs the checks on every pull request.
 
 LAST MERGED
-  Iframes (version 0.1.5): the reading tools, clicks, typing, form_input, wait_for and file_upload
-       work inside them, also those of other sites. Blocked sites are not read or clicked. How and
-       why: build guide step 11. Also a fix in find, for words next to a field or a button
+  #17  Clicks and screenshots work in tabs behind others
+       (docs/Status/How-it-works/background-tabs.md). Found by testing 15 popular sites
+  #16  Downloads (docs/Status/How-it-works/downloads.md)
+         check_downloads    what the agent downloaded, whether it is finished, and where it is
+         save_page_as_pdf   saves a page as a PDF
+         "Save as"          opens for each of the agent's files, so I choose the folder. To turn it
+                            off: popup > Downloads > Save without asking
+  #15  Iframes: the tools work inside them; blocked sites are not read or clicked (build guide 11)
   #14  find: the agent searches a page for a few words (docs/Status/How-it-works/find.md)
-  #13  the relay tested as a whole, and the GitHub checks
 
 
 TO DO NEXT
 ==========
-1  Test in a NEW chat that an agent tries other words by itself. Ask it to use find for the
-   "register link" on test_find.html, which says "Create account"
-2  Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
-3  Decide: make the GitHub checks required before merging (main-protection rule on GitHub)
-4  Build the next tool
+1  Switch to main and pull, then follow HOW TO RUN below, so Chrome and the relay use the merged code
+2  Test in a NEW chat that an agent uses the tools by itself:
+   - check_downloads: "download the report from http://127.0.0.1:8123/test_downloads.html and tell
+     me the total" (it should answer 1200)
+   - find with other words: the "register link" on test_find.html says "Create account"
+3  Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
+4  Build the next tool: zoom, unless another one matters more
+5  Decide: make the GitHub checks required before merging (main-protection rule on GitHub)
 
 NEXT TOOLS  (suggested order, not agreed yet; details in docs/Status/tool-roadmap.md)
-1  downloads_list, pdf  Need the new "downloads" permission.
-                        DECIDE FIRST: return a local file path (I would), or a URL as step 9 plans?
-2  zoom                 A sharper screenshot of one area
-Later: files download, left_click_drag, scroll_to, record, the access token (step 12), the network
-       and console tools in iframes of other sites
+1  zoom       A sharper screenshot of one area
+Later: left_click_drag, scroll_to, record, the access token (step 12), the network and console
+       tools in iframes of other sites
 Left out for now: file_upload from a file location I type in the chat
 
 
@@ -35,6 +40,8 @@ OPEN BUGS  (fix only if the user agrees)
    the same mouse event, so look at the tab or its window, not at the event
 3  Right after the first page load in a browser that has just started, the page can miss a click
    (4 of 8 in a test). Clicks a moment later all arrived. Cause not known
+4  save_page_as_pdf once told the agent to stop after one 45 s wait instead of two. Not reproduced
+5  type_text says it worked when the page takes the focus away halfway, such as an advert loading
 
 
 SMALL CHANGES TO DECIDE  (found in reviews, none done)
@@ -55,6 +62,8 @@ Wording
 
 NOT CHECKED YET
 ===============
+- Downloads: one that takes minutes, and in my own Chrome that a file from my own tab stays hidden
+  and that "Save without asking" works (both passed in a separate one)
 - Iframes: one from a blocked site, in my own Chrome (passed in a separate one), and one from a
   slow server (unit-tested only)
 - javascript_tool's approval window and the popup, since the code cleanup (need a person)
@@ -74,4 +83,4 @@ HOW TO RUN
 3  /mcp in Claude Code and reconnect, or it keeps the old tool list. A new chat can need it too
 4  Test pages: node test/server.ts, then http://127.0.0.1:8123/test_find.html
    (or another file in test/pages). Keep 127.0.0.1 for test_iframe.html: its iframe from another
-   site comes from localhost
+   site comes from localhost. Restart the server after pulling: it serves the old code until then

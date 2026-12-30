@@ -40,6 +40,8 @@ A service worker has no DOM, and `MediaRecorder` needs one. An **offscreen docum
 4. Start `Page.startScreencast` as JPEG at quality 70, with the maximum width and height set to the **CSS** viewport size (`Page.getLayoutMetrics`). Otherwise a HiDPI screen quadruples the pixel count.
 5. If the screencast fails to start, undo everything: close the document and clear the recording.
 
+> **Conflict to solve first:** `whileDrawing` in `cdp.ts` already runs a screencast on every tab the agent works in, throws its frames away and stops it 10 s after the last call ([background-tabs.md](../Status/How-it-works/background-tabs.md)). Most likely a tab has only one, so a recording has to take it over, and give it back when it ends.
+
 **13.4 Frames in the worker.** In an `onEvent` listener for `Page.screencastFrame` on the root session:
 
 1. Always acknowledge with `Page.screencastFrameAck`; Chrome stops sending frames until it is acknowledged.

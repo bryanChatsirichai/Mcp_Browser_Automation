@@ -98,6 +98,7 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/tools/input/input.ts      mouse and keyboard through CDP
   src/tools/input/file-upload.ts  file_upload: opens the file window and waits for the user
   src/tools/input/injected/     file-pick.ts: file_upload's code that runs inside the page (pure)
+  src/tools/downloads/          check_downloads, "Save as" for the agent's downloads; pdf.ts: save_page_as_pdf
   src/tools/input/frame.ts      screenshot pixels to CSS pixels (pure)
   src/cdp/cdp.ts                the only caller of chrome.debugger: attach, send, detach, events
   src/cdp/dialogs.ts            open dialogs per tab, raceDialog, checkNoDialog (pure)

@@ -20,6 +20,8 @@ export interface Settings {
   allowFileUrls: boolean;
   /** Whether javascript_tool runs, and whether the user approves each run first (approval/). */
   javascriptMode: JavaScriptMode;
+  /** Whether "Save as" opens for each file the agent downloads (tools/downloads/). */
+  askWhereToSave: boolean;
 }
 
 /**
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   allowedSites: [],
   allowFileUrls: false,
   javascriptMode: "ask",
+  askWhereToSave: true,
 };
 
 /** Stored values merged over the defaults, so a setting added later has a value for existing users. */

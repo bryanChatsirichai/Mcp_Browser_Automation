@@ -33,6 +33,10 @@ test("DEFAULT_SETTINGS: JavaScript asks every time until the user chooses otherw
   assert.equal(DEFAULT_SETTINGS.javascriptMode, "ask");
 });
 
+test("DEFAULT_SETTINGS: the agent's downloads ask where to save until the user chooses otherwise", () => {
+  assert.equal(DEFAULT_SETTINGS.askWhereToSave, true);
+});
+
 test("connectionChanged: changing the JavaScript setting does not reconnect", () => {
   // checkToolCall reads it on every call, so a change applies without a reconnect.
   assert.equal(

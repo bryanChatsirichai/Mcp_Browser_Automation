@@ -50,13 +50,15 @@ The WebSocket arrow points from the extension to the relay on purpose: a browser
 | `computer`              | Screenshot, wait, click, hover, type, press keys and scroll, at a point or on a `ref` |
 | `form_input`            | Sets a select, checkbox, radio, date, time or range field                             |
 | `file_upload`           | Opens Chrome's file window on an upload button and waits while you pick the file      |
+| `check_downloads`       | Lists the files the agent's tabs downloaded; you choose where each one is saved       |
+| `save_page_as_pdf`      | Saves a page as a PDF, also where you choose                                          |
 | `javascript_tool`       | Runs JavaScript in the page, like the DevTools console                                |
 | `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog                                |
 | `read_network_requests` | Lists the page's requests, or shows one in full with its reply; secrets hidden        |
 | `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings          |
 | `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                |
 
-An action that can change the page also waits until the page has finished reacting. Planned tools, such as downloads, are in the [tool roadmap](docs/Status/tool-roadmap.md).
+An action that can change the page also waits until the page has finished reacting. Planned tools are in the [tool roadmap](docs/Status/tool-roadmap.md).
 
 **Limits:** the agent cannot use a pop-up window, such as "Sign in with Google"; it is told that one opened, and asks you to complete it. It cannot see the network requests and console messages of embedded frames (iframes) from other sites.
 
@@ -118,7 +120,7 @@ What protects you:
 What it does **not** protect against:
 
 - **Prompt injection is reduced, not solved.** A page can still contain text written to steer the agent; text inside screenshots is not labelled at all.
-- **Little asks before acting.** The agent clicks, types and submits without confirmation. Only two tools need you: `javascript_tool` waits for your Allow by default, and `file_upload` waits for you to pick the file.
+- **Little asks before acting.** The agent clicks, types and submits without confirmation. It waits for you only to allow `javascript_tool`, to pick a file to upload, and to choose where a download is saved; the first and the last can be turned off in the popup.
 - **Allowed JavaScript runs as you**, with your cookies, on that site.
 - **Any program on this computer can use the relay.** Token authentication is not built yet.
 - **Private and intranet addresses are allowed** unless you use the allowed list, and a redirect to a blocked site loads before the next call is refused.
@@ -150,7 +152,8 @@ extension/             the browser extension (TypeScript, compiled to dist/)
   src/tools/           tool handlers; tabs/ (the tab group), page/ (reading,
                        searching, screenshots, forms, JavaScript), input/ (mouse,
                        keyboard and the file window), wait/ (waiting for the page
-                       after actions), inspect/ (console and network)
+                       after actions), inspect/ (console and network),
+                       downloads/ (downloads and PDF)
   src/policy/          the site policy: which URLs are allowed
   src/approval/        the window where you allow or deny a javascript_tool run
   src/cdp/             the Chrome DevTools Protocol link to each tab

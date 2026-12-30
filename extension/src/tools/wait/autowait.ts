@@ -20,7 +20,12 @@
 // link, window.open), since the action's own tab may show no change. A pop-up window, such as a
 // login, opens outside the group, so the result only says that it is there, for the user.
 
-import { isAttached, sendCdpCommand, tapEvents } from "../../cdp/cdp.js";
+import {
+  attachCdp,
+  isAttached,
+  sendCdpCommand,
+  tapEvents,
+} from "../../cdp/cdp.js";
 import { dialogSince } from "../../cdp/dialogs.js";
 import { watchRequests } from "../../cdp/requests.js";
 import type { RequestWatch } from "../../cdp/requests.js";
@@ -155,6 +160,10 @@ export async function withAutoWait(
       );
       if (opened.length > 0) {
         result.newTabs = (await tabContext(opened)).availableTabs;
+        // Attached now, so a download the new page starts by itself is seen as the agent's.
+        for (const tab of opened) {
+          attachCdp(tab.id!).catch(() => undefined);
+        }
       }
       // Only when the page opened more than reached the group: otherwise a pop-up outside it is
       // one the user opened meanwhile, which is not the agent's business.

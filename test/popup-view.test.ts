@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   claudeCodeCommand,
+  downloadsSummary,
   JAVASCRIPT_SUMMARY,
   siteAccessSummary,
   STATUS_COPY,
@@ -13,6 +14,11 @@ test('JAVASCRIPT_SUMMARY: names each choice on the collapsed "Run code on websit
     ask: "asks first",
     allow: "always allowed",
   });
+});
+
+test("downloadsSummary: says on the collapsed row whether the user is asked", () => {
+  assert.equal(downloadsSummary(true), "asks where to save");
+  assert.equal(downloadsSummary(false), "saved without asking");
 });
 
 test("siteAccessSummary: describes the defaults and an active policy", () => {

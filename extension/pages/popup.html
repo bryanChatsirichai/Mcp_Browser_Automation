@@ -729,6 +729,52 @@
       </div>
     </details>
 
+    <details id="downloads">
+      <summary>
+        <svg
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4.5 2.5L8 6l-3.5 3.5" />
+        </svg>
+        Downloads
+        <span id="downloads-summary" class="summary-note"></span>
+      </summary>
+      <div class="advanced-body">
+        <fieldset id="ask-where-to-save">
+          <legend>
+            When the agent downloads a file or saves a page as PDF
+          </legend>
+          <label class="choice">
+            <input type="radio" name="askWhereToSave" value="ask" />
+            <span
+              >Ask me where to save<small
+                >A "Save as" window opens for each file: choose a folder, or
+                cancel</small
+              ></span
+            >
+          </label>
+          <label class="choice">
+            <input type="radio" name="askWhereToSave" value="save" />
+            <span
+              >Save without asking<small
+                >Files go straight to your Downloads folder. Useful for many
+                files, or while you are away</small
+              ></span
+            >
+          </label>
+          <p class="hint">
+            Your own downloads are not affected. Files from blocked sites are
+            always stopped.
+          </p>
+        </fieldset>
+      </div>
+    </details>
+
     <details id="advanced">
       <summary>
         <svg

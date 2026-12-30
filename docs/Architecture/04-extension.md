@@ -5,7 +5,7 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
 ## Layers
 
 ```text
- Chrome events (startup, alarm, storage)
+ Chrome events (startup, alarm, storage, downloads)
         |
   background.ts               wires events to the connection; no logic of its own
         |
@@ -44,13 +44,13 @@ A Manifest V3 extension. Its service worker holds the connection to the relay an
 
 **`background.ts`** registers every listener during the worker's first run, as Chrome requires, then calls `reconnectIfAllowed`. It reacts to:
 
-| Event                               | Action                                                                                          |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Browser start (`runtime.onStartup`) | Connect, unless the last close needs the user (refused or replaced)                             |
-| Alarm `reconnect`, every 30 s       | The same; it also restarts a worker Chrome had stopped                                          |
-| `storage.local` settings change     | Reconnect if a connection field changed; on Disconnect, also detach the debugger from every tab |
-| `runtime.onMessage`                 | The approval window's page fetches its request and sends the user's answer                      |
-| `windows.onRemoved`                 | An approval window closed by the user refuses its run                                           |
+| Event                               | Action                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| Browser start (`runtime.onStartup`) | Connect, unless the last close needs the user (refused or replaced)                           |
+| Alarm `reconnect`, every 30 s       | The same; it also restarts a worker Chrome had stopped                                        |
+| `storage.local` settings change     | Reconnect if a connection field changed; on Disconnect, detach all tabs, forget the downloads |
+| `runtime.onMessage`                 | The approval window's page fetches its request and sends the user's answer                    |
+| `windows.onRemoved`                 | An approval window closed by the user refuses its run                                         |
 
 The alarm is created only when missing, because `alarms.create` with an existing name restarts its countdown.
 
@@ -104,10 +104,13 @@ Every other file reaches Chrome's debugger through these functions:
 | `sendCdpCommand(target, method, params)` | Attaches if needed, runs one typed CDP command on a tab, or on an iframe with its own session, turns a failure into `CDP_ERROR` |
 | `detachCdpFromAllTabs()`                 | Waits for attaches in progress, then detaches from every tab (on Disconnect)                                                    |
 | `tapEvents(target, listener)`            | Passes the events of a tab or an iframe session to a listener until removed (the console read, auto-wait, `file_upload`)        |
+| `whileDrawing(tabId, run)`               | Keeps the tab drawing while a tool works in it, and for 10 s after                                                              |
 | `isAttached(tabId)`                      | Lets a wait stop once the tab closed or the user cancelled the debugging bar                                                    |
 | `listIframeSessions(tabId)`              | The sessions of the iframes that Chrome runs in a process of their own                                                          |
 
 **Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
+
+**Drawing.** Even so, Chrome hardly draws a tab that nobody can see, so a menu may not be in its place yet and a screenshot can wait for ever. `runTool` therefore runs each tool inside `whileDrawing`, which has Chrome record the tab as tiny pictures and throws them away, and a click by ref measures again after the mouse has moved. Why, and what else was tried: [background-tabs.md](../Status/How-it-works/background-tabs.md).
 
 **Iframe sessions.** Every attach also sends `Target.setAutoAttach`, so Chrome opens a session for each iframe in a process of its own, now and later; the same is sent to each of those, for the iframes inside it. A command to such a session fails after 3 s without a reply, because an iframe that is moving to another page may never answer. Its events reach only a listener that asked for that session, not the records below.
 
@@ -249,11 +252,15 @@ All input goes through CDP `Input.*` events, which pages treat as trusted, unlik
 
 The user picks the file in Chrome's own file window. The tool clicks the upload button with the file window held back (`Page.setInterceptFileChooserDialog`), which names the real upload box; brings the tab to the front, minimising and restoring the window when Windows would not let it come forward; opens the file window for that box; and waits up to 45 s. The record of the open window is kept on the page, so a later call returns a late pick even after the worker restarted. Details: [file-upload.md](../Status/How-it-works/file-upload.md).
 
+### Downloads (`tools/downloads/`: `check_downloads`, `save_page_as_pdf`)
+
+Chrome's downloads API does not name the tab, so `cdp/download-starts.ts` remembers the downloads that the attached tabs and their iframes report, and `chrome.downloads.onDeterminingFilename` is matched against it by URL. Any other download is the user's, and is neither touched nor recorded. For the agent's, the handler cancels a file from a blocked site, and otherwise opens "Save as", unless `askWhereToSave` is off. `runTool` adds a download to the next result as `newDownloads`. Details: [downloads.md](../Status/How-it-works/downloads.md).
+
 ## Settings and popup
 
 **`shared/settings.ts`** keeps two stores with different lifetimes: settings in `storage.local` survive a browser restart; the connection status in `storage.session` does not, since the worker writes a fresh one after reconnecting. Stored settings are merged over the defaults, so a setting added later has a value for existing users.
 
-**The popup** (`pages/popup.html`, `src/popup/popup.ts`) runs fresh on every open and never messages the worker. It shows the connection as a small diagram and a status line, the two start-up commands with Copy buttons, the site lists, the JavaScript setting ("Run code on websites") and the window choice. It writes settings, and re-renders when either store changes.
+**The popup** (`pages/popup.html`, `src/popup/popup.ts`) runs fresh on every open and never messages the worker. It shows the connection as a small diagram and a status line, the two start-up commands with Copy buttons, the site lists, the JavaScript setting ("Run code on websites"), the downloads setting and the window choice. It writes settings, and re-renders when either store changes.
 
 | Popup action                          | Saved                                           | Effect                                        |
 | ------------------------------------- | ----------------------------------------------- | --------------------------------------------- |
@@ -261,5 +268,6 @@ The user picks the file in Chrome's own file window. The tool clicks the upload 
 | Change the tab window                 | `tabWindow`, `enabled: false`                   | Disconnects; press Connect to resume with it  |
 | Edit the site lists, toggle `file://` | `blockedSites`, `allowedSites`, `allowFileUrls` | Applies from the next tool call; no reconnect |
 | Choose "Run code on websites"         | `javascriptMode`                                | Applies from the next tool call; no reconnect |
+| Choose under "Downloads"              | `askWhereToSave`                                | Applies from the next download; no reconnect  |
 
 Each save updates the popup's copy of the settings at once (`saveChange`), so a second change made immediately after builds on the first instead of undoing it. A site list containing an entry that is not a site is not saved at all, because dropping the bad entry could empty the allowed list, and an empty allowed list allows every site.

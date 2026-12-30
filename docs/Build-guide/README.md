@@ -38,7 +38,7 @@ What is built, and what is missing, is in [docs/Status](../Status/README.md#step
 | 6    | [step-06-mouse-keyboard.md](step-06-mouse-keyboard.md)         | Trusted input events                                       | `computer` clicks, `hover`, `type_text`, `press_key`, `scroll`    |
 | 7    | [step-07-read-page.md](step-07-read-page.md)                   | Page text, accessibility tree, element refs                | `get_page_text`, `read_page`, `find`                              |
 | 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls, batches                    | `javascript_tool`, `form_input`, `browser_batch`                  |
-| 9    | [step-09-files.md](step-09-files.md)                           | File side channel, PDF, downloads, safe uploads            | `files`, `file_upload`                                            |
+| 9    | [step-09-files.md](step-09-files.md)                           | Uploads, downloads, PDF; a file store on the relay         | `file_upload`, `check_downloads`, `save_page_as_pdf`              |
 | 10   | [step-10-inspect.md](step-10-inspect.md)                       | Request list, console read, dialogs                        | `read_network_requests`, `read_console_messages`, `handle_dialog` |
 | 11   | [step-11-iframes.md](step-11-iframes.md)                       | Sessions and frames                                        |                                                                   |
 | 12   | [step-12-remote-access.md](step-12-remote-access.md)           | Token auth, tunnels, browser auto-start                    |                                                                   |

@@ -10,6 +10,8 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
 | [find.md](How-it-works/find.md)                               | How `find` searches a page for a few words                                              |
 | [auto-wait.md](How-it-works/auto-wait.md)                     | How actions wait for the page, and how `wait_for` waits for text                        |
 | [file-upload.md](How-it-works/file-upload.md)                 | How `file_upload` lets the user pick a file for an upload button                        |
+| [downloads.md](How-it-works/downloads.md)                     | How the agent's downloads are told apart and saved where the user says; PDFs            |
+| [background-tabs.md](How-it-works/background-tabs.md)         | How clicks and screenshots work in a tab nobody can see                                 |
 | [dialogs.md](How-it-works/dialogs.md)                         | How native dialogs are caught and answered with `handle_dialog`                         |
 | [browser-batch.md](How-it-works/browser-batch.md)             | How `browser_batch` checks and runs a list of calls                                     |
 | [javascript-tool.md](How-it-works/javascript-tool.md)         | How `javascript_tool` runs code, and its limits                                         |
@@ -28,7 +30,7 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
                    6  Mouse and keyboard                PARTLY   (no drag)
                    7  Reading the page                  PARTLY   (no scroll_to)
                    8  JavaScript, forms, batch          PARTLY   (no label-to-control refs)
- AROUND THE PAGE   9  Files                             PARTLY   (uploads the user picks; no storage, PDF or downloads)
+ AROUND THE PAGE   9  Files                             PARTLY   (no file store on the relay, no upload by path)
                   10  Inspect                           BUILT
                   11  Iframes                           BUILT
                   12  Remote access                     PARTLY   (auto-start only; no token)
@@ -74,6 +76,7 @@ All passed. The pages are in [test/pages/](../../test/pages/); each linked file 
 | 2026-12-26 | `type_text` and `press_key` running out of time: the typing stops, the next call's field stays empty, and an agent went on from the message and completed the text                                                                                                                                                                                                                                                               |
 | 2026-12-26 | `find`, also on four public sites ([cases](How-it-works/find.md#5-checks))                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-12-27 | Iframes, on [test_iframe.html](../../test/pages/test_iframe.html), W3Schools and Wikipedia: reading, clicks, typing, `form_input`, `find`, `get_page_text`, `wait_for`, and `file_upload` with a person picking the file; same-site, other-site, sandboxed and nested ones. In a throwaway headless Chrome 159 with the real extension: the same with the tab in the background, and blocked iframes, not read and not clickable |
+| 2026-12-27 | Downloads and `save_page_as_pdf`, by script in a separate Chrome 159, then with a person in their own Chrome ([cases](How-it-works/downloads.md#7-checks))                                                                                                                                                                                                                                                                       |
 
 ### Not run
 
@@ -83,5 +86,6 @@ Each is a "Done when" item from the step named. Most need a person at the browse
 - **Step 3:** `tab_close` with the id of one of your own open tabs returns `NOT_IN_GROUP` (checked only with ids of no open tab); Disconnect during a slow call returns "Browser disconnected mid-call"; two calls at once run in order.
 - **Step 4:** the debugging bar appears on first use, and Disconnect removes it.
 - **Step 5:** screenshot size on a HiDPI display.
+- **Step 9:** a download that takes minutes.
 - **Step 11:** a blocked iframe in your own Chrome, and an iframe from a slow server (both checked in other ways: headless Chrome, and unit tests).
 - **Popup:** changing "Open agent tabs in" disconnects; editing a site list and then clicking "Allow file://" straight away keeps both changes.

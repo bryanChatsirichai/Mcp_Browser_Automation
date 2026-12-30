@@ -79,9 +79,11 @@ The limits are nested so the innermost one fires first and gives the most specif
 | `javascript_tool`                    | 45 s   | `javascript.ts` `JS_TIME_LIMIT_MS`                   | `TIMEOUT`: code may still be running                    |
 | `javascript_tool` approval           | 60 s   | `approval/window.ts` `APPROVAL_TIME_LIMIT_MS`        | `JS_DENIED`: the code was not run                       |
 | `file_upload`, one wait for the user | 45 s   | `file-upload.ts` `WAIT_MS`                           | Returns `status: "waiting"`; the file window stays open |
+| `check_downloads`, PDF, one wait     | 45 s   | `downloads.ts` `WAIT_MS`                             | Returns the state so far; the download goes on          |
 | Auto-wait after an action            | 10 s   | `autowait.ts` `MAX_WAIT_MS`                          | Returns with a note, and `pageBusy` if still loading    |
 | `computer` `type_text`, `press_key`  | 119 s  | `input.ts` `REPLY_MARGIN_MS` before the call budget  | `TIMEOUT`: how far it got; nothing more is typed        |
 | `computer` `wait_for`                | ≤ 30 s | Relay schema; default 10 s                           | `WAIT_TIMEOUT`                                          |
+| `computer` `screenshot`              | 10 s   | `screenshot.ts` `CAPTURE_LIMIT_MS`                   | `TIMEOUT`: Chrome did not draw the tab                  |
 | Navigation load                      | 30 s   | `tabs.ts` `LOAD_TIMEOUT_MS`                          | Returns `stillLoading: true`, not an error              |
 | `computer` `wait`                    | ≤ 10 s | Relay schema                                         | Rejected by the schema                                  |
 | Browser auto-start wait              | 20 s   | `launch.ts` `LAUNCH_WAIT_MS`                         | `NO_EXTENSION` with a hint to check the extension       |
