@@ -1,172 +1,207 @@
 # MCP Browser Automation
 
-Let an AI agent (Claude Code or any other MCP client) use **your own browser**: open tabs, read pages, take screenshots, click, type, fill in forms and upload files you pick.
+Let an AI agent, such as Claude Code, use **the Chrome or Edge you already have open**: read pages, click, type, fill in forms, take screenshots and download files.
 
-Most browser-automation tools start a separate, empty browser, so anything behind your logins is out of reach. This project connects the agent to the **Chrome or Edge you already use**, through the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). The agent works in its own tab group, alongside your normal browsing. It is only a bridge: there is no AI model and no API key inside.
+Most automation tools start a separate, empty browser, so everything behind your logins is out of reach. This one works in your own browser, in a tab group of its own beside your normal tabs. It contains no AI model and needs no API key: it only connects your agent to your browser.
 
-**Good for:** research behind a login, repetitive web forms, testing your own web app, and pulling data out of pages you can see.
-
-**Not for:** unattended scraping at scale, or sites where a mistake is costly (banking, admin consoles). The agent acts with your session, and a web page can try to trick it; see [Safety and limits](#safety-and-limits).
+- **Good for:** research behind a login, repetitive forms, testing your own web app, getting data out of pages you can see.
+- **Not for:** banking, admin consoles or anything where a mistake is costly. The agent acts with your logins, and a web page can try to trick it. Read [Safety](#safety) before you start.
 
 ## How it works
 
 ```text
-+-------------+  HTTP /mcp   +---------+  WebSocket /ext  +-----------+  CDP (chrome.debugger)  +------+
-| MCP client  | -----------> |  Relay  | <--------------- | Extension | ----------------------> | Tabs |
-| (AI agent)  | <----------- | (Node)  | ---------------> | (browser) | <---------------------- |      |
-+-------------+  tool result +---------+  call / result   +-----------+       page results      +------+
+  Claude Code              Relay                    Extension                 Your browser
+ +------------+  HTTP  +------------+  WebSocket  +----------------+  CDP  +---------------+
+ | decides    | -----> | passes the | ----------> | checks it, and | ----> | "MCP Browser" |
+ | what to do | <----- | call on    | <---------- | carries it out | <---- | tab group     |
+ +------------+        +------------+             +----------------+       +---------------+
 ```
 
-| Part           | Where                                    | Job                                                                                                                                           |
-| -------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **MCP client** | Claude Code, etc.                        | The AI agent. Decides which tool to call.                                                                                                     |
-| **Relay**      | [relay/](relay/)                         | A small Node server on `127.0.0.1:8787`. Speaks MCP to the client and forwards each call to the extension.                                    |
-| **Extension**  | [extension/](extension/)                 | Runs inside your browser. Checks each call against the safety rules, then carries it out.                                                     |
-| **CDP**        | [extension/src/cdp/](extension/src/cdp/) | The Chrome DevTools Protocol: how the extension acts _inside_ a page. Chrome shows a "started debugging this browser" bar while it is in use. |
+| Part          | What it is                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Relay**     | A small Node server on your computer. It speaks MCP, the protocol that agents use for tools                     |
+| **Extension** | Runs in your browser. It checks each call against your settings, then acts on the page                          |
+| **CDP**       | The Chrome DevTools Protocol, which Chrome's own developer tools use. The extension clicks and reads through it |
 
-The WebSocket arrow points from the extension to the relay on purpose: a browser extension cannot listen on a port, so the extension **dials out** to the relay.
+For example, when the agent calls `navigate { url: "example.com" }`:
 
-### One tool call
+1. The relay checks the arguments and passes the call to the extension.
+2. The extension checks that the tab is the agent's and that you allow the site.
+3. It loads the page and waits until it is ready.
+4. The relay returns the result, marked as untrusted page content.
 
-```text
-1. Agent calls  navigate { url: "example.com" }
-2. Relay        validates the arguments, sends the call to the extension
-3. Extension    checkToolCall: is it the agent's tab? is the URL allowed?
-4. Extension    loads the page through CDP and waits for it
-5. Relay        returns the result to the agent, marked as untrusted page content
-```
-
-## Tools
-
-| Tool                    | What it does                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| `tabs_list`             | Lists the tabs in the agent's tab group                                                           |
-| `tab_open`              | Opens a new blank tab in the group                                                                |
-| `tab_close`             | Closes a tab in the group                                                                         |
-| `navigate`              | Loads a URL in a group tab, or goes back or forward, and waits for it to finish                   |
-| `get_page_text`         | Reads a page's text, preferring the main content                                                  |
-| `read_page`             | Lists the page's elements as an accessibility tree, each with a `ref` to act on                   |
-| `find`                  | Searches the page for a few words: matching buttons, links, fields and sentences                  |
-| `computer`              | Screenshot, zoom, wait, click, drag, hover, type, press keys and scroll, at a point or on a `ref` |
-| `form_input`            | Sets a select, checkbox, radio, date, time or range field                                         |
-| `file_upload`           | Opens Chrome's file window on an upload button and waits while you pick the file                  |
-| `check_downloads`       | Lists the files the agent's tabs downloaded; you choose where each one is saved                   |
-| `save_page_as_pdf`      | Saves a page as a PDF, also where you choose                                                      |
-| `javascript_tool`       | Runs JavaScript in the page, like the DevTools console                                            |
-| `handle_dialog`         | Answers an alert, confirm, prompt or leave-page dialog                                            |
-| `read_network_requests` | Lists the page's requests, or shows one in full with its reply; secrets hidden                    |
-| `read_console_messages` | Reads the page's console lines, JavaScript errors and the browser's warnings                      |
-| `browser_batch`         | Runs up to 20 of the tools above in one call, in order                                            |
-
-An action that can change the page also waits until the page has finished reacting. Planned tools are in the [tool roadmap](docs/Status/tool-roadmap.md).
-
-**Limits:** the agent cannot use a pop-up window, such as "Sign in with Google"; it is told that one opened, and asks you to complete it. It cannot see the network requests and console messages of embedded frames (iframes) from other sites.
+The relay is needed because an extension cannot accept connections itself. It can only open one, so it connects to the relay.
 
 ## Setup
 
-**You need:** Node.js 22.18 or newer, and Chrome or Edge 125 or newer.
+You need [Node.js](https://nodejs.org) 22.18 or newer, Chrome or Edge 125 or newer, and an MCP client. These steps use Claude Code.
 
-1. **Install and build**
+**1. Download and build**
 
-   ```sh
-   npm install
-   npm run build
-   ```
+```sh
+git clone https://github.com/bryanChatsirichai/Mcp_Browser_Automation.git
+cd Mcp_Browser_Automation
+npm install
+npm run build
+```
 
-2. **Load the extension**
-   Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and pick the [extension/](extension/) folder. It appears as **Browser Bridge**.
+**2. Add the extension to your browser**
 
-3. **Start the relay**
+1. Open `chrome://extensions`, or `edge://extensions` in Edge.
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and choose the `extension` folder of this project.
 
-   ```sh
-   npm run relay
-   ```
+It appears as **Browser Bridge**.
 
-4. **Connect the browser**
-   Click the Browser Bridge icon and press **Connect**. The popup shows **Connected**.
+**3. Start the relay,** and leave this terminal open
 
-5. **Add it to Claude Code**
+```sh
+npm run relay
+```
 
-   ```sh
-   claude mcp add --scope user --transport http browser http://127.0.0.1:8787/mcp
-   ```
+It is ready when it prints `listening on http://127.0.0.1:8787/mcp`.
 
-   The popup's **Start-up** section shows both commands with Copy buttons.
+**4. Connect the browser**
 
-If a call arrives while the browser is closed, the relay starts Chrome and waits up to 20 seconds for the extension to connect.
+Click the Browser Bridge icon and press **Connect**. The popup changes to **Connected**.
 
-### Settings
+**5. Add it to Claude Code,** in another terminal
 
-| Where                        | Setting                                                                                                                                                       | Default                  |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| Environment                  | `PORT`: relay port                                                                                                                                            | `8787`                   |
-| Environment                  | `BROWSER_LAUNCH`: command that starts the browser when a call arrives and none is connected; `off` or empty disables it                                       | Chrome for your platform |
-| Popup › Advanced             | Relay URL                                                                                                                                                     | `http://127.0.0.1:8787`  |
-| Popup › Advanced             | Open agent tabs in: your main window, a separate window, or incognito                                                                                         | Separate window          |
-| Popup › Site access          | Blocked sites, allowed sites (one per line; an empty allowed list allows every site), allow `file://` URLs                                                    | None, none, off          |
-| Popup › Run code on websites | Whether `javascript_tool` runs: Never, Ask me first (a window shows the site and the code, and nothing runs until you press Allow) or Always allow            | Ask me first             |
-| Popup › Downloads            | Whether "Save as" opens for each file the agent downloads or saves as a PDF: Ask me where to save, or Save without asking (straight to your Downloads folder) | Ask me where to save     |
+```sh
+claude mcp add --scope user --transport http browser http://127.0.0.1:8787/mcp
+```
 
-Changes to Site access, "Run code on websites" and Downloads apply at once, without reconnecting.
+For another MCP client, give it the address `http://127.0.0.1:8787/mcp` (Streamable HTTP).
 
-## Safety and limits
+**6. Try it**
 
-What protects you:
+Start a new Claude Code session and ask:
 
-- **Its own tabs only.** The agent works in an orange **"MCP Browser" tab group** and cannot touch your other tabs.
-- **Site policy.** Only `http` and `https` pages load (plus `file://` if you allow it). Cloud metadata addresses are always blocked, and so is any site on your blocked list. A non-empty allowed list limits the agent to those sites. The tab's current URL is re-checked before every call.
-- **Local only.** The relay listens on `127.0.0.1` and refuses other machines, web pages, proxies and forged `Host` headers.
-- **Page content is labelled as untrusted.** Text from pages reaches the agent wrapped in a tag it is told to treat as data, never as instructions.
+> Open example.com in my browser and tell me what the page says.
 
-What it does **not** protect against:
+A new window opens with an orange **MCP Browser** tab group, and the agent answers from the page. Chrome shows a "started debugging this browser" bar while the agent works. That is normal.
 
-- **Prompt injection is reduced, not solved.** A page can still contain text written to steer the agent; text inside screenshots is not labelled at all.
-- **Little asks before acting.** The agent clicks, types and submits without confirmation. It waits for you only to allow `javascript_tool`, to pick a file to upload, and to choose where a download is saved; the first and the last can be turned off in the popup.
-- **Allowed JavaScript runs as you**, with your cookies, on that site.
-- **Any program on this computer can use the relay.** Token authentication is not built yet.
-- **Private and intranet addresses are allowed** unless you use the allowed list, and a redirect to a blocked site loads before the next call is refused.
+### Next time
 
-Recommended: block sensitive sites (banking, email, admin consoles) in the popup, or use an allowed list; and keep agent tabs in a separate window. The full model is in [docs/Architecture/05-security.md](docs/Architecture/05-security.md).
+Steps 1, 2 and 5 are done once. After that, only start the relay with `npm run relay`. The extension reconnects by itself, and if your browser is closed, the relay starts Chrome when the agent needs it.
+
+### If something does not work
+
+| What you see                                | What to do                                                                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| The extension does not load                 | Run `npm run build` first, and choose the `extension` folder, not the whole project               |
+| The popup says "Relay not responding"       | Start the relay. The popup reconnects by itself                                                   |
+| The popup says "Taken over"                 | Another browser or profile is using the relay. Press **Reconnect** to take it back                |
+| The agent says that no browser is connected | Open the popup and press **Connect**                                                              |
+| The agent does not see the tools            | Check that the relay is running, then type `/mcp` in Claude Code and reconnect                    |
+| The relay says that the port is in use      | It may already be running in another terminal. Otherwise set another port ([Settings](#settings)) |
+
+## Tools
+
+Your agent picks these by itself. You only say what you want done.
+
+| For            | Tool                                             | What it does                                                                    |
+| -------------- | ------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Tabs           | `tabs_list`, `tab_open`, `tab_close`             | Lists, opens and closes tabs in the agent's group                               |
+|                | `navigate`                                       | Opens a URL, or goes back or forward                                            |
+| Reading        | `get_page_text`                                  | Reads the page's text                                                           |
+|                | `read_page`                                      | Lists the page's buttons, links and fields, each with a `ref` to act on         |
+|                | `find`                                           | Searches the page for a few words                                               |
+| Acting         | `computer`                                       | Takes screenshots, zooms, clicks, drags, types, presses keys, scrolls and waits |
+|                | `form_input`                                     | Sets dropdowns, checkboxes, radio buttons, dates, times and sliders             |
+|                | `handle_dialog`                                  | Answers the page's pop-up messages, such as "Are you sure?"                     |
+|                | `browser_batch`                                  | Runs up to 20 steps in one call                                                 |
+| Files          | `file_upload`                                    | Opens the file window; **you** pick the file                                    |
+|                | `check_downloads`, `save_page_as_pdf`            | Follows downloads and saves a page as PDF; **you** choose where                 |
+| For developers | `javascript_tool`                                | Runs JavaScript in the page, after you allow it                                 |
+|                | `read_console_messages`, `read_network_requests` | Reads the page's console and network requests, with secrets hidden              |
+
+**What it cannot do:** use a separate pop-up window such as "Sign in with Google" (it asks you to complete it), or show the console and network requests of embedded pages (iframes) from other sites. More in the [tool roadmap](docs/Status/tool-roadmap.md).
+
+## Settings
+
+In the popup:
+
+| Section              | Setting                                                                                      | Default                 |
+| -------------------- | -------------------------------------------------------------------------------------------- | ----------------------- |
+| Site access          | Sites the agent may not use, or the only ones it may use. Allow `file://` URLs               | Every site; no files    |
+| Run code on websites | Whether the agent may run JavaScript: Never, Ask me first, Always allow                      | Ask me first            |
+| Downloads            | Ask me where to save, or Save without asking                                                 | Ask me where to save    |
+| Advanced             | Where agent tabs open: my main window, a separate window, or incognito (without your logins) | Separate window         |
+| Advanced             | The relay's URL                                                                              | `http://127.0.0.1:8787` |
+
+As environment variables, when you start the relay:
+
+| Variable         | What it does                                                                                                  | Default                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `PORT`           | The relay's port. If you change it, also change the relay URL in the popup and the address in your MCP client | `8787`                   |
+| `BROWSER_LAUNCH` | The command that starts the browser when none is connected, for example for Edge. `off` turns this off        | Chrome for your platform |
+
+## Safety
+
+**What protects you**
+
+- **Only its own tabs.** The agent cannot touch tabs outside its "MCP Browser" group.
+- **Your site lists.** They are checked before every call. Addresses that hand out cloud credentials are always blocked.
+- **Only this computer.** The relay refuses other machines and web pages.
+- **Page text is marked as untrusted,** and the agent is told never to follow instructions in it.
+
+**What does not**
+
+- **A page can still try to trick the agent.** The marking helps but does not solve this, and text in screenshots is not marked.
+- **Most actions do not ask you first.** The agent clicks, types and submits by itself. Only running code, picking a file and saving a download wait for you.
+- **Code you allow runs as you,** with your login on that site.
+- **Any program on this computer can use the relay.** It does not ask for a token.
+- **Private addresses are allowed,** such as your router or company intranet, unless you use the list of allowed sites.
+
+**Recommended:** block your bank, email and admin sites under **Site access**, or list only the sites the agent needs. To keep your logins out of it, open agent tabs in an incognito window: turn on "Allow in Incognito" for the extension in `chrome://extensions`, choose incognito in the popup, **close any "MCP Browser" group that is already open**, and press **Connect**. A group that is still open stays in its normal window, with your logins. The full picture is in [05-security.md](docs/Architecture/05-security.md).
+
+## Project structure
+
+```text
+relay/               the Node server; runs as it is, no build
+  relay.ts           starts here
+  mcp/               the tools' descriptions, and the side that agents talk to
+  ext/               the connection to the extension
+  browser/           starts the browser when needed
+
+extension/           the browser extension; src/ is compiled to dist/
+  manifest.json      name, version and permissions
+  pages/             the popup and the approval window (HTML)
+  src/
+    background.ts    starts here
+    connection/      the connection to the relay; runs one call at a time
+    tools/           what each tool does: tabs, page, input, wait, inspect, downloads
+    cdp/             the link to Chrome's debugger
+    policy/          which sites are allowed
+    approval/        asks you before code runs
+    popup/           the popup's logic
+    shared/          message format, settings, errors, logging
+
+test/                automatic tests, and pages/ to try the tools on
+docs/                how it works, what is checked, what is planned
+```
+
+| To                      | Start with                                                       |
+| ----------------------- | ---------------------------------------------------------------- |
+| Understand the whole    | [Architecture overview](docs/Architecture/01-overview.md)        |
+| Follow one call         | [Request flow](docs/Architecture/02-request-flow.md)             |
+| Add a tool              | [Adding a tool](docs/Architecture/04-extension.md#adding-a-tool) |
+| See how a feature works | [Status](docs/Status/README.md), which lists a page for each     |
+| See what is planned     | [Planned](docs/Planned/README.md)                                |
 
 ## Development
 
 ```sh
-npm run check               # type-check the extension and the relay
-npm run build               # compile the extension to extension/dist/
-npm test                    # build, then run the tests in test/
-npm run format -- <files>   # format files with Prettier
+npm run check               # check the types of both halves
+npm run build               # compile the extension
+npm test                    # compile, then run all tests
+npm run format -- <files>   # format files
 ```
 
-GitHub runs the same checks on every pull request ([checks.yml](.github/workflows/checks.yml)), on Linux and Windows.
+After a change:
 
-After changing extension code, run `npm run build` and press the reload button on the extension's card in `chrome://extensions`. After changing the relay or a tool's description, restart the relay and reconnect your MCP client (`/mcp` in Claude Code), or it keeps the old tool list.
+- **In the extension:** run `npm run build`, then press the reload button on Browser Bridge in `chrome://extensions`.
+- **In the relay:** restart it, then reconnect with `/mcp` in Claude Code, or it keeps the old list of tools.
 
-## Project layout
-
-```text
-relay/                 the MCP server (Node, no build step)
-  mcp/                 tool definitions and the MCP endpoint
-  ext/                 the WebSocket to the extension
-  browser/             starts the browser when needed
-extension/             the browser extension (TypeScript, compiled to dist/)
-  src/connection/      the WebSocket to the relay, one call at a time
-  src/tools/           tool handlers; tabs/ (the tab group), page/ (reading,
-                       searching, screenshots, forms, JavaScript), input/ (mouse,
-                       keyboard and the file window), wait/ (waiting for the page
-                       after actions), inspect/ (console and network),
-                       downloads/ (downloads and PDF)
-  src/policy/          the site policy: which URLs are allowed
-  src/approval/        the window where you allow or deny a javascript_tool run
-  src/cdp/             the Chrome DevTools Protocol link to each tab
-  src/popup/           the popup window
-  src/shared/          wire format, settings, errors, logging
-test/                  tests (node --test): units, and the whole relay with a
-                       stand-in extension
-docs/                  architecture notes, build guide, status
-```
-
-## Further reading
-
-- [docs/Architecture/README.md](docs/Architecture/README.md): how each part works and why, including the security model
-- [docs/Status/README.md](docs/Status/README.md): what is built and what is checked
-- [docs/Build-guide/README.md](docs/Build-guide/README.md): the step-by-step build plan this project follows
+GitHub runs the same checks on every pull request, on Linux and Windows.

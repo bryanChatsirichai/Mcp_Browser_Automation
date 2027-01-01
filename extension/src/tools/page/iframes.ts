@@ -1,5 +1,5 @@
 // The documents of a tab: the page itself and the iframes inside it.
-// Design: docs/Build-guide/step-11-iframes.md.
+// Design: docs/Status/How-it-works/iframes.md.
 //
 //   listFrames    every document of the tab, the page first
 //   seenIframes   the iframes a user can see, with why one may not be read

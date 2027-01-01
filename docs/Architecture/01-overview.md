@@ -1,159 +1,120 @@
 # 1. Overview
 
-Browser Bridge lets an AI agent use the browser you already have open, with your logins, through the Model Context Protocol (MCP). It contains no AI model and no API key: it only carries tool calls from the agent to the browser and results back.
+Browser Bridge lets an AI agent use the browser you already have open, with your logins, through the Model Context Protocol (MCP). It has no AI model and no API key: it only carries tool calls to the browser and results back.
 
 ## The three parts
 
 ```text
- This computer
-+------------------------------------------------------------------------------------------+
-|                                                                                          |
-|  MCP client                 Relay (Node)                    Chrome / Edge                |
-|  Claude Code, ...           relay/relay.ts                  +--------------------------+ |
-| +--------------+   HTTP    +----------------------+   WS   | Extension service worker | |
-| | decides what | --------> | POST /mcp  MCP       | <----- |   extension/src/         | |
-| | to do        | <-------- | GET  /ext  WebSocket | -----> |        |                 | |
-| +--------------+           +----------------------+        |        | chrome.debugger | |
-|                             127.0.0.1:8787 only            |        v                 | |
-|                                                            |  "MCP Browser" tab group | |
-|                                                            +--------------------------+ |
-+------------------------------------------------------------------------------------------+
+ MCP client            Relay (Node)               Extension                Tabs
+ (Claude Code, ...)    127.0.0.1:8787             (Chrome or Edge)         ("MCP Browser" group)
+
+ +------------+  HTTP  +------------+  WebSocket  +----------------+  CDP  +------------+
+ | picks the  | -----> | POST /mcp  | <---------- | service worker | ----> | web pages  |
+ | tool       |        | /ext       |   dials in  |                |       |            |
+ +------------+        +------------+             +----------------+       +------------+
+
+ call     ------------------>  ------------------------>  ---------------------->
+ result   <------------------  <------------------------  <----------------------
 ```
 
-| Part       | Code             | Job                                                                                     | State it holds                                              |
-| ---------- | ---------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| MCP client | Not in this repo | Decides which tool to call                                                              | The conversation                                            |
-| Relay      | `relay/`         | Speaks MCP, checks that callers are local, forwards each call, fences the result        | One extension socket and the calls waiting for it           |
-| Extension  | `extension/`     | Checks each call against the tab scope and site policy, then carries it out through CDP | Settings, the tab group, debugger attachments, element refs |
+| Part       | Its job                                                           | What it knows                                        | What it does not know |
+| ---------- | ----------------------------------------------------------------- | ---------------------------------------------------- | --------------------- |
+| MCP client | Decides which tool to call. Not in this repository                | The conversation                                     | How a tool works      |
+| Relay      | Speaks MCP, checks the caller and arguments, labels the result    | The port, the caller, the tool schemas               | What a tool does      |
+| Extension  | Checks each call against the user's settings, then carries it out | Tabs and their live URLs, pages, the user's settings | Who the client is     |
 
-### Who knows what
-
-The split of knowledge explains the code layout. Each check lives on the side that has the facts it needs.
-
-```text
-            RELAY knows                              EXTENSION knows
-   +---------------------------------+     +----------------------------------+
-   | the port, HTTP and MCP          |     | tabs and the tab group           |
-   | who is calling (local or not)   |     | each tab's live URL              |
-   | the tool schemas                |     | CDP: pages, input, screenshots   |
-   | how to label untrusted output   |     | the user's settings and policy   |
-   +---------------------------------+     +----------------------------------+
-   | does NOT know what a tool does: |     | does NOT know who the client is  |
-   | it forwards {tool, args} and    |     | or how it reached the relay      |
-   | wraps the answer                |     |                                  |
-   +---------------------------------+     +----------------------------------+
-```
-
-The one exception is `browser_batch`: the relay checks its list and sends each step to the extension as an ordinary call ([03-relay.md](03-relay.md#browser_batch-mcpbatchts)).
+Each check lives on the side that has the facts for it. One tool breaks the pattern: the relay runs `browser_batch` itself, as a list of ordinary calls.
 
 ## Why this shape
 
-| Decision                                         | Reason                                                                                                                                                                                                                                         | Cost                                                                   |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **The extension dials out; the relay listens**   | A Manifest V3 service worker can open a WebSocket but cannot accept connections, so the part that can listen (Node) sits in the middle.                                                                                                        | Two processes to run.                                                  |
-| **`chrome.debugger` (CDP), not content scripts** | One mechanism gives trusted input events, screenshots, the accessibility tree and script evaluation, on any site and in background tabs, with no host permissions.                                                                             | Chrome shows a "started debugging this browser" bar while attached.    |
-| **The relay is a thin pipe**                     | Tool logic lives in one place, the extension. The relay adds only what a browser cannot do: listen on a port and label output before it reaches the model. `browser_batch` is the one tool the relay runs itself, as a list of ordinary calls. | Every tool needs a schema in the relay and a handler in the extension. |
-| **Stateless MCP**                                | Each `POST /mcp` builds a fresh MCP server, answers, and discards it. No sessions to track or expire. This works because the real state lives in the browser, addressed by `tabId`.                                                            | A server object per request (cheap).                                   |
-| **One shared wire format**                       | `extension/src/shared/protocol.ts` is imported by both halves, so a change to a message fails the type check on both sides.                                                                                                                    | That file must stay free of non-erasable syntax (see below).           |
-| **One tool call at a time**                      | Mouse and key sequences from parallel calls would interleave, and two calls could each create a tab group.                                                                                                                                     | A slow call delays the ones behind it.                                 |
-| **Errors written for the model**                 | Every error has a short code and a message that says what to do next ("Get fresh refs with read_page"), because the reader is a model that acts on the text.                                                                                   | Messages must be kept accurate as behaviour changes.                   |
+| Decision                                     | Reason                                                                                           | Cost                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| The extension dials out, the relay listens   | An extension can open a WebSocket but cannot accept connections                                  | Two things to run                                             |
+| `chrome.debugger` (CDP), not content scripts | Real input events, screenshots and the accessibility tree, on any site, with no host permissions | Chrome shows a "started debugging this browser" bar           |
+| The relay stays thin                         | Tool logic lives in one place, the extension                                                     | A new tool needs a schema in one half, a handler in the other |
+| Stateless MCP: a new server per request      | No sessions to track. The state is in the browser, addressed by `tabId`                          | One small object per request                                  |
+| One shared wire format, `protocol.ts`        | A changed message fails the type check in both halves                                            | That file may use only syntax Node can strip                  |
+| One call at a time                           | Mouse and key events of two calls would mix, and both could create a tab group                   | A slow call delays the next ones                              |
+| Errors written for the model                 | Each has a code and says what to do next, because a model acts on the text                       | The messages must be kept true                                |
 
 ## Code map
 
+"Pure" files make no `chrome` or network calls, so the tests load them as they are. Tests of other files put a stand-in for `chrome` in place first.
+
 ```text
-relay/                          Node, run directly with no build step
-  relay.ts                      entry point: HTTP server, routing, WebSocket upgrade, shutdown
-  relay-lib.ts                  pure helpers with tests: isLocal, parseToRelay, fence, browserLaunchCommand
-  log.ts                        timestamped log lines, shortId
-  mcp/server.ts                 the MCP endpoint: one server per request, runToolCall
-  mcp/tools.ts                  tool names, descriptions and Zod argument schemas
-  mcp/batch.ts                  browser_batch: checks the list, runs each step through runToolCall
-  ext/socket.ts                 the extension's WebSocket: hello, ping, replace, requireExtension
-  ext/calls.ts                  calls waiting for a result: sendCall, timeouts, ExtensionError
-  browser/launch.ts             starts the browser when a call arrives and none is connected
+relay/                       Node; runs as it is, with no build step
+  relay.ts                   entry point: HTTP server, routes, WebSocket upgrade, shutdown
+  relay-lib.ts               isLocal, parseToRelay, fence, browserLaunchCommand (pure)
+  log.ts                     log lines and short call ids
+  mcp/server.ts              the MCP endpoint, runToolCall
+  mcp/tools.ts               each tool's name, description and argument schema
+  mcp/batch.ts               browser_batch
+  ext/socket.ts              the extension's WebSocket
+  ext/calls.ts               calls waiting for a result
+  browser/launch.ts          starts the browser when none is connected
 
-extension/                      Manifest V3 extension, compiled from src/ to dist/
-  manifest.json                 permissions, service worker, popup
-  pages/popup.html              popup markup and CSS
-  pages/approve.html            javascript_tool's approval window: markup and CSS
-  src/background.ts             service worker entry: wires Chrome events to connection.ts
-  src/connection/connection.ts  WebSocket to the relay: connect, hello/ready, ping, backoff
-  src/connection/calls.ts       runs calls one at a time within a time budget
-  src/tools/tools.ts            one handler per tool, and checkToolCall before each
-  src/tools/tabs/tabs.ts        the "MCP Browser" tab group, navigation, history
-  src/tools/page/text.ts        get_page_text: the page's readable text
-  src/tools/page/refs.ts        read_page and find: the tree and its refs; clicks, scroll_to and form_input by ref
-  src/tools/page/iframes.ts     the page's iframes: which may be read, and where they are
-  src/tools/page/axtree.ts      prints the accessibility tree as text (pure)
-  src/tools/page/find.ts        searches the accessibility tree for a few words (pure)
-  src/tools/page/screenshot.ts  screenshots and zoom, in the frame the model clicks in
-  src/tools/page/javascript.ts  javascript_tool: runs the model's code in the page
-  src/tools/page/injected/      form.ts: form_input's code that runs inside the page; mouse.ts: tells
-                                when the mouse has reached an iframe; scroll.ts: scroll_to's (pure)
-  src/tools/wait/autowait.ts    auto-wait: an action that changes the page waits for it
-  src/tools/wait/wait-for.ts    wait_for: waits for text to appear or disappear
-  src/tools/wait/world.ts       the extension's isolated world, for its own page scripts
-  src/tools/wait/injected/      probe.ts: counts the page's changes and finds text (pure)
-  src/tools/inspect/            read_console_messages, read_network_requests; redact.ts hides secrets
-  src/tools/input/input.ts      mouse and keyboard through CDP
-  src/tools/input/file-upload.ts  file_upload: opens the file window and waits for the user
-  src/tools/input/injected/     file-pick.ts: file_upload's code that runs inside the page (pure)
-  src/tools/downloads/          check_downloads, "Save as" for the agent's downloads; pdf.ts: save_page_as_pdf
-  src/tools/input/frame.ts      screenshot pixels to CSS pixels (pure)
-  src/cdp/cdp.ts                the only caller of chrome.debugger: attach, send, detach, events
-  src/cdp/dialogs.ts            open dialogs per tab, raceDialog, checkNoDialog (pure)
-  src/cdp/requests.ts           open requests during an action, for auto-wait (pure)
-  src/cdp/network-log.ts        each tab's requests, for read_network_requests (pure)
-  src/cdp/download-starts.ts    the downloads the agent's tabs started, for check_downloads
-  src/policy/policy.ts          site policy: which URLs may be used (pure)
-  src/approval/window.ts        opens javascript_tool's approval window and ties the answer to the run
-  src/approval/approval.ts      waiting requests, refusal messages, same-site check (pure)
-  src/approval/page.ts          the approval window's page: shows the code, sends Allow or Deny
-  src/popup/popup.ts, view.ts   popup logic and its text
-  src/shared/                   protocol.ts (wire format), settings.ts, errors.ts, log.ts, sleep.ts
+extension/                   Manifest V3; compiled from src/ to dist/
+  manifest.json, pages/      permissions; the popup and the approval window
+  src/background.ts          service worker entry: wires up Chrome's events
+  src/connection/
+    connection.ts            WebSocket to the relay: handshake, ping, retry
+    calls.ts                 runs calls one at a time, within 120 s
+  src/tools/tools.ts         checkToolCall, then one handler per tool
+  src/tools/tabs/tabs.ts     the "MCP Browser" tab group, navigation, history
+  src/tools/page/
+    text.ts                  get_page_text
+    refs.ts                  read_page, find, form_input, and acting on a ref
+    axtree.ts, find.ts       print and search the accessibility tree (pure)
+    iframes.ts               the page's iframes: which may be read, where they are
+    screenshot.ts            screenshot and zoom
+    javascript.ts            javascript_tool
+  src/tools/input/
+    input.ts                 mouse and keyboard
+    frame.ts                 screenshot pixels to page pixels (pure)
+    file-upload.ts           file_upload
+  src/tools/wait/
+    autowait.ts              waits for the page after an action
+    wait-for.ts              wait_for
+    world.ts                 runs the extension's own scripts out of the page's reach
+  src/tools/inspect/
+    inspect.ts               read_console_messages, read_network_requests
+    messages.ts, redact.ts   shape console lines, hide secrets (pure)
+  src/tools/downloads/       check_downloads and "Save as"; pdf.ts: save_page_as_pdf
+  src/tools/*/injected/      code that runs inside the page (pure)
+  src/cdp/
+    cdp.ts                   the only caller of chrome.debugger
+    dialogs.ts               open dialogs (pure)
+    requests.ts              open requests, for auto-wait (pure)
+    network-log.ts           each tab's requests, for read_network_requests (pure)
+    download-starts.ts       downloads the agent's tabs started (pure)
+  src/policy/policy.ts       which URLs may be used (pure)
+  src/approval/              javascript_tool's approval: window.ts, page.ts, approval.ts (pure)
+  src/popup/                 popup.ts; view.ts: its text (pure)
+  src/shared/                protocol.ts (wire format), settings.ts, errors.ts, log.ts, sleep.ts
 
-stamp.ts                        build step: records relay.ts's path for the popup
-test/                           node --test: units, the whole relay (relay.test.ts), and test pages with a small server
+stamp.ts                     build step: records where relay.ts is, for the popup
+test/                        node --test: units, the whole relay, and test pages with a server
 ```
 
-"Pure" files make no `chrome` or network calls, so `npm test` can load them in Node as they are. Tests of other files, such as `autowait` and `typing`, put a small stand-in for `chrome` in place first.
+The tools are listed in the [root README](../../README.md#tools).
 
 ## Toolchain
 
-| Half      | How it runs                                                          | Why it works                                                                                                                                                                              |
-| --------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Relay     | `node relay/relay.ts`                                                | Node 22.18+ runs TypeScript by stripping the types. `erasableSyntaxOnly` in `tsconfig.json` forbids syntax that cannot be stripped (enums, namespaces, constructor parameter properties). |
-| Extension | `tsc -p extension` writes one `.js` per `.ts` into `extension/dist/` | Chrome loads the service worker as a native ES module (`"type": "module"` in the manifest). Imports end in `.js`, so the output runs with no bundler.                                     |
+| Half      | How it runs                          | Notes                                                                                          |
+| --------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| Relay     | `node relay/relay.ts`                | Node 22.18+ strips the types. `erasableSyntaxOnly` forbids what it cannot strip, such as enums |
+| Extension | `tsc -p extension` writes to `dist/` | Chrome loads the output as ES modules, so there is no bundler. It ships no third-party code    |
 
-```text
- RELAY: no build                               EXTENSION: one compile step
-
- relay/**/*.ts --------------------+           extension/src/**/*.ts
- extension/src/shared/protocol.ts -+--> node        |  tsc -p extension
-                                     (types         v
-                                      stripped)  extension/dist/**/*.js  --->  loaded by Chrome
-                                                    |  node stamp.ts
-                                                    v
-                                                 extension/dist/install.json  {"relay": "<abs path>"}
-                                                 read by the popup's "Start the relay" box
-```
-
-Two `tsconfig.json` files exist because the halves target different worlds: the root one uses `NodeNext`, Node types and `noEmit`; `extension/tsconfig.json` uses `Bundler` resolution, DOM and `chrome` types, and emits. `devtools-protocol` is used only through `import type`, so CDP calls are fully typed while the extension ships no third-party code.
-
-`stamp.ts` exists because an extension cannot learn its own folder on disk. The build records the absolute path of `relay/relay.ts` so the popup can show a command that works from any terminal; without it the popup falls back to `npm run relay`.
-
-The npm scripts and the settings are in the [root README](../../README.md#settings).
+- Each half has its own `tsconfig.json`, because one targets Node and the other the browser.
+- An extension cannot learn its own folder. So `npm run build` also runs `stamp.ts`, which writes the path of `relay.ts` to `dist/install.json`, and the popup can show a start command that works from any folder.
+- Imports in `extension/src` end in `.js`, although the files end in `.ts`: the compiler keeps the paths as they are, and Chrome loads the output. For the same reason the tests import the extension's code from `extension/dist/`, so `npm test` compiles it first.
 
 ## Extension permissions
 
-| Permission          | Used for                                                             |
-| ------------------- | -------------------------------------------------------------------- |
-| `debugger`          | All page control (CDP)                                               |
-| `tabs`, `tabGroups` | The "MCP Browser" tab group, tab URLs and titles                     |
-| `storage`           | Settings (`storage.local`) and connection status (`storage.session`) |
-| `alarms`            | Waking the service worker every 30 s to reconnect                    |
-| `downloads`         | Finding the agent's downloads and opening "Save as" for them         |
-
-## Tools
-
-The [root README](../../README.md#tools) lists them. Descriptions and argument schemas are in `relay/mcp/tools.ts`, handlers in `extension/src/tools/tools.ts`. `browser_batch` is defined and run in `relay/mcp/batch.ts`.
+| Permission          | Used for                                                                               |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `debugger`          | Everything done inside a page (CDP)                                                    |
+| `tabs`, `tabGroups` | The tab group, tab URLs and titles                                                     |
+| `storage`           | Settings, and what must outlive the worker: status, group id, ref count, download list |
+| `alarms`            | Waking the service worker every 30 s to reconnect                                      |
+| `downloads`         | The agent's downloads, "Save as" and PDF files                                         |

@@ -1,277 +1,181 @@
 # 4. The extension
 
-A Manifest V3 extension. Its service worker holds the connection to the relay and runs each tool on a tab through the Chrome DevTools Protocol (CDP). Its only UI is the popup and `javascript_tool`'s approval window.
+A Manifest V3 extension. Its service worker holds the connection to the relay and runs each tool on a tab through the Chrome DevTools Protocol (CDP). Paths here are relative to `extension/src/`.
 
 ## Layers
 
 ```text
- Chrome events (startup, alarm, storage, downloads)
-        |
-  background.ts               wires events to the connection; no logic of its own
-        |
-  connection/connection.ts    WebSocket to the relay: connect, hello/ready, ping, backoff
-  connection/calls.ts         one call at a time, within a 120 s budget
-        |
-  tools/tools.ts              one handler per tool; checkToolCall runs before every handler
-        |                     approval/window.ts: javascript_tool's approval window
-        |                     (approval.ts: waiting requests, pure; page.ts: the window's page)
-        +---------------------+----------------------+----------------------+
-        |                     |                      |                      |
-  tools/tabs/tabs.ts    tools/page/            tools/input/input.ts   policy/policy.ts
-  tab group, navigate   text.ts, refs.ts,      mouse, keyboard        which URLs are allowed
-  history               screenshot.ts,         (frame.ts: pixels)
-                        javascript.ts          file-upload.ts
-                        (axtree.ts, find.ts:
-                        print and search
-                        the tree)
-                        tools/wait/: auto-wait
-                        and wait_for
-                        tools/inspect/: the
-                        console and network
-                        tools
-        |                     |                      |
-        +----------+----------+----------------------+
-                   |
-             cdp/cdp.ts                the only caller of chrome.debugger
-             cdp/dialogs.ts            open dialogs per tab (pure), fed by cdp.ts
-             cdp/requests.ts           open requests during an action, for auto-wait (pure)
-             cdp/network-log.ts        each tab's requests, for read_network_requests (pure)
+ background.ts                  Chrome's events
+      |
+ connection/connection.ts       the WebSocket to the relay
+      |
+ connection/calls.ts            one call at a time, within 120 s
+      |
+ tools/tools.ts                 checks the call, then runs the tool's handler
+      |
+      |---- policy/             may this URL be used?
+      |---- approval/           does the user allow this code?
+      |
+ tools/  tabs/  page/  input/  wait/  inspect/  downloads/
+      |
+ cdp/cdp.ts                     the only caller of chrome.debugger
+      |
+ the tab
 ```
 
-`shared/` sits beside all of these: `protocol.ts` (wire format and argument types), `settings.ts` (storage), `errors.ts` (`ToolError`), `log.ts`.
+CDP events come back up through `cdp.ts`, which records them by kind: `dialogs.ts`, `requests.ts`, `network-log.ts` and `download-starts.ts`.
 
-## The service worker
+`background.ts` only wires events to the code that handles them:
 
-**`background.ts`** registers every listener during the worker's first run, as Chrome requires, then calls `reconnectIfAllowed`. It reacts to:
+| Chrome event                        | What happens                                                                            |
+| ----------------------------------- | --------------------------------------------------------------------------------------- |
+| Browser start, or the 30 s alarm    | Connects, unless the user disconnected or the relay refused or replaced this browser    |
+| The settings changed                | Reconnects if a connection setting changed                                              |
+| A download is about to get its name | If the agent's tabs started it, opens "Save as" or cancels it ([downloads](#downloads)) |
+| A message, or a closed window       | The user's answer from the approval window                                              |
 
-| Event                               | Action                                                                                        |
-| ----------------------------------- | --------------------------------------------------------------------------------------------- |
-| Browser start (`runtime.onStartup`) | Connect, unless the last close needs the user (refused or replaced)                           |
-| Alarm `reconnect`, every 30 s       | The same; it also restarts a worker Chrome had stopped                                        |
-| `storage.local` settings change     | Reconnect if a connection field changed; on Disconnect, detach all tabs, forget the downloads |
-| `runtime.onMessage`                 | The approval window's page fetches its request and sends the user's answer                    |
-| `windows.onRemoved`                 | An approval window closed by the user refuses its run                                         |
+## Running a tool
 
-The alarm is created only when missing, because `alarms.create` with an existing name restarts its countdown.
-
-**`connection/connection.ts`** owns the socket. Only one exists at a time: `connect` checks after its only `await` and stores the new socket with no `await` in between, so the alarm and a start-up resume cannot open two. It drops a silent relay itself after 30 s rather than waiting for a close handshake a dead relay never completes. During automatic retries the status stays `unreachable`, so the popup does not flicker.
-
-**`connection/calls.ts`** runs calls one at a time through a promise chain, `callQueue = callQueue.then(…)`. The budget counts from arrival; a call still queued when it runs out is answered `BUSY` without running. Each result goes back on the socket the call came from, and is dropped if that socket has closed.
-
-## Tool dispatch (`tools/tools.ts`)
-
-`handlers` is a `Record<ToolName, Handler>`, so a tool without a handler is a compile error. `runTool` looks the name up with `Object.hasOwn` (so names such as `constructor` cannot reach built-in methods), runs `checkToolCall`, then the handler. Handlers return plain data; the relay turns it into text.
-
-**`checkToolCall`, before every handler:**
+`runTool` wraps every handler in the same steps:
 
 ```text
- javascript_tool, set to Never?  -- yes --> JS_OFF
-        |
-        v
- navigate with a URL?  -------- yes -->  checkUrl(target)          (back/forward: checked later,
-        |                                                            once the history entry is known)
-        v
- tabId a number?  ------------- no --->  done for tabs_list, tab_open, check_downloads, and navigate
-        |                                BAD_ARGS for anything else
-        |
-        v
- checkInGroup(tabId)  --------- not in group --> NOT_IN_GROUP
-        |
-        v
- dialog open on the tab?  ----- yes, and the tool is not handle_dialog or tab_close --> DIALOG_OPEN
-        |
-        v
- tool is navigate or tab_close?  -- yes --> done   (tab_close is always allowed, to escape a blocked page)
-        |
-        v
- checkUrl(the tab's current URL)  -- refused --> BLOCKED
+ runTool
+   checkToolCall              the checks below
+   askBeforeRunning           javascript_tool on "Ask me first": waits for Allow, then checks again
+   raceDialog                 if a dialog opens, returns it instead of hanging
+     whileDrawing             keeps a tab nobody can see drawing (not for tab_close)
+       withAutoWait           after an action, waits for the page to react
+         the handler
+   newDownloads               adds downloads that no result has mentioned yet
 ```
 
-The current URL is checked on every call because pages redirect and links get clicked between calls.
+`raceDialog` and `whileDrawing` apply only to calls with a `tabId`.
 
-**JavaScript approval.** With the JavaScript setting on "Ask me first", `runTool` calls `askBeforeRunning` between `checkToolCall` and the handler. It opens the approval window (`approval/window.ts`), waits for the user's Allow, then runs `checkToolCall` again and checks the tab is still on the site the user was shown, because the wait can last a minute. The wait ends after 60 s, or earlier when the call's budget would run out; `calls.ts` passes that deadline to `runTool`. Details: [javascript-approval.md](../Status/How-it-works/javascript-approval.md).
+`checkToolCall` checks in this order, on every call, because pages redirect and links get clicked in between:
 
-**Dialogs.** An `alert`, `confirm`, `prompt` or leave-page dialog pauses the page, and the action that opened it never returns. So `runTool` runs every tool with a `tabId` through `raceDialog`, which returns `{ tabId, dialog, note }` if a dialog opens first; that includes `handle_dialog`, so a dialog that opens right after it answers one is returned at once. The model answers with `handle_dialog`. Details: [dialogs.md](../Status/How-it-works/dialogs.md).
+| #   | Refused when                          | Error          | Does not apply to                                                 |
+| --- | ------------------------------------- | -------------- | ----------------------------------------------------------------- |
+| 1   | JavaScript is set to Never            | `JS_OFF`       | Any tool but `javascript_tool`                                    |
+| 2   | The URL to load is not allowed        | `BLOCKED`      | Any tool but `navigate`; back and forward are checked later       |
+| 3   | There is no `tabId`                   | `BAD_ARGS`     | `tabs_list`, `tab_open`, `navigate`, `check_downloads`: done here |
+| 4   | The tab is not in the group           | `NOT_IN_GROUP` |                                                                   |
+| 5   | A dialog is open on the tab           | `DIALOG_OPEN`  | `handle_dialog`, `tab_close`                                      |
+| 6   | The page the tab is on is not allowed | `BLOCKED`      | `navigate`, `tab_close`: the ways off a blocked page              |
 
-**`computer`** is a `switch` on the action. Each case checks the arguments only that action needs (`wait` needs `duration`, `type_text` needs `text`, …), which the relay's schema cannot express. Clicks, hover and scroll take exactly one of `coordinate` or `ref`; `left_click_drag` takes `startCoordinate` and `coordinate`; `scroll_to` takes a `ref`; `wait_for` takes exactly one of `text` or `textGone`. The `default` case is typed `never`, so an action added to `ComputerArgs` without a case fails to compile.
+A tool without a handler, or a `computer` action without a case, is a compile error.
 
-## The debugger layer (`cdp/cdp.ts`)
+### Adding a tool
 
-Every other file reaches Chrome's debugger through these functions:
+1. Its name in `ToolName`, and its argument type, in `shared/protocol.ts`.
+2. Its handler in `tools/tools.ts`. If it takes a URL, check that in `checkToolCall`.
+3. Its description and schema in `relay/mcp/tools.ts`: what it does, each argument with its unit, what it returns, and the errors to expect.
+4. If it can change the page, its name in `WAITS_AFTER` in `tools/wait/autowait.ts`.
 
-| Function                                 | Does                                                                                                                            |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `sendCdpCommand(target, method, params)` | Attaches if needed, runs one typed CDP command on a tab, or on an iframe with its own session, turns a failure into `CDP_ERROR` |
-| `detachCdpFromAllTabs()`                 | Waits for attaches in progress, then detaches from every tab (on Disconnect)                                                    |
-| `tapEvents(target, listener)`            | Passes the events of a tab or an iframe session to a listener until removed (the console read, auto-wait, `file_upload`)        |
-| `whileDrawing(tabId, run)`               | Keeps the tab drawing while a tool works in it, and for 10 s after                                                              |
-| `isAttached(tabId)`                      | Lets a wait stop once the tab closed or the user cancelled the debugging bar                                                    |
-| `listIframeSessions(tabId)`              | The sessions of the iframes that Chrome runs in a process of their own                                                          |
+Page actions are one tool, `computer`, with an `action` argument, which keeps the model's tool list short. The cost is that the schema cannot require an argument for one action only, so the handler checks those.
 
-**Attaching** is lazy and shared: two calls on one tab wait on the same attach. If Chrome says the tab is "already attached" (an attachment left over from before a worker restart), it detaches and attaches again. Every attach turns on focus emulation, because Chrome does not paint a background tab and drops clicks on a page it has not painted; with emulation a background tab takes input without stealing the user's focus. `onDetach` (tab closed, or the user cancelled the debugging bar) forgets the tab, so the next call attaches again.
+Details: [dialogs](../Status/How-it-works/dialogs.md), [JavaScript approval](../Status/How-it-works/javascript-approval.md).
 
-**Drawing.** Even so, Chrome hardly draws a tab that nobody can see, so a menu may not be in its place yet and a screenshot can wait for ever. `runTool` therefore runs each tool inside `whileDrawing`, which has Chrome record the tab as tiny pictures and throws them away, and a click by ref measures again after the mouse has moved. Why, and what else was tried: [background-tabs.md](../Status/How-it-works/background-tabs.md).
+## The debugger link (`cdp/cdp.ts`)
 
-**Iframe sessions.** Every attach also sends `Target.setAutoAttach`, so Chrome opens a session for each iframe in a process of its own, now and later; the same is sent to each of those, for the iframes inside it. A command to such a session fails after 3 s without a reply, because an iframe that is moving to another page may never answer. Its events reach only a listener that asked for that session, not the records below.
+- **Attaching** happens at the first command to a tab, once even when two ask. An attachment left over from a stopped worker is replaced.
+- **Background tabs.** Chrome does not draw a tab nobody can see, and drops clicks on it. Focus emulation, set on every attach, makes the tab take input without stealing the user's focus. `whileDrawing` also records the tab as tiny pictures and throws them away, which makes Chrome keep drawing it. Why: [background-tabs.md](../Status/How-it-works/background-tabs.md).
+- **Events.** Every attach turns on `Page` (dialogs, downloads) and `Network` (requests). `Runtime` stays off, because sites can detect it; only a console read turns it on, for a moment.
+- **Iframes.** Chrome runs most iframes from other sites in a process of their own. Each gets its own CDP session, and a command to one fails after 3 s without a reply.
 
-**Dialog and request events.** Every attach also sends `Page.enable`, so Chrome reports `Page.javascriptDialogOpening` and `Page.javascriptDialogClosed`, and `Network.enable` with response buffers capped at 10 MB, so it reports requests. One `chrome.debugger.onEvent` listener, registered at the top level, passes each event through `routeEvent`: dialog events to `dialogs.ts`, and request events to `requests.ts` (auto-wait) and `network-log.ts` (the request list); `onDetach` clears the tab's dialog record and its request list.
+## Tabs (`tools/tabs/tabs.ts`)
 
-## The tab group (`tools/tabs/tabs.ts`)
+The agent works only in an orange "MCP Browser" tab group.
 
-The agent works only in an orange "MCP Browser" tab group, kept visibly apart from the user's tabs.
+- **Finding the group.** Its id is stored, but ids change when the browser restarts, so it is also looked up by title.
+- **Creating it.** By default it opens in a new window without focus. The popup can choose the user's main window or incognito instead. An existing group stays where it is.
+- **Loading a page.** `navigateTab` uses CDP, which reports errors such as an unknown domain, and falls back to `chrome.tabs.update` where CDP cannot attach.
+- **Back and forward** read the tab's history through CDP, so the target is checked against the site policy before the tab moves.
+- **Closing the last tab.** If the group's last tab closes together with its window, Chrome leaves a saved group button on the bookmarks bar. So `closeTab` holds the window open with a blank tab until the agent's tab is gone.
 
-| Function                 | Does                                                            |
-| ------------------------ | --------------------------------------------------------------- |
-| `groupTabs`              | The group's tabs; never creates the group                       |
-| `ensureGroup`, `openTab` | Create the group with a blank tab when there is none            |
-| `checkInGroup`           | Refuses any other tab with `NOT_IN_GROUP`                       |
-| `currentUrl`             | The URL a tab shows, or is loading; every policy check reads it |
-| `navigateTab`            | Loads a URL through CDP `Page.navigate` and waits for the load  |
-| `goThroughHistory`       | Back or forward one entry, policy-checking the target first     |
-| `tabContext`             | The tab list returned to the model; titles and URLs cut short   |
+## The page (`tools/page/`)
 
-**Finding the group.** Its id is cached in `storage.session`, but ids change when the browser restarts while the group can survive, so it falls back to finding the group by title.
+**Text.** `get_page_text` returns the text of `<main>`, `<article>` or `[role=main]`, else of the whole page, 50,000 characters at a time. Text from iframes comes in a separate list, so a page cannot fake another site's text.
 
-**Where a new group opens** follows the popup setting: a new unfocused window (default), the user's main window as an inactive tab, or an incognito window (refused with `INCOGNITO_NOT_ALLOWED` if the extension is not allowed there). An existing group stays where it is.
-
-**Navigation.** The listener is added before navigating, so a fast load is not missed. A load that never reports `loading` within 1.5 s counts as a same-document navigation and is done. After 30 s the tool returns `stillLoading: true`. CDP reports load errors such as an unknown domain (`NAVIGATE_FAILED`); `net::ERR_ABORTED` is ignored, since downloads and in-page jumps cause it. If CDP cannot attach (for example on `chrome://` pages), it falls back to `chrome.tabs.update`. History moves use CDP's navigation history instead of `chrome.tabs.goBack`, which would skip the policy check.
-
-## Reading the page (`tools/page/`)
-
-### Text (`text.ts`: `get_page_text`)
-
-A script in the page returns the `innerText` of `<main>`, `<article>` or `[role=main]`, else of `<body>`. Runs of blank lines are collapsed and the text is returned 50,000 characters at a time, with `nextOffset` while more remains. The text of the iframes in that content comes in a separate `iframes` list, where a page cannot fake another site's text.
-
-### Iframes (`iframes.ts`)
-
-Chrome runs most iframes from other sites, and sandboxed ones, in a process of their own. `cdp.ts` attaches to each with a CDP session of its own (`Target.setAutoAttach`), and commands about such an iframe go to that session. `iframes.ts` lists every document of the tab and decides which may be read:
-
-- the site policy applies to each iframe, and to all that is inside a refused one;
-- iframes under 10 px wide or high, hidden ones, and those more than 5 levels deep are left out;
-- one that does not answer within 0.25 s is reported as still loading, so it cannot hold up a call.
-
-A point inside an iframe is turned into a point on the page through every iframe around it. Before a click in an iframe with its own session, the mouse is moved until the iframe has seen it, because right after a scroll Chrome still sends it to the old place. Every click, and a drag at either end, is refused when a blocked site's iframe is under the point. How it was measured: [step 11](../Build-guide/step-11-iframes.md#measured).
-
-### Accessibility tree and refs (`refs.ts`, `axtree.ts`: `read_page`)
-
-The accessibility tree (CDP `Accessibility.getFullAXTree`) is used rather than the DOM because it already names elements the way a user perceives them (role, accessible name, state) and leaves out layout wrappers.
-
-`axtree.ts` `printTree` turns it into one line per node worth showing:
+**The tree.** `read_page` prints Chrome's accessibility tree, which names elements as a user perceives them:
 
 ```text
 navigation [ref_3]
  link "Home" [ref_4] href="https://example.com/"
 form [ref_6]
  textbox "Email" [ref_8] required
- checkbox "Remember me" [ref_10] checked
  button "Sign in" [ref_11]
   text "Forgot your password?"
 ```
 
-- Wrappers that add no meaning (`generic`, `none`, layout nodes) are not printed, and their children keep the same depth.
-- Text that repeats its parent's name is left out.
-- `filter: "interactive"` prints only controls and the lines of iframes.
-- What is in an iframe is printed under its line, as a tree of its own.
-- Output past `maxChars` is cut at a line, with a note. The tree ends with the viewport size.
+Wrappers without meaning are left out. `find` searches the same tree for a few words ([find.md](../Status/How-it-works/find.md)).
 
-**Search** (`find.ts`: `find`). `searchTree` compares whole words on the same nodes and returns at most 20 matches, with their refs and what they are in. Details: [find.md](../Status/How-it-works/find.md).
+**Refs** let the model act on an element it has read. A ref stands for one element in one document, keeps its number across reads, and its number is not given to another element. Before each use the element is looked up again, and the call fails with `STALE_REF` if the document changed or the element is gone. Refs are lost when the worker restarts, but the count goes on, so an old ref fails instead of naming another element. Details: [read-page-refs.md](../Status/How-it-works/read-page-refs.md).
 
-**Refs** are handles the model passes back to `computer`, `form_input` and `file_upload`.
+**Iframes.** `iframes.ts` lists the tab's documents and decides which may be read. The site policy applies to each iframe and to all that is inside it. Iframes that are hidden, under 10 px, or more than 5 levels deep are not read. Details: [iframes.md](../Status/How-it-works/iframes.md).
 
-```text
- read_page, find
-    |  each element's backendNodeId -> ref_N   (numbers are never reused, across all tabs)
-    v
- refsByTab[tabId] = { loaderId, ref <-> document + backendNodeId }
-    |
- computer {ref} / form_input {ref} / file_upload {ref}
-    v
- withRef
-    |-- unknown ref, or its document changed (new loaderId) -> STALE_REF
-    |-- in an iframe whose site is now blocked --------------> BLOCKED
-    |-- DOM.resolveNode fails (element collected) -----------> STALE_REF
-    |-- element no longer connected to the page -------------> STALE_REF
-    v
- use the element, then release the handle
-```
+**Forms.** `form_input` sets selects, checkboxes, radios, and date, time and range fields, then fires the events a user's change would. It sets values through the prototype's setter, because frameworks such as React ignore a change made through the element's own.
 
-A ref stays valid across reads of the same document, because it is keyed by `backendNodeId`, which lasts for the element's life. Refs are lost when the worker restarts; the error then tells the model to call `read_page` again.
-
-### Forms (`refs.ts`, `injected/form.ts`: `form_input`)
-
-`SET_FORM_VALUE` runs inside the page with the element as `this`. It handles `<select>` (by option value or visible text, arrays for multi-select), checkboxes, radios, and date, time, month, week and range inputs. It refuses anything else, and disabled or read-only fields, with `WRONG_ELEMENT`, naming the right tool. Values are set through the prototype's `value` setter, because frameworks such as React wrap the element's own setter and would ignore the change; then `input` and `change` events are fired. A value the browser silently rejects is rolled back and reported as `BAD_VALUE`, with the expected format.
-
-### Screenshots and the coordinate frame (`screenshot.ts`)
-
-Screens differ in pixel density, and large viewports would make images too big for the model. So everything the model sees and sends uses one **frame**:
+**Screenshots and coordinates.** Everything the model sees and sends uses one space, the **frame**:
 
 ```text
- device px = CSS px × devicePixelRatio      what the screen has
- CSS px                                      what CDP clips and input events use
- frame px  = CSS px × ratio                  what the model sees and sends
-             ratio = min(1, 1568 / longer CSS edge)
+ device px = CSS px × devicePixelRatio             what the screen has
+ CSS px                                            what mouse events use
+ frame px  = CSS px × min(1, 1568 / longer edge)   what the model sees and sends
 ```
 
-`captureViewport` measures the viewport fresh on every call (scrolling and resizing change it) and captures a JPEG of the visible area at the frame size times `scale`. Chrome takes the area to capture in window px, which is CSS px times the user's browser zoom, so the area is multiplied by it; clicks stay in CSS px. `devicePixelRatio` is read from the page, which can overwrite it, so it is clamped to what real screens and zoom levels give. Coordinates from the model are always in the full frame, even for a screenshot taken with `scale` below 1; `toCss` converts them and refuses points outside the frame with `BAD_ARGS`.
+Coordinates are always in the full frame, even when the picture was shrunk with `scale` or enlarged with `zoom`. The page is measured again on every call. Details: [screenshots.md](../Status/How-it-works/screenshots.md).
 
-`zoom` is the same capture of one region, drawn again up to 4 times larger (`zoomOf` in `frame.ts`), so small text is sharp. Sizes, refusals and limits: [step 5](../Build-guide/step-05-screenshots.md).
+**JavaScript.** `javascript_tool` runs code as the DevTools console does: top-level `await` works and the last value is returned, cut at 25,000 characters. Details: [javascript-tool.md](../Status/How-it-works/javascript-tool.md).
 
-### JavaScript (`javascript.ts`: `javascript_tool`)
+## Waiting (`tools/wait/`)
 
-Code runs through `Runtime.evaluate` in REPL mode, like the DevTools console: top-level `await` works and the last expression's value is returned. Code with a top-level `return` is retried inside an async function. Results are text (strings as they are, other values as JSON), cut at 25,000 characters with a note on reading the rest. After 45 s the call returns `TIMEOUT`; CDP's own timeout stops a busy loop, and the race covers a promise that never settles.
+- **Auto-wait** runs after every action that can change the page: clicks, drags, hover, scrolling, typing, keys, `form_input`, `file_upload`, `handle_dialog`, `javascript_tool`, and `navigate` with a `tabId`. It waits for a page load, for the data requests the action started, and until the page stops changing, 10 s at most. If a load or request is still open, the result says so and a batch stops there. Tabs that opened meanwhile are listed as `newTabs`.
+- **`wait_for`** looks every 0.1 s for a text to appear or disappear, on the page and in its iframes.
 
-## Waiting for the page (`tools/wait/`)
+Details: [auto-wait.md](../Status/How-it-works/auto-wait.md).
 
-### Waiting for text (`wait-for.ts`: `wait_for`)
+## Code inside the page (`injected/`)
 
-`wait-for.ts` checks the page every 100 ms until the text appears, or with `textGone` disappears, for up to `timeout` seconds (default 10, at most 30), then fails with `WAIT_TIMEOUT`. Its probe counts the page's changes with `MutationObserver`s and reads the text only after a change, or once a second, because reading the text makes the browser lay the page out. It runs in the extension's isolated world (`world.ts`), out of the page's reach, and the site policy is checked before and after each probe.
+Code that must run in the page is written as a normal function, and its source is sent over CDP. Three rules:
 
-### Auto-wait (`autowait.ts`)
+- It may use nothing from outside itself, because only its source reaches the page.
+- Arguments go in as values, never pasted into the source, and never as `null`, which `chrome.debugger` strips.
+- It runs in an isolated world that the page cannot see or change. `form.ts` is the exception: it runs in the page's own world.
 
-`runTool` runs every tool through `withAutoWait`, inside `raceDialog`. An action that can change the page (clicks, drags, hover, scroll, `scroll_to`, typing, keys, `form_input`, `file_upload`, `handle_dialog`, `javascript_tool`, `navigate`) starts listening before it acts, then waits for a page load, for the data requests it started, and until the page has gone 0.1 s without a change, 10 s in all. When it stops with a load or a request still open, the result carries a note and `pageBusy`; the relay moves `pageBusy` to the result's `_meta`, where `runBatch` reads it and stops the batch. Tabs that opened meanwhile are listed as `newTabs`; a pop-up window outside the group is only named in the note, for the user to complete. Timings, reasons and limits: [auto-wait.md](../Status/How-it-works/auto-wait.md).
+## Input (`tools/input/`)
 
-## Code that runs inside the page (`injected/` folders)
+Mouse and keyboard go through CDP `Input` events, which pages treat as trusted, unlike events that a script sends.
 
-Code the page itself must run is written as normal TypeScript functions in an `injected/` folder beside the code that sends it, one file per job: `tools/wait/injected/probe.ts` (counts changes and finds text, for `wait_for` and auto-wait), `tools/page/injected/form.ts` (sets a field, for `form_input`), `tools/page/injected/mouse.ts` (tells when the mouse has reached an element in an iframe), `tools/page/injected/scroll.ts` (brings an element into view, for `scroll_to`) and `tools/input/injected/file-pick.ts` (opens the file window and records the answer, for `file_upload`). Each file exports the function and its source; the extension sends the source with `Runtime.callFunctionOn`. So each function must use nothing from outside itself, and the files make no `chrome` calls, so the tests run their compiled source in a bare Node VM. Arguments go in as values, never pasted into the source, and never as `null`: `chrome.debugger` strips `null` from command parameters.
+| Action     | What is sent                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------ |
+| Click      | A move, then a press and a release, two or three times for a double or triple click                          |
+| Drag       | A press, a short hold, 10 moves, a release. The release is sent whatever goes wrong                          |
+| Scroll     | One wheel event, 100 px per tick, to whatever is under the point                                             |
+| Scroll to  | No input: the element's own `scrollIntoView` puts it in the middle, or a tall one's top below a fixed header |
+| Type text  | A key press per character a US keyboard has; others, such as emoji, are inserted as text                     |
+| Press keys | Keys and chords such as `ctrl+a`. Browser zoom chords are refused, as they would move every coordinate       |
+
+A click by ref scrolls to the element and moves the mouse there first, then measures again, because a menu may move to its place only when the mouse does. A click or drag on a blocked site's iframe is refused. Details: [mouse-keyboard.md](../Status/How-it-works/mouse-keyboard.md).
+
+**`file_upload`** clicks the button with Chrome told to report the file window instead of opening it, which names the real upload box. It then brings the tab to the front and opens the window for the user to pick. Details: [file-upload.md](../Status/How-it-works/file-upload.md).
 
 ## Inspect (`tools/inspect/`)
 
-`read_network_requests` lists the requests `network-log.ts` recorded from the network events above (the newest 500 per tab), and for one request asks Chrome for what the page sent (`Network.getRequestPostData`) and the reply (`Network.getResponseBody`). `read_console_messages` turns `Runtime` and `Log` on, collects the stored messages Chrome sends at once through `tapEvents`, and turns both off again in a `finally`: `Runtime` is never left on, because sites can detect it. `messages.ts` turns the console events into lines; `redact.ts` hides secrets by name, by shape and on login addresses before anything is returned. Both are pure and unit-tested. Details: [inspect.md](../Status/How-it-works/inspect.md).
+`read_network_requests` lists what `network-log.ts` recorded, the newest 500 requests per tab, and asks Chrome for a body only when one request is opened. `read_console_messages` turns `Runtime` and `Log` on, collects the messages Chrome has stored, and turns both off. `redact.ts` hides secrets in both. Details: [inspect.md](../Status/How-it-works/inspect.md).
 
-## Input (`tools/input/input.ts`)
+## Downloads
 
-All input goes through CDP `Input.*` events, which pages treat as trusted, unlike events a script dispatches.
-
-| Action     | Events                                                                                                                                                                                                                     |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Click      | `mouseMoved`, then a press and release per click. A double click is two pairs with `clickCount` 1 then 2, as a real mouse reports it; pages fire `dblclick` on the second.                                                 |
-| Drag       | A press, 0.3 s held, 10 moves with the button held, a release, which happens whatever goes wrong. Chrome makes the browser's own drag and drop out of these ([why this timing](../Build-guide/step-06-mouse-keyboard.md))  |
-| Hover      | `mouseMoved` only; the pointer stays until the next mouse event                                                                                                                                                            |
-| Scroll     | One `mouseWheel` of 100 px per tick at the point, so the element under it scrolls, not always the page                                                                                                                     |
-| Scroll to  | No input event: the element's own `scrollIntoView`, run in the extension's world, puts it in the middle of the window ([why](../Build-guide/step-07-read-page.md))                                                         |
-| Type text  | One key press per printable ASCII character, so pages listening for keydown see it; other characters (emoji, accents) are inserted as text. Stops when the call runs out of time ([timeouts](02-request-flow.md#timeouts)) |
-| Press keys | Chords such as `ctrl+a`. With ctrl, alt or cmd held, no text is sent, so `ctrl+a` selects instead of typing "a". Zoom chords are refused, since zooming would move every coordinate.                                       |
-
-### File uploads (`file-upload.ts`: `file_upload`)
-
-The user picks the file in Chrome's own file window. The tool clicks the upload button with the file window held back (`Page.setInterceptFileChooserDialog`), which names the real upload box; brings the tab to the front, minimising and restoring the window when Windows would not let it come forward; opens the file window for that box; and waits up to 45 s. The record of the open window is kept on the page, so a later call returns a late pick even after the worker restarted. Details: [file-upload.md](../Status/How-it-works/file-upload.md).
-
-### Downloads (`tools/downloads/`: `check_downloads`, `save_page_as_pdf`)
-
-Chrome's downloads API does not name the tab, so `cdp/download-starts.ts` remembers the downloads that the attached tabs and their iframes report, and `chrome.downloads.onDeterminingFilename` is matched against it by URL. Any other download is the user's, and is neither touched nor recorded. For the agent's, the handler cancels a file from a blocked site, and otherwise opens "Save as", unless `askWhereToSave` is off. `runTool` adds a download to the next result as `newDownloads`. Details: [downloads.md](../Status/How-it-works/downloads.md).
+Chrome does not say which tab a download came from, so `download-starts.ts` notes the ones the agent's tabs report and matches them by URL. Any other download is the user's and is left alone. The agent's own open "Save as", unless the user turned that off in the popup, and are cancelled when they come from a blocked site. `save_page_as_pdf` saves its file the same way. Details: [downloads.md](../Status/How-it-works/downloads.md).
 
 ## Settings and popup
 
-**`shared/settings.ts`** keeps two stores with different lifetimes: settings in `storage.local` survive a browser restart; the connection status in `storage.session` does not, since the worker writes a fresh one after reconnecting. Stored settings are merged over the defaults, so a setting added later has a value for existing users.
+Settings are in `storage.local` and survive a browser restart. The connection status is in `storage.session` and does not. The popup only writes settings; the worker reacts.
 
-**The popup** (`pages/popup.html`, `src/popup/popup.ts`) runs fresh on every open and never messages the worker. It shows the connection as a small diagram and a status line, the two start-up commands with Copy buttons, the site lists, the JavaScript setting ("Run code on websites"), the downloads setting and the window choice. It writes settings, and re-renders when either store changes.
+| In the popup                                | Takes effect                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| Connect, Reconnect, Cancel, Disconnect      | At once                                                            |
+| Where agent tabs open                       | Disconnects; press Connect to go on. Applies to the next new group |
+| Site lists, `file://`, Run code on websites | From the next tool call                                            |
+| Downloads                                   | From the next download                                             |
 
-| Popup action                          | Saved                                           | Effect                                        |
-| ------------------------------------- | ----------------------------------------------- | --------------------------------------------- |
-| Connect, Reconnect, Disconnect        | `enabled`, `url`, `connectNonce + 1`            | The worker reconnects or disconnects          |
-| Change the tab window                 | `tabWindow`, `enabled: false`                   | Disconnects; press Connect to resume with it  |
-| Edit the site lists, toggle `file://` | `blockedSites`, `allowedSites`, `allowFileUrls` | Applies from the next tool call; no reconnect |
-| Choose "Run code on websites"         | `javascriptMode`                                | Applies from the next tool call; no reconnect |
-| Choose under "Downloads"              | `askWhereToSave`                                | Applies from the next download; no reconnect  |
-
-Each save updates the popup's copy of the settings at once (`saveChange`), so a second change made immediately after builds on the first instead of undoing it. A site list containing an entry that is not a site is not saved at all, because dropping the bad entry could empty the allowed list, and an empty allowed list allows every site.
+A site list with an entry that is not a site is not saved. Dropping the entry instead could empty the allowed list, and an empty one allows every site.
