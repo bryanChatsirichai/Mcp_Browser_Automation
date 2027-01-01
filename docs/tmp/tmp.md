@@ -4,20 +4,21 @@
 
 **In this pull request:**
 
-- **Three fixes, with tests:**
+- **Four fixes, with tests:**
   - An old ref can no longer name another element after the extension's worker restarts (`refs.ts`).
   - A `navigate` that is still loading after 30 s now stops a batch, if it was given a `tabId` (`autowait.ts`).
   - A page can no longer copy the "untrusted" tag by writing it in capitals (`relay-lib.ts`).
+  - Going back or forward no longer waits 30 s for a page that redirects by script, or fails while Chrome swaps the pages (`tabs.ts`).
 - **Docs:** Architecture shortened, Build-guide replaced by [Planned](../Planned/README.md) and three new pages in `How-it-works`.
 
-All 316 tests pass.
+All 320 tests pass.
 
 ## Do next
 
-1. [ ] **Merge the pull request,** best after bug 12 is fixed (step 4), then switch to `main` and pull.
-2. [ ] **Try the three fixes in Chrome,** after the steps in [How to run](#how-to-run).
+1. [ ] **Merge the pull request,** then switch to `main` and pull.
+2. [ ] **Try the four fixes in Chrome,** after the steps in [How to run](#how-to-run).
 3. [ ] **Fix the unreliable relay test,** "a web page cannot connect as the extension" in `test/relay.test.ts`. It failed 5 of 48 times, so GitHub's checks can fail by chance. Then remove its note from [Status](../Status/README.md#automated).
-4. [ ] **Fix bug 12** below, then **bug 1**. The `navigate` fix above is what makes bug 12 stop a batch.
+4. [ ] **Fix bug 1** below: a click can press a fixed header.
 5. [ ] **Test in a new chat** that the agent picks these tools by itself, with the test pages running:
 
    | Tool              | Say                                                                                               |
@@ -42,23 +43,22 @@ All 316 tests pass.
 
 Fix only if I agree.
 
-| #   | Bug                                                                                                                                          | Way round it, or what is known                                                                                                   |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | A click by ref presses a fixed header that covers the element, with no error.                                                                | `scroll_to` first                                                                                                                |
-| 2   | Right after the browser starts, the first page can miss a click                                                                              | 4 of 8 in a test; cause not known                                                                                                |
-| 3   | `type_text` says it worked when the page takes the focus away halfway                                                                        | Seen on W3Schools                                                                                                                |
-| 4   | A dialog opened on mouse-down: the release still goes through after it is answered                                                           |                                                                                                                                  |
-| 5   | Older Claude models may shrink a screenshot, so clicks by position could be about 7% off                                                     | From the docs, not tried                                                                                                         |
-| 6   | `navigate` says "loaded" while a "Just a moment" check shows                                                                                 | `wait_for` a word from the page                                                                                                  |
-| 7   | `wait_for` does not see the grey hint text in an empty field                                                                                 | `find` does                                                                                                                      |
-| 8   | `find` does not see a field that has no name                                                                                                 | `read_page` does                                                                                                                 |
-| 9   | `find` does not know "slider" as a kind of element                                                                                           | Use the slider's name                                                                                                            |
-| 10  | A screenshot taken while fonts load can have no text                                                                                         | Seen once, on npm                                                                                                                |
-| 11  | `save_page_as_pdf` told the agent to stop after one 45 s wait instead of two                                                                 | Seen once, not reproduced                                                                                                        |
-| 12  | **Fix this one first.** Going back or forward to a page that redirects by script takes 30 s, then stops a batch although the page has loaded | `goThroughHistory` in `tabs.ts` waits for the old entry id. Fix: done once the tab has left the starting entry and is `complete` |
-| 13  | A `navigate` without `tabId` that is still loading after 30 s does not stop a batch                                                          | Give `tabId`. Cause: `withAutoWait` returns early                                                                                |
-| 14  | A page can still imitate the "untrusted" tag with a zero-width character inside its name                                                     | The random id still protects the real tag. Fix in `fence`, `relay-lib.ts`, whose comment says "cannot copy the tag"              |
-| 15  | A `navigate` that is still loading after 30 s has no note for the model                                                                      | Comments in `batch.ts` and `server.ts` say there is one                                                                          |
+| #   | Bug                                                                                                  | Way round it, or what is known                                                                                      |
+| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1   | A click by ref presses a fixed header that covers the element, with no error. **Fix this one first** | `scroll_to` first                                                                                                   |
+| 2   | Right after the browser starts, the first page can miss a click                                      | 4 of 8 in a test; cause not known                                                                                   |
+| 3   | `type_text` says it worked when the page takes the focus away halfway                                | Seen on W3Schools                                                                                                   |
+| 4   | A dialog opened on mouse-down: the release still goes through after it is answered                   |                                                                                                                     |
+| 5   | Older Claude models may shrink a screenshot, so clicks by position could be about 7% off             | From the docs, not tried                                                                                            |
+| 6   | `navigate` says "loaded" while a "Just a moment" check shows                                         | `wait_for` a word from the page                                                                                     |
+| 7   | `wait_for` does not see the grey hint text in an empty field                                         | `find` does                                                                                                         |
+| 8   | `find` does not see a field that has no name                                                         | `read_page` does                                                                                                    |
+| 9   | `find` does not know "slider" as a kind of element                                                   | Use the slider's name                                                                                               |
+| 10  | A screenshot taken while fonts load can have no text                                                 | Seen once, on npm                                                                                                   |
+| 11  | `save_page_as_pdf` told the agent to stop after one 45 s wait instead of two                         | Seen once, not reproduced                                                                                           |
+| 12  | A `navigate` without `tabId` that is still loading after 30 s does not stop a batch                  | Give `tabId`. Cause: `withAutoWait` returns early                                                                   |
+| 13  | A page can still imitate the "untrusted" tag with a zero-width character inside its name             | The random id still protects the real tag. Fix in `fence`, `relay-lib.ts`, whose comment says "cannot copy the tag" |
+| 14  | A `navigate` that is still loading after 30 s has no note for the model                              | Comments in `batch.ts` and `server.ts` say there is one                                                             |
 
 ## Small changes to decide
 

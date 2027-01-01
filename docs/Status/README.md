@@ -53,7 +53,6 @@ Files:
 
 Batches and slow pages:
 
-- **Going back or forward to a page that redirects by script takes 30 s and then stops a batch,** although the page has loaded. The redirect gives the history entry a new id, and `goThroughHistory` waits for the old one. Going on without a batch avoids the stop, not the wait.
 - **A `navigate` without `tabId` that is still loading after 30 s does not stop a batch.** Auto-wait does not watch that call. Giving `tabId` avoids it.
 - **A `navigate` that is still loading after 30 s has no note** saying what to do next, only `stillLoading: true`.
 
@@ -70,7 +69,7 @@ Last run 2027-01-01 on Windows with Node 24. [checks.yml](../../.github/workflow
 | Check                            | Result           |
 | -------------------------------- | ---------------- |
 | `npm run check`, `npm run build` | Pass             |
-| `npm test`                       | 316 pass, 0 fail |
+| `npm test`                       | 320 pass, 0 fail |
 | `npm run format:check -- .`      | Pass             |
 
 [test/relay.test.ts](../../test/relay.test.ts) runs the whole relay with a stand-in for the extension. Not covered: the 180 s call timeout, the 60 s silence limit, and starting the browser. Its test "a web page cannot connect as the extension" fails now and then (5 of 48 runs): the test misses an error, while the relay does refuse the connection.
@@ -103,7 +102,7 @@ All passed. The pages are in [test/pages/](../../test/pages/); each linked file 
 | 2026-12-30 | `left_click_drag`: [test_drag.html](../../test/pages/test_drag.html) and 8 drag libraries by script, in front, behind another tab and at 80% browser zoom; 14 of 14 drags in the user's own Chrome, on the test page and 6 public sites                                                                                                                                                                                          |
 | 2026-12-30 | `scroll_to`: fixed headers, tall elements, scrolling boxes, iframes and a page that loads more, by script; 11 of 11 in the user's own Chrome, on the test pages and 4 public sites                                                                                                                                                                                                                                               |
 | 2026-12-30 | 15 common websites in the user's own Chrome, with the two new actions: 14 used, Amazon asked for a robot check; 6 of 6 drags, 11 of 12 `scroll_to`, the twelfth fixed afterwards. CSS `:hover` styles show after `hover`                                                                                                                                                                                                         |
-| 2027-01-01 | By script in headless Chrome 159, with the real relay and extension: a batch stops after a `navigate` that is still loading at 30 s; after the worker restarts, an old ref fails with `STALE_REF` and a new one clicks; a page's copy of the "untrusted" tag in capitals is changed                                                                                                                                              |
+| 2027-01-01 | By script in headless Chrome 159, with the real relay and extension: a batch stops after a `navigate` that is still loading at 30 s; after the worker restarts, an old ref fails with `STALE_REF` and a new one clicks; a page's copy of the "untrusted" tag in capitals is changed; back and forward, 120 moves, also to pages that redirect by script, alone and in a batch                                                    |
 
 ### Not run
 
