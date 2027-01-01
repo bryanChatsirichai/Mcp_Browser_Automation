@@ -37,12 +37,13 @@ Clicks and typing:
 - **A click by `ref` can press a fixed header** that covers the element, when the element is already on screen under it. `scroll_to` first avoids it.
 - **The first page after the browser starts can miss a click.** The cause is not known.
 - **`type_text` reports success when the page takes the focus away halfway.** Seen on W3Schools.
+- **A click by `ref` in an iframe was lost, with no error.** Seen once, on `test_iframe.html`; 54 tries after it worked.
 - **A dialog opened by pressing the mouse button:** the release is still sent once the dialog is answered, and can click.
 - **Older Claude models may shrink a full-size screenshot,** so clicks by position could be about 7% off. Worked out from the documentation, not tried.
 
 Waiting and finding:
 
-- **`navigate` reports a page as loaded while a "Just a moment" check shows.** `wait_for` a word of the real page avoids it.
+- **`navigate` can report a page as loaded too early:** while a "Just a moment" check shows, or while Google Maps is still blank. `wait_for` a word of the real page avoids it.
 - **`wait_for` does not see the hint text in an empty field.** `find` does.
 - **`find` does not find a field without a name,** which `read_page` lists, and does not know "slider" as a kind of element.
 - **A screenshot taken while fonts load can have no text.** Seen once.
@@ -103,6 +104,7 @@ All passed. The pages are in [test/pages/](../../test/pages/); each linked file 
 | 2026-12-30 | `scroll_to`: fixed headers, tall elements, scrolling boxes, iframes and a page that loads more, by script; 11 of 11 in the user's own Chrome, on the test pages and 4 public sites                                                                                                                                                                                                                                               |
 | 2026-12-30 | 15 common websites in the user's own Chrome, with the two new actions: 14 used, Amazon asked for a robot check; 6 of 6 drags, 11 of 12 `scroll_to`, the twelfth fixed afterwards. CSS `:hover` styles show after `hover`                                                                                                                                                                                                         |
 | 2027-01-01 | By script in headless Chrome 159, with the real relay and extension: a batch stops after a `navigate` that is still loading at 30 s; after the worker restarts, an old ref fails with `STALE_REF` and a new one clicks; a page's copy of the "untrusted" tag in capitals is changed; back and forward, 120 moves, also to pages that redirect by script, alone and in a batch                                                    |
+| 2027-01-01 | In the user's own Chrome: back and forward, 24 of 24 moves, also to pages that redirect by script; a batch stops after a slow `navigate`; the "untrusted" tag in capitals; drags, forms, a dialog and iframes. 15 common websites: 14 used, npm asked for a human check                                                                                                                                                          |
 
 ### Not run
 
