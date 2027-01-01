@@ -12,6 +12,8 @@ const LANDING = { id: 3, url: "https://a.example/landing" };
 interface Step {
   entry: { id: number; url: string };
   status: "loading" | "complete";
+  /** Chrome does not answer while it swaps one page for the other. */
+  swapping?: boolean;
 }
 
 /** What the tab shows at each look after it was told to move; the last one stays. */
@@ -38,6 +40,9 @@ Object.assign(globalThis, {
           return { currentIndex: 1, entries: [OLD, START] };
         }
         now = steps.shift() ?? now;
+        if (now.swapping) {
+          throw new Error("Not attached to an active page");
+        }
         return { currentIndex: 0, entries: [now.entry] };
       },
     },
@@ -92,6 +97,18 @@ test("back waits until the tab has left its page, and the next one has loaded", 
     { entry: START, status: "complete" },
     { entry: START, status: "loading" },
     { entry: OLD, status: "loading" },
+    { entry: OLD, status: "complete" },
+  ];
+  const { url, stillLoading } = await goBack();
+  assert.deepEqual(
+    { url, stillLoading },
+    { url: OLD.url, stillLoading: false },
+  );
+});
+
+test("back goes on waiting when Chrome does not answer while it swaps the pages", async () => {
+  steps = [
+    { entry: START, status: "complete", swapping: true },
     { entry: OLD, status: "complete" },
   ];
   const { url, stillLoading } = await goBack();

@@ -326,9 +326,14 @@ export async function goThroughHistory(
   // Not once `entry` is current: a page that redirects by script replaces it with one of another id.
   const deadline = Date.now() + LOAD_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const history = await sendCdpCommand(tabId, "Page.getNavigationHistory");
+    // Fails for a moment while Chrome swaps the pages: "Not attached to an active page".
+    const history = await sendCdpCommand(
+      tabId,
+      "Page.getNavigationHistory",
+    ).catch(() => undefined);
     const tab = await chrome.tabs.get(tabId);
     if (
+      history &&
       history.entries[history.currentIndex]?.id !== startId &&
       tab.status === "complete"
     ) {
