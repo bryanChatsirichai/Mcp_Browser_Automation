@@ -82,14 +82,14 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/tools/tools.ts            one handler per tool, and checkToolCall before each
   src/tools/tabs/tabs.ts        the "MCP Browser" tab group, navigation, history
   src/tools/page/text.ts        get_page_text: the page's readable text
-  src/tools/page/refs.ts        read_page and find: the tree and its refs; clicks and form_input by ref
+  src/tools/page/refs.ts        read_page and find: the tree and its refs; clicks, scroll_to and form_input by ref
   src/tools/page/iframes.ts     the page's iframes: which may be read, and where they are
   src/tools/page/axtree.ts      prints the accessibility tree as text (pure)
   src/tools/page/find.ts        searches the accessibility tree for a few words (pure)
   src/tools/page/screenshot.ts  screenshots and zoom, in the frame the model clicks in
   src/tools/page/javascript.ts  javascript_tool: runs the model's code in the page
   src/tools/page/injected/      form.ts: form_input's code that runs inside the page; mouse.ts: tells
-                                when the mouse has reached an iframe (pure)
+                                when the mouse has reached an iframe; scroll.ts: scroll_to's (pure)
   src/tools/wait/autowait.ts    auto-wait: an action that changes the page waits for it
   src/tools/wait/wait-for.ts    wait_for: waits for text to appear or disappear
   src/tools/wait/world.ts       the extension's isolated world, for its own page scripts
@@ -104,6 +104,7 @@ extension/                      Manifest V3 extension, compiled from src/ to dis
   src/cdp/dialogs.ts            open dialogs per tab, raceDialog, checkNoDialog (pure)
   src/cdp/requests.ts           open requests during an action, for auto-wait (pure)
   src/cdp/network-log.ts        each tab's requests, for read_network_requests (pure)
+  src/cdp/download-starts.ts    the downloads the agent's tabs started, for check_downloads
   src/policy/policy.ts          site policy: which URLs may be used (pure)
   src/approval/window.ts        opens javascript_tool's approval window and ties the answer to the run
   src/approval/approval.ts      waiting requests, refusal messages, same-site check (pure)
@@ -151,6 +152,7 @@ The npm scripts and the settings are in the [root README](../../README.md#settin
 | `tabs`, `tabGroups` | The "MCP Browser" tab group, tab URLs and titles                     |
 | `storage`           | Settings (`storage.local`) and connection status (`storage.session`) |
 | `alarms`            | Waking the service worker every 30 s to reconnect                    |
+| `downloads`         | Finding the agent's downloads and opening "Save as" for them         |
 
 ## Tools
 

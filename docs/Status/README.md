@@ -27,14 +27,14 @@ Where this project stands against the [Build guide](../Build-guide/README.md), a
                    3  Round trip, first tools           BUILT
  DRIVING A PAGE    4  Debugger, navigate, checks        PARTLY   (no "other tabs")
                    5  Screenshots                       BUILT
-                   6  Mouse and keyboard                PARTLY   (no drag)
-                   7  Reading the page                  PARTLY   (no scroll_to)
+                   6  Mouse and keyboard                PARTLY   (no key aliases or reload keys)
+                   7  Reading the page                  BUILT
                    8  JavaScript, forms, batch          PARTLY   (no label-to-control refs)
- AROUND THE PAGE   9  Files                             PARTLY   (no file store on the relay, no upload by path)
+ AROUND THE PAGE   9  Files                             PARTLY   (no file store on the relay)
                   10  Inspect                           BUILT
                   11  Iframes                           BUILT
                   12  Remote access                     PARTLY   (auto-start only; no token)
-                  13  Recording, overlay                planned
+                  13  On-page overlay                   planned
  FINISH           14  Hardening                         PARTLY   (argument validation, unit tests, relay test)
 ```
 
@@ -49,7 +49,7 @@ Last run 2026-12-30 on Windows with Node 24. [checks.yml](../../.github/workflow
 | Check                            | Result           |
 | -------------------------------- | ---------------- |
 | `npm run check`, `npm run build` | Pass             |
-| `npm test`                       | 297 pass, 0 fail |
+| `npm test`                       | 310 pass, 0 fail |
 | `npm run format:check -- .`      | Pass             |
 
 [test/relay.test.ts](../../test/relay.test.ts) runs the whole relay with a stand-in for the extension. Not covered: the 180 s call timeout, the 60 s silence limit, and starting the browser. Its test "a web page cannot connect as the extension" fails now and then (5 of 48 runs): the test misses an error, while the relay does refuse the connection.
@@ -77,8 +77,11 @@ All passed. The pages are in [test/pages/](../../test/pages/); each linked file 
 | 2026-12-26 | `find`, also on four public sites ([cases](How-it-works/find.md#5-checks))                                                                                                                                                                                                                                                                                                                                                       |
 | 2026-12-27 | Iframes, on [test_iframe.html](../../test/pages/test_iframe.html), W3Schools and Wikipedia: reading, clicks, typing, `form_input`, `find`, `get_page_text`, `wait_for`, and `file_upload` with a person picking the file; same-site, other-site, sandboxed and nested ones. In a throwaway headless Chrome 159 with the real extension: the same with the tab in the background, and blocked iframes, not read and not clickable |
 | 2026-12-27 | Downloads and `save_page_as_pdf`, by script in a separate Chrome 159, then with a person in their own Chrome ([cases](How-it-works/downloads.md#7-checks))                                                                                                                                                                                                                                                                       |
-| 2026-12-30 | `zoom`, in the user's own Chrome, on [test_zoom.html](../../test/pages/test_zoom.html) and a Wikipedia diagram; an agent in a new chat zoomed by itself and read the diagram correctly. The user saw the tab flash: a [known limit](../Build-guide/step-05-screenshots.md). By script in a throwaway headless Chrome 159, also in a tab behind another one                                                                       |
-| 2026-12-30 | 15 popular sites in the user's own Chrome ([report](../tmp/test-report-popular-sites-2026-12-30.md)): screenshots and `zoom` were wrong when a site's browser zoom was not 100%. Fixed, then all the sites again: right on GitHub at 80% and YouTube at 67%. Also by script in a throwaway headless Chrome 159: 50% to 200%, scrolled, at a scale factor of 1 and 2, with clicks at what the picture shows                       |
+| 2026-12-30 | `zoom`, in the user's own Chrome, on [test_zoom.html](../../test/pages/test_zoom.html); an agent in a new chat zoomed by itself. The tab flashes: a [known limit](../Build-guide/step-05-screenshots.md)                                                                                                                                                                                                                         |
+| 2026-12-30 | 15 popular sites in the user's own Chrome. Screenshots and `zoom` were wrong when a site's browser zoom was not 100%; fixed, and right on the 14 sites that could be used (Amazon asked for a robot check). By script: 50% to 200%                                                                                                                                                                                               |
+| 2026-12-30 | `left_click_drag`: [test_drag.html](../../test/pages/test_drag.html) and 8 drag libraries by script, in front, behind another tab and at 80% browser zoom; 14 of 14 drags in the user's own Chrome, on the test page and 6 public sites                                                                                                                                                                                          |
+| 2026-12-30 | `scroll_to`: fixed headers, tall elements, scrolling boxes, iframes and a page that loads more, by script; 11 of 11 in the user's own Chrome, on the test pages and 4 public sites                                                                                                                                                                                                                                               |
+| 2026-12-30 | 15 common websites in the user's own Chrome, with the two new actions ([report](../tmp/test-report-common-sites-2026-12-30.md)): 14 used, Amazon asked for a robot check; 6 of 6 drags, 11 of 12 `scroll_to`, the twelfth fixed afterwards. CSS `:hover` styles show after `hover`                                                                                                                                               |
 
 ### Not run
 
@@ -88,6 +91,7 @@ Each is a "Done when" item from the step named. Most need a person at the browse
 - **Step 3:** `tab_close` with the id of one of your own open tabs returns `NOT_IN_GROUP` (checked only with ids of no open tab); Disconnect during a slow call returns "Browser disconnected mid-call"; two calls at once run in order.
 - **Step 4:** the debugging bar appears on first use, and Disconnect removes it.
 - **Step 5:** screenshot size on a HiDPI display.
+- **Steps 6 and 7:** an agent in a new chat choosing `left_click_drag` or `scroll_to` by itself.
 - **Step 9:** a download that takes minutes.
 - **Step 11:** a blocked iframe in your own Chrome, and an iframe from a slow server (both checked in other ways: headless Chrome, and unit tests).
 - **Popup:** changing "Open agent tabs in" disconnects; editing a site list and then clicking "Allow file://" straight away keeps both changes.

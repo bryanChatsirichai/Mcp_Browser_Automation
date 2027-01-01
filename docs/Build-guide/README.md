@@ -27,29 +27,29 @@ Two design choices shape everything that follows:
 
 What is built, and what is missing, is in [docs/Status](../Status/README.md#steps).
 
-| Step | File                                                           | Adds                                                       | Tools                                                             |
-| ---- | -------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| 0    | [step-00-skeleton.md](step-00-skeleton.md)                     | Toolchain, empty relay, empty extension                    |                                                                   |
-| 1    | [step-01-relay-mcp.md](step-01-relay-mcp.md)                   | HTTP server, MCP endpoint, local-only gate                 | `tabs_list` (stub)                                                |
-| 2    | [step-02-extension-connects.md](step-02-extension-connects.md) | WebSocket link, handshake, keep-alive, popup               |                                                                   |
-| 3    | [step-03-round-trip.md](step-03-round-trip.md)                 | Call and result, queue, timeouts, errors, fence, tab group | `tabs_list`, `tab_open`, `tab_close`                              |
-| 4    | [step-04-cdp-navigate-guard.md](step-04-cdp-navigate-guard.md) | CDP wrapper, navigation, tab scope, site policy            | `navigate`                                                        |
-| 5    | [step-05-screenshots.md](step-05-screenshots.md)               | Capture and the coordinate frame                           | `computer` `screenshot`, `zoom`, `wait`                           |
-| 6    | [step-06-mouse-keyboard.md](step-06-mouse-keyboard.md)         | Trusted input events                                       | `computer` clicks, `hover`, `type_text`, `press_key`, `scroll`    |
-| 7    | [step-07-read-page.md](step-07-read-page.md)                   | Page text, accessibility tree, element refs                | `get_page_text`, `read_page`, `find`                              |
-| 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls, batches                    | `javascript_tool`, `form_input`, `browser_batch`                  |
-| 9    | [step-09-files.md](step-09-files.md)                           | Uploads, downloads, PDF; a file store on the relay         | `file_upload`, `check_downloads`, `save_page_as_pdf`              |
-| 10   | [step-10-inspect.md](step-10-inspect.md)                       | Request list, console read, dialogs                        | `read_network_requests`, `read_console_messages`, `handle_dialog` |
-| 11   | [step-11-iframes.md](step-11-iframes.md)                       | Sessions and frames                                        |                                                                   |
-| 12   | [step-12-remote-access.md](step-12-remote-access.md)           | Token auth, tunnels, browser auto-start                    |                                                                   |
-| 13   | [step-13-record-overlay.md](step-13-record-overlay.md)         | Video, visual feedback                                     | `record`                                                          |
-| 14   | [step-14-hardening.md](step-14-hardening.md)                   | Tests, validation, cleanup, release checks                 |                                                                   |
+| Step | File                                                           | Adds                                                       | Tools                                                                             |
+| ---- | -------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 0    | [step-00-skeleton.md](step-00-skeleton.md)                     | Toolchain, empty relay, empty extension                    |                                                                                   |
+| 1    | [step-01-relay-mcp.md](step-01-relay-mcp.md)                   | HTTP server, MCP endpoint, local-only gate                 | `tabs_list` (stub)                                                                |
+| 2    | [step-02-extension-connects.md](step-02-extension-connects.md) | WebSocket link, handshake, keep-alive, popup               |                                                                                   |
+| 3    | [step-03-round-trip.md](step-03-round-trip.md)                 | Call and result, queue, timeouts, errors, fence, tab group | `tabs_list`, `tab_open`, `tab_close`                                              |
+| 4    | [step-04-cdp-navigate-guard.md](step-04-cdp-navigate-guard.md) | CDP wrapper, navigation, tab scope, site policy            | `navigate`                                                                        |
+| 5    | [step-05-screenshots.md](step-05-screenshots.md)               | Capture and the coordinate frame                           | `computer` `screenshot`, `zoom`, `wait`                                           |
+| 6    | [step-06-mouse-keyboard.md](step-06-mouse-keyboard.md)         | Trusted input events                                       | `computer` clicks, `left_click_drag`, `hover`, `type_text`, `press_key`, `scroll` |
+| 7    | [step-07-read-page.md](step-07-read-page.md)                   | Page text, accessibility tree, element refs                | `get_page_text`, `read_page`, `find`, `scroll_to`                                 |
+| 8    | [step-08-js-forms-batch.md](step-08-js-forms-batch.md)         | Page JavaScript, form controls, batches                    | `javascript_tool`, `form_input`, `browser_batch`                                  |
+| 9    | [step-09-files.md](step-09-files.md)                           | Uploads, downloads, PDF; a file store on the relay         | `file_upload`, `check_downloads`, `save_page_as_pdf`                              |
+| 10   | [step-10-inspect.md](step-10-inspect.md)                       | Request list, console read, dialogs                        | `read_network_requests`, `read_console_messages`, `handle_dialog`                 |
+| 11   | [step-11-iframes.md](step-11-iframes.md)                       | Sessions and frames                                        |                                                                                   |
+| 12   | [step-12-remote-access.md](step-12-remote-access.md)           | Token auth, tunnels, browser auto-start                    |                                                                                   |
+| 13   | [step-13-record-overlay.md](step-13-record-overlay.md)         | Visual feedback for the user                               |                                                                                   |
+| 14   | [step-14-hardening.md](step-14-hardening.md)                   | Tests, validation, cleanup, release checks                 |                                                                                   |
 
-The first end-to-end result is step 3, an agent can use a site after step 6, and the core product is complete after step 8. Auto-wait and `wait_for`, built after step 8 and outside the numbered steps, are described in [auto-wait.md](../Status/How-it-works/auto-wait.md). Steps 9, 10 and 12 can be done in any order. Step 13 needs the hook listed at the end of [step 4](step-04-cdp-navigate-guard.md#not-built-yet), and step 9's upload route.
+The first end-to-end result is step 3, an agent can use a site after step 6, and the core product is complete after step 8. Auto-wait and `wait_for`, built after step 8 and outside the numbered steps, are described in [auto-wait.md](../Status/How-it-works/auto-wait.md). Steps 9, 10 and 12 can be done in any order. Step 13 needs the hook listed at the end of [step 4](step-04-cdp-navigate-guard.md#not-built-yet).
 
 ## Tool design
 
-This project groups page actions into one **`computer`** tool whose `action` argument selects `screenshot`, `zoom`, `wait`, `wait_for`, a click, `hover`, `type_text`, `press_key` or `scroll`. Fewer tools keep the model's tool list short; the cost is that one schema cannot make an argument required for one action only, so the extension checks those itself. The other tools have one job each (`navigate`, `read_page`, `form_input`, …).
+This project groups page actions into one **`computer`** tool whose `action` argument selects `screenshot`, `zoom`, `wait`, `wait_for`, a click, `left_click_drag`, `hover`, `type_text`, `press_key`, `scroll` or `scroll_to`. Fewer tools keep the model's tool list short; the cost is that one schema cannot make an argument required for one action only, so the extension checks those itself. The other tools have one job each (`navigate`, `read_page`, `form_input`, …).
 
 A good description says what the tool does, what each argument means and its unit, what it returns, and which errors to expect. Every description in `relay/mcp/tools.ts` follows that pattern.
 

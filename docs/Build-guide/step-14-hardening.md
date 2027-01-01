@@ -8,7 +8,7 @@
 
 **14.1 Validate tool arguments at the relay.** Each tool's Zod schema in `relay/mcp/tools.ts` is both the JSON Schema served by `tools/list` and the validator the SDK runs on every call, so a malformed call is rejected with an `isError` result naming the field before it reaches the browser, and the two cannot drift apart. `browser_batch` validates each item's input against its own tool's schema.
 
-**14.2 Complete the unit tests.** `test/` should cover every file marked "pure" in the [code map](../Architecture/01-overview.md#code-map), with cases on both the accept and the refuse side. Later steps add theirs: `safeName`, `isUploadable` and `absolutize` (step 9) and `tokenMatches` (step 12).
+**14.2 Complete the unit tests.** `test/` should cover every file marked "pure" in the [code map](../Architecture/01-overview.md#code-map), with cases on both the accept and the refuse side. Later steps add theirs: `safeName` and `absolutize` (step 9) and `tokenMatches` (step 12).
 
 **14.3 An end-to-end smoke test for the relay.** Start the relay as a child process on a free port, connect a **fake extension** with the `ws` client (it sends `hello` and answers every `call` with a canned `result`), and check over HTTP that:
 
@@ -18,7 +18,6 @@
 - closing the fake extension mid-call returns the disconnect error at once;
 - a second fake extension makes the first close with 4409;
 - a result sent on the replaced socket is ignored;
-- (from step 9) a `file_upload` call with a path outside the roots never reaches the fake extension.
 
 This covers the whole relay without a browser. Built as `test/relay.test.ts`, part of `npm test`; `.github/workflows/checks.yml` runs every automated check on each pull request.
 
@@ -28,14 +27,14 @@ This covers the whole relay without a browser. Built as `test/relay.test.ts`, pa
 
 **14.6 Decide the open policy questions.** Each is a product decision; record the choice in the README.
 
-| Question                       | Behaviour now                                                          | Stricter option                                                                                                            |
-| ------------------------------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Private and intranet addresses | Allowed                                                                | Refuse RFC 1918 ranges and `localhost` unless on the allowed list                                                          |
-| Link-local addresses           | Only listed metadata hosts blocked                                     | Block `169.254.0.0/16` and `fe80::/10`                                                                                     |
-| Iframes                        | Policy-checked when read and clicked (step 11); other sites are read   | Read iframes from other sites only when they are on the allowed list                                                       |
-| JavaScript dialogs             | The agent answers each one (step 10)                                   | A setting to dismiss, or to accept only `alert`                                                                            |
-| Confirmation                   | Only `javascript_tool` asks; the user picks the file for `file_upload` | A per-site "ask first" mode, or a read-only mode without clicks, typing, `form_input`, `javascript_tool` and `file_upload` |
-| Parallelism                    | One global queue                                                       | A queue per tab                                                                                                            |
+| Question                       | Behaviour now                                                          | Stricter option                                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Private and intranet addresses | Allowed                                                                | Refuse RFC 1918 ranges and `localhost` unless on the allowed list                                                                 |
+| Link-local addresses           | Only listed metadata hosts blocked                                     | Block `169.254.0.0/16` and `fe80::/10`                                                                                            |
+| Iframes                        | Policy-checked when read and clicked (step 11); other sites are read   | Read iframes from other sites only when they are on the allowed list                                                              |
+| JavaScript dialogs             | The agent answers each one (step 10)                                   | A setting to dismiss, or to accept only `alert`                                                                                   |
+| Confirmation                   | Only `javascript_tool` asks; the user picks the file for `file_upload` | A per-site "ask first" mode, or a read-only mode without clicks, drags, typing, `form_input`, `javascript_tool` and `file_upload` |
+| Parallelism                    | One global queue                                                       | A queue per tab                                                                                                                   |
 
 **14.7 Keep the README honest.** At minimum: the diagram, a quick start, the tool table, the environment variables, the guardrails, and a "Not covered" list: prompt injection is reduced, not solved; screenshots are not fenced; only `javascript_tool` and `file_upload` wait for the user; a redirect to a blocked site loads before the next call is stopped; requests a page makes itself are not checked. [docs/Architecture/05-security.md](../Architecture/05-security.md) keeps the full list.
 
@@ -70,7 +69,7 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 - [ ] A tab outside the group is refused for every page tool, alone and inside a batch.
 - [ ] A tab that redirected to a blocked site is refused on the next call.
 - [ ] Metadata addresses are refused in decimal, hex and IPv4-mapped forms.
-- [ ] Uploads: paths outside the roots, dot-files, dot-folders and symlinks to any of them are refused, alone and inside a batch.
+- [ ] `file_upload` attaches only what the user picked, and is refused inside a batch.
 - [ ] The user's own downloads are never listed, and a file of the agent's is not saved before the user chooses a place.
 - [ ] A bad entry in the allowed or blocked list is named and nothing is saved.
 
@@ -105,4 +104,4 @@ Run the whole list on a clean checkout. Every line maps to a rule from an earlie
 - **14.5**, one version source: `manifest.json` still has its own copy.
 - **14.4** waits for step 9; **14.6** decisions are open.
 
-14.1 is built, 14.2 covers every pure module that exists today, and 14.3 is built except its `file_upload` case, which waits for uploads by path (step 9).
+14.1 and 14.3 are built, and 14.2 covers every pure module that exists today.

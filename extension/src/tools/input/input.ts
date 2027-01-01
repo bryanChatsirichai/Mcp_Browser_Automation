@@ -4,6 +4,7 @@
 // Used by tools.ts:
 //   cssPointOf  a frame point (frame.ts), read off a screenshot, as a CSS point
 //   click       a left, right, double or triple click at a point
+//   drag        the left button pressed at one point and released at another
 //   hover       the mouse moved to a point, without clicking
 //   typeText    text into the focused element, then an optional submit key
 //   pressKeys   keys and chords such as "Enter" or "ctrl+a", one after another
@@ -12,6 +13,7 @@
 import { sendCdpCommand } from "../../cdp/cdp.js";
 import { dialogSince } from "../../cdp/dialogs.js";
 import { ToolError } from "../../shared/errors.js";
+import { sleep } from "../../shared/sleep.js";
 import { checkPoint } from "../page/iframes.js";
 import { frameOf, toCss } from "./frame.js";
 
@@ -268,6 +270,56 @@ export async function click(
       buttons: 0,
       clickCount,
     });
+  }
+}
+
+/** Some lists start a drag only after a short press. */
+const DRAG_HOLD_MS = 300;
+/** Many pages use the first move only to start the drag, so one jump to the end moves nothing. */
+const DRAG_STEPS = 10;
+/** Without time between the moves, SortableJS drops the item one place short. */
+const DRAG_STEP_MS = 16;
+
+/**
+ * Presses the left button at `from`, moves to `to` and releases it there. Chrome turns this into
+ * the browser's own drag and drop where the page uses that.
+ * Throws BLOCKED, before pressing, when either point is in a blocked site's iframe.
+ */
+export async function drag(
+  tabId: number,
+  from: CssPoint,
+  to: CssPoint,
+): Promise<void> {
+  await checkPoint(tabId, from);
+  await checkPoint(tabId, to);
+  // As in typeText: after a dialog opens, the rest of the drag is dropped.
+  const interrupted = dialogSince(tabId);
+  let at = from;
+  const send = (type: "mousePressed" | "mouseMoved" | "mouseReleased") =>
+    sendCdpCommand(tabId, "Input.dispatchMouseEvent", {
+      type,
+      ...at,
+      button: "left",
+      // On a move, this is what makes Chrome see a drag.
+      buttons: type === "mouseReleased" ? 0 : 1,
+      clickCount: type === "mouseMoved" ? 0 : 1,
+    });
+  await hover(tabId, from);
+  try {
+    await send("mousePressed");
+    await sleep(DRAG_HOLD_MS);
+    for (let step = 1; step <= DRAG_STEPS && !interrupted(); step++) {
+      const part = step / DRAG_STEPS;
+      at = {
+        x: from.x + (to.x - from.x) * part,
+        y: from.y + (to.y - from.y) * part,
+      };
+      await send("mouseMoved");
+      await sleep(DRAG_STEP_MS);
+    }
+  } finally {
+    // Whatever went wrong: a button left pressed would turn every later move into a drag.
+    await send("mouseReleased");
   }
 }
 

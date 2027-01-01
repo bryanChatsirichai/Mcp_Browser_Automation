@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>drag test page</title>
+    <style>
+      body {
+        font: 16px sans-serif;
+        margin: 24px;
+        min-height: 2500px;
+      }
+      h2 {
+        font-size: 20px;
+        margin: 16px 0 6px;
+      }
+      [draggable],
+      #thumb {
+        background: #1a5fb4;
+        color: #fff;
+        cursor: grab;
+        user-select: none;
+      }
+      #track {
+        background: #ddd;
+        height: 24px;
+        position: relative;
+        width: 324px;
+      }
+      #thumb {
+        height: 24px;
+        left: 0;
+        position: absolute;
+        width: 24px;
+      }
+      .row {
+        display: flex;
+        gap: 24px;
+      }
+      .column {
+        border: 1px solid #767676;
+        min-height: 70px;
+        padding: 6px;
+        width: 140px;
+      }
+      .card,
+      li {
+        margin-bottom: 4px;
+        padding: 6px;
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        width: 150px;
+      }
+      li {
+        background: #d5e5f7;
+        user-select: none;
+      }
+      iframe {
+        border: 1px solid #767676;
+        height: 130px;
+        width: 360px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Cases and expected results: docs/Build-guide/step-06-mouse-keyboard.md, "Done when". Open it
+         on 127.0.0.1 with test/server.ts: the iframe is this same page on localhost, another site. -->
+    <main>
+      <h1>drag test page</h1>
+      <p id="status" role="status">Nothing dragged yet.</p>
+
+      <h2>Slider (follows the mouse), 0 to 100</h2>
+      <div id="track"><div id="thumb"></div></div>
+
+      <h2>Board (the browser's own drag and drop)</h2>
+      <div class="row" id="board">
+        <div class="column" data-name="To do">
+          To do
+          <div class="card" draggable="true">Order 102</div>
+        </div>
+        <div class="column" data-name="Done">Done</div>
+      </div>
+
+      <h2>List that needs a press of 0.2 s first</h2>
+      <ul id="list">
+        <li>Apples</li>
+        <li>Bread</li>
+        <li>Cheese</li>
+      </ul>
+
+      <h2>Drop that asks first</h2>
+      <div class="row">
+        <div class="card" draggable="true" id="file">Old file</div>
+        <div class="column" id="bin">Bin</div>
+      </div>
+
+      <h2>Iframe from another site</h2>
+      <iframe id="frame" title="Another site's board"></iframe>
+    </main>
+    <script>
+      const byId = (id) => document.getElementById(id);
+      const say = (text) => (byId("status").textContent = text);
+
+      const inner = location.search === "?inner";
+      if (inner) {
+        const board = byId("board");
+        document.body.replaceChildren(byId("status"), board);
+        document.body.style.margin = "8px";
+        document.body.style.minHeight = "0";
+      } else {
+        byId("frame").src =
+          `http://localhost:${location.port}/test_drag.html?inner`;
+      }
+
+      let card;
+      for (const one of document.querySelectorAll("#board .card")) {
+        one.addEventListener("dragstart", () => (card = one));
+      }
+      for (const column of document.querySelectorAll("#board .column")) {
+        column.addEventListener("dragover", (event) => event.preventDefault());
+        column.addEventListener("drop", (event) => {
+          event.preventDefault();
+          column.append(card);
+          say(`${card.textContent} is now in ${column.dataset.name}.`);
+        });
+      }
+
+      if (!inner) {
+        const thumb = byId("thumb");
+        thumb.addEventListener("pointerdown", (down) => {
+          const start = down.clientX - thumb.offsetLeft;
+          thumb.setPointerCapture(down.pointerId);
+          thumb.onpointermove = (move) => {
+            const left = Math.min(300, Math.max(0, move.clientX - start));
+            thumb.style.left = `${left}px`;
+            say(`Slider at ${Math.round(left / 3)}.`);
+          };
+          thumb.onpointerup = () => (thumb.onpointermove = null);
+        });
+
+        const list = byId("list");
+        let item;
+        let timer;
+        list.addEventListener("pointerdown", ({ target }) => {
+          timer = setTimeout(() => (item = target.closest("li")), 200);
+        });
+        addEventListener("pointermove", ({ clientY }) => {
+          if (!item) return clearTimeout(timer);
+          const next = [...list.children].find((one) => {
+            const { top, height } = one.getBoundingClientRect();
+            return one !== item && clientY < top + height / 2;
+          });
+          list.insertBefore(item, next ?? null);
+        });
+        addEventListener("pointerup", () => {
+          clearTimeout(timer);
+          if (!item) return;
+          item = undefined;
+          say(
+            `List: ${[...list.children].map((one) => one.textContent).join(", ")}.`,
+          );
+        });
+
+        byId("bin").addEventListener("dragover", (event) =>
+          event.preventDefault(),
+        );
+        byId("bin").addEventListener("drop", (event) => {
+          event.preventDefault();
+          say(confirm("Delete Old file?") ? "Old file deleted." : "Kept.");
+        });
+      }
+    </script>
+  </body>
+</html>

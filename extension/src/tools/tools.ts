@@ -60,6 +60,7 @@ import { uploadFile } from "./input/file-upload.js";
 import {
   click,
   cssPointOf,
+  drag,
   hover,
   pressKeys,
   scroll,
@@ -68,7 +69,13 @@ import {
 import type { CssPoint } from "./input/input.js";
 import { readConsoleMessages, readNetworkRequests } from "./inspect/inspect.js";
 import { runJavaScript } from "./page/javascript.js";
-import { findInPage, readPage, refPoint, setFormValue } from "./page/refs.js";
+import {
+  findInPage,
+  readPage,
+  refPoint,
+  scrollToRef,
+  setFormValue,
+} from "./page/refs.js";
 import { captureViewport } from "./page/screenshot.js";
 import { getPageText } from "./page/text.js";
 import { withAutoWait } from "./wait/autowait.js";
@@ -286,6 +293,7 @@ const handlers: Record<ToolName, Handler> = {
       region,
       duration,
       coordinate,
+      startCoordinate,
       text,
       textGone,
       timeout,
@@ -306,6 +314,19 @@ const handlers: Record<ToolName, Handler> = {
           tabId,
           await targetOf(tabId, action, coordinate, ref),
           action,
+        );
+        return { tabId };
+      case "left_click_drag":
+        if (startCoordinate === undefined || coordinate === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            "left_click_drag needs startCoordinate, where to press, and coordinate, where to let go: both [x, y] in the full frame.",
+          );
+        }
+        await drag(
+          tabId,
+          await cssPointOf(tabId, startCoordinate),
+          await cssPointOf(tabId, coordinate),
         );
         return { tabId };
       case "hover":
@@ -365,6 +386,15 @@ const handlers: Record<ToolName, Handler> = {
         await scroll(tabId, point, scrollDirection, scrollAmount ?? 3);
         return { tabId };
       }
+      case "scroll_to":
+        if (ref === undefined) {
+          throw new ToolError(
+            "BAD_ARGS",
+            "scroll_to needs ref, an element's ref from find or read_page. To scroll by an amount use scroll.",
+          );
+        }
+        await scrollToRef(tabId, ref);
+        return { tabId };
       case "screenshot":
         return { tabId, ...(await captureViewport(tabId, scale)) };
       case "zoom":

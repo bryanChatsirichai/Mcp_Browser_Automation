@@ -13,11 +13,13 @@ Chrome builds an **accessibility tree** for every page, the tree a screen reader
 ```text
 extension/src/tools/page/axtree.ts   printTree (pure)                              (new)
 extension/src/tools/page/text.ts     getPageText                                   (new)
-extension/src/tools/page/refs.ts     readPage, refPoint, withRef                   (new)
+extension/src/tools/page/refs.ts     readPage, refPoint, scrollToRef, withRef      (new)
+extension/src/tools/page/injected/scroll.ts   scrollToElement, runs in the page    (new)
 extension/src/shared/protocol.ts     + GetPageTextArgs, ReadPageArgs; ref on computer
-extension/src/tools/tools.ts         + get_page_text, read_page; clicks, hover and scroll accept ref
+extension/src/tools/tools.ts         + get_page_text, read_page; clicks, hover and scroll accept ref; scroll_to
 relay/mcp/tools.ts                   + get_page_text, read_page; ref on computer
 test/axtree.test.ts                                                                (new)
+test/scroll-to.test.ts                                                             (new)
 ```
 
 ## Sub-tasks
@@ -58,6 +60,14 @@ Refs live in worker memory and are lost when the worker restarts; the `STALE_REF
 
 The four clicks, `hover` and `scroll` now take **exactly one** of `coordinate` or `ref` (`BAD_ARGS` otherwise, saying which was wrong), then act exactly as in step 6.
 
+**`scroll_to`** takes only a `ref` and brings the element into view, without the mouse: before a screenshot, a zoom or a drag, or to make a page load what is further down. `scrollToRef` runs the element's own `scrollIntoView` in the extension's world, where the page cannot replace it:
+
+- **To the middle,** away from fixed headers and footers. `DOM.scrollIntoViewIfNeeded`, which `refPoint` uses, leaves an element where it is when a fixed header covers it; Playwright and Puppeteer had to work around the same.
+- **One taller than 60% of the window shows its beginning,** a fifth of the window down. In the middle, its heading could be under a fixed header.
+- **`behavior: "instant"`,** or a page that scrolls smoothly would still be moving at the next screenshot.
+- Every scrolling box and iframe around the element scrolls too, also from another site.
+- An element that is not shown (`checkVisibility`), also in a closed `<details>`, is `NOT_VISIBLE`.
+
 **7.6 Tests** (`axtree.test.ts`, on a hand-made login page tree): wrappers and repeated text are skipped and indentation follows printed depth; `interactive` lists only controls; printing starts at a given root; `depth` drops deeper levels; long output is cut at a line with a note; the same element gets the same ref on every call.
 
 ## Interfaces
@@ -69,6 +79,7 @@ The four clicks, `hover` and `scroll` now take **exactly one** of `coordinate` o
 | `printTree`   | `tools/page/axtree.ts` | nodes, root, ref function, options → text            |
 | `withRef`     | `tools/page/refs.ts`   | tab id, ref, function of an object id → its result   |
 | `refPoint`    | `tools/page/refs.ts`   | tab id, ref → CSS point                              |
+| `scrollToRef` | `tools/page/refs.ts`   | tab id, ref → nothing                                |
 
 ## Done when
 
@@ -77,6 +88,7 @@ The four clicks, `hover` and `scroll` now take **exactly one** of `coordinate` o
 - `[browser]` `read_page` twice gives the same refs for the same elements.
 - `[browser]` `filter: "interactive"` lists only controls; `refId` returns one subtree.
 - `[browser]` `left_click` with a `ref` on a button below the fold scrolls to it and clicks it.
+- `[browser]` `scroll_to` with the ref of "Far button" on [test_ref.html](../../test/pages/test_ref.html) shows it in the next screenshot, and nothing is clicked.
 - `[browser]` After navigating to another page, an old ref returns `STALE_REF`.
 - `[browser]` `get_page_text` on an article returns the article body, not the navigation.
 
@@ -84,6 +96,8 @@ The four clicks, `hover` and `scroll` now take **exactly one** of `coordinate` o
 
 - **Printing every accessibility node** makes the output several times larger and mostly noise. The skip rules are the feature.
 - **Do not mint refs for nodes you do not print**, or the counter grows without bound on large pages.
+- **A click by `ref` presses a fixed header that covers the element,** when the element is already on screen under it: `refPoint` does not scroll then. Known bug; `scroll_to` first is the way round it.
+- **`scroll_to` on something taller than a small scrolling box** shows its middle, not its beginning.
 - **With `filter: "interactive"`, a date input shows only its day, month and year spin buttons**, so its own ref needs `filter: "all"`.
 
 ## Carry forward
@@ -92,7 +106,3 @@ The four clicks, `hover` and `scroll` now take **exactly one** of `coordinate` o
 - Step 11 adds frames: write the walk so it can run again for another frame.
 
 `find`, added later, searches the same tree for a few words: [find.md](../Status/How-it-works/find.md).
-
-## Not built yet
-
-- **A `scroll_to` action** that scrolls a ref into view without clicking.

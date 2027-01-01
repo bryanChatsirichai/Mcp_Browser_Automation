@@ -1,49 +1,59 @@
 WHERE I LEFT OFF  (2026-12-30)
 ==============================
-Branch: main. Nothing in progress.
+Branch: feature/drag-and-scroll-to. Finished and tested, in a pull request to main.
 17 tools are built (version 0.1.8). GitHub runs the checks on every pull request.
 
+ON THIS BRANCH  (two new actions of the computer tool)
+  left_click_drag   drags from one point to another: sliders, cards, lists, maps, text
+                    (docs/Build-guide/step-06-mouse-keyboard.md, 6.1)
+  scroll_to         brings an element into view by its ref, without a click
+                    (docs/Build-guide/step-07-read-page.md, 7.5)
+  Tested in my own Chrome: 14 of 14 drags, 11 of 11 scrolls, on test pages and public sites
+
 LAST MERGED
-  #18  zoom: a sharper picture of a small area (docs/Build-guide/step-05-screenshots.md, 5.5).
-       Also fixed: wrong screenshots when a site's browser zoom is not 100%.
-       Tested on 15 popular sites (test-report-popular-sites-2026-12-30.md)
-  #17  Clicks and screenshots work in tabs behind others
-  #16  Downloads, and saving a page as PDF
+  #18  zoom: a sharper picture of a small area. Also fixed: wrong screenshots when a site's
+       browser zoom is not 100%
 
 
 TO DO NEXT
 ==========
-1  Switch to main and pull, then follow HOW TO RUN below
-2  Fix the unreliable relay test: "a web page cannot connect as the extension..." in
+1  Merge the pull request, switch to main and pull, then follow HOW TO RUN below
+2  Raise the version in extension/manifest.json (still 0.1.8), if wanted
+3  Fix open bug 1: a click by ref can press a fixed header. On a new branch
+4  Fix the unreliable relay test: "a web page cannot connect as the extension..." in
    test/relay.test.ts. It failed 5 of 48 times, so GitHub's checks can fail by chance.
    Small fix. Then remove its note from docs/Status/README.md
-3  Test in a NEW chat that an agent uses these by itself (zoom passed):
+5  Test in a NEW chat that an agent uses these by itself (zoom passed):
+   - left_click_drag: "on http://127.0.0.1:8123/test_drag.html move Order 102 to Done"
+   - scroll_to: "show me the Far button on http://127.0.0.1:8123/test_ref.html"
    - check_downloads: "download the report from http://127.0.0.1:8123/test_downloads.html and tell
      me the total" (answer: 1200)
    - find: the "register link" on test_find.html, which says "Create account"
-4  Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
-5  Decide: must GitHub's checks pass before merging? (main-protection rule)
-6  Choose what to build next, from the list below
+6  Set "Run code on websites" back to "Ask me first" in the popup, unless "Always allow" is meant
+7  Decide: must GitHub's checks pass before merging? (main-protection rule)
+8  Choose what to build next, from the list below
 
 
-MISSING  (not built; details in docs/Status/tool-roadmap.md)
-============================================================
-- left_click_drag and scroll_to
-- Network and console tools in iframes of other sites
+MISSING  (not built; details in the build guide, docs/Build-guide)
+=================================================================
+- Network and console tools in iframes of other sites (step 11)
 - Access token, to use the relay from another machine (step 12)
-- record: a tab as a video (step 13)
-Left out for now: file_upload from a file location I type in the chat
+- A marker on the page that shows where the agent clicks (step 13)
+- "Ask me first" for clicks and typing, or a read-only mode (step 14)
+Decided not to build: recording a video, downloading a file Chrome would show, file_upload from a
+file location (why: tool-roadmap.md)
+Left out for now: dragging by ref, with Shift or Ctrl held, or a file from my computer
 
 
 OPEN BUGS  (fix only if I agree)
 ================================
 Clicks and typing
-  1  Right after the browser starts, the first page can miss a click (4 of 8 in a test).
+  1  A click by ref presses a fixed header that covers the element, with no error, when the element
+     is already on screen under it. Way round it: scroll_to first. Fix this one first
+  2  Right after the browser starts, the first page can miss a click (4 of 8 in a test).
      Cause not known
-  2  type_text says it worked when the page takes the focus away halfway (W3Schools, 2026-12-27)
-  3  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered
-  4  CSS :hover styles do not show in the agent's tab. They do in a plain headless Chrome, so look
-     at the tab or its window, not at the mouse event
+  3  type_text says it worked when the page takes the focus away halfway (W3Schools, 2026-12-27)
+  4  A pop-up opened on mouse-DOWN: the mouse release still goes through after it is answered
   5  Older Claude models may shrink a full-size screenshot, so clicks by position could be about 7%
      off. Worked out from the docs, not tried
 Waiting and finding
@@ -51,9 +61,10 @@ Waiting and finding
      Way round it: wait_for a word from the page
   7  wait_for does not see the grey hint text in an empty field (Google Maps). find does
   8  find does not see a field that has no name (Wikipedia's search page). read_page does
-  9  A screenshot taken while fonts load can have no text (npm, seen once)
+  9  find does not know "slider" as a kind of element. The name of the slider works
+ 10  A screenshot taken while fonts load can have no text (npm, seen once)
 Files
- 10  save_page_as_pdf once told the agent to stop after one 45 s wait instead of two.
+ 11  save_page_as_pdf once told the agent to stop after one 45 s wait instead of two.
      Not reproduced
 
 
@@ -62,7 +73,7 @@ SMALL CHANGES TO DECIDE  (none done)
   B1  Request lists of closed tabs are never freed after a Disconnect (up to 500 entries each)
   B2  JSON replies come back compacted even when nothing was hidden
   B3  A request body Chrome dropped shows as text in the body; replies use a separate note
-  B4  Long tool descriptions: computer 4,200 characters, javascript_tool 1,700
+  B4  Long tool descriptions: computer 4,800 characters, javascript_tool 1,700
   B5  A call that times out can still finish while the next one runs (typing and keys do stop)
   B6  Element refs are never freed when a tab closes
   B7  Two errors in tabs.ts reach the model as plain ERROR, with no specific code
@@ -80,6 +91,7 @@ Needs a person
 Anywhere
   - A download that takes minutes; an iframe from a slow server (unit-tested only)
   - Pinch zoom on a touchpad
+  - Drag on sites that need a login, such as Trello
   - A pop-up already open before the extension attached, or when its worker restarts
   - That Runtime is off after each console read (needs the extension's own console)
   - A request answered from the memory cache, in Chrome (unit-tested only)
@@ -95,5 +107,5 @@ HOW TO RUN
 2  npm run relay
 3  /mcp in Claude Code and reconnect, or it keeps the old tool list. A new chat can need it too
 4  Test pages: node test/server.ts, then http://127.0.0.1:8123/test_find.html
-   (or another file in test/pages). Use 127.0.0.1, not localhost: test_iframe.html and
-   test_zoom.html need it. Restart the server after pulling
+   (or another file in test/pages). Use 127.0.0.1, not localhost: test_iframe.html,
+   test_zoom.html and test_drag.html need it. Restart the server after pulling

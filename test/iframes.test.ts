@@ -768,6 +768,29 @@ test("a blocked iframe inside another site's iframe is found under the point too
   );
 });
 
+test("a drag that starts or ends in a blocked iframe presses nothing", async () => {
+  settings = { blockedSites: ["ads.com"] };
+  const buy = button("Buy");
+  const inside = button("Advert");
+  const ad = iframe("https://ads.com/", [inside]);
+  const onPage = { element: buy, frame: page };
+  const inAd = { element: inside, frame: ad.frame! };
+  for (const startAndEnd of [
+    [inAd, onPage],
+    [onPage, inAd],
+  ]) {
+    show(buy, ad);
+    under.get = () => startAndEnd.shift();
+    const drag = {
+      action: "left_click_drag",
+      startCoordinate: [5, 5],
+      coordinate: [50, 50],
+    };
+    await assert.rejects(run("computer", drag), { code: "BLOCKED" });
+  }
+  assert.deepEqual(pressed(), []);
+});
+
 test("without a blocked iframe, a click does not look under the point", async () => {
   show(button("Buy"), iframe("https://a.com/", []));
   await run("computer", { action: "left_click", coordinate: [5, 5] });

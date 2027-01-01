@@ -217,7 +217,7 @@ export const TOOLS: ToolDefinition[] = [
       "it is the site you expected. Fails with WAIT_TIMEOUT. After a click by coordinate in an iframe, use it to see the " +
       "result: the wait after actions covers the page, and an iframe only when the ref is in it. Prefer it to wait when you know " +
       'what the page will show, such as "Saved" after a click; a job that takes longer needs wait_for again. ' +
-      "Clicks, hover, scroll, type_text and press_key wait afterwards until the page has finished reacting: " +
+      "Clicks, drags, hover, scroll, scroll_to, type_text and press_key wait afterwards until the page has finished reacting: " +
       "a page load, the data requests they start and changes on the page, for up to 10 s, with a note if it " +
       "was still busy. Use wait_for for a result that takes longer, or that the page shows after a delay. " +
       "When an action opens a new tab, such as a link that opens in a new tab, the result adds newTabs: " +
@@ -228,6 +228,9 @@ export const TOOLS: ToolDefinition[] = [
       "For a button that uploads or attaches a file use file_upload instead. " +
       "right_click, double_click, triple_click: the same with the right button, or two or three clicks " +
       "(a double click selects a word, a triple click its line or paragraph); returns { tabId }. " +
+      "left_click_drag: press the left button at startCoordinate and let go at coordinate, to move a slider, a card or a " +
+      "list item, pan a map or select text. Read both off one screenshot that shows both. Returns { tabId }, also when the " +
+      "page ignored the drop: take a screenshot to see the result. For <input type=range> prefer form_input. " +
       "hover: move the mouse to coordinate without clicking, to open menus or tooltips that show on hover; " +
       "it stays there until the next mouse action; returns { tabId }. Take a screenshot to see the result. " +
       "type_text: type text where the cursor is, adding to any text already there; click the field first, " +
@@ -235,6 +238,9 @@ export const TOOLS: ToolDefinition[] = [
       'press_key: press keys or chords in order, such as "Enter", "Escape", "ctrl+a" or "Tab Tab Enter"; returns { tabId }. ' +
       "scroll: turn the mouse wheel at coordinate, up, down, left or right, scrollAmount ticks at a time; " +
       "returns { tabId }. Take a screenshot to see the result. " +
+      "scroll_to: bring the element ref, from find or read_page, into view without clicking it, for a screenshot, zoom or " +
+      "left_click_drag, or to load what is further down; a click by ref scrolls by itself. Returns { tabId }. " +
+      "Take a new screenshot before using coordinates. " +
       "The frame is the page scaled so its longer edge is at most 1568 pixels; " +
       "with scale below 1 the image is smaller, but coordinates are always given in the full frame. " +
       "Clicks, hover and scroll take either coordinate or ref, an element's ref from read_page. Prefer ref when " +
@@ -256,19 +262,22 @@ export const TOOLS: ToolDefinition[] = [
           "right_click",
           "double_click",
           "triple_click",
+          "left_click_drag",
           "hover",
           "type_text",
           "press_key",
           "scroll",
+          "scroll_to",
         ])
         .describe(
           "screenshot: capture the visible part of the page. zoom: capture region, enlarged. " +
             "wait: pause for duration seconds. " +
             "wait_for: wait for text to appear or disappear. " +
             "left_click, right_click, double_click, triple_click: click at coordinate. " +
+            "left_click_drag: drag from startCoordinate to coordinate. " +
             "hover: move the mouse to coordinate. " +
             "type_text: type text where the cursor is. press_key: press keys. " +
-            "scroll: turn the mouse wheel at coordinate.",
+            "scroll: turn the mouse wheel at coordinate. scroll_to: bring the element ref into view.",
         ),
       tabId: z.number().int().describe("Id of the tab, from availableTabs."),
       scale: z
@@ -297,13 +306,20 @@ export const TOOLS: ToolDefinition[] = [
         .optional()
         .describe(
           "Clicks, hover and scroll: [x, y] in the full frame, even for a screenshot taken with scale below 1. " +
-            "Give coordinate or ref for every click, hover and scroll.",
+            "Give coordinate or ref for every click, hover and scroll. left_click_drag: where to let go.",
+        ),
+      startCoordinate: z
+        .tuple([z.number(), z.number()])
+        .optional()
+        .describe(
+          "left_click_drag: [x, y] where to press, in the full frame. Required for left_click_drag, with coordinate.",
         ),
       ref: z
         .string()
         .optional()
         .describe(
-          "Clicks, hover and scroll: an element's ref from read_page, such as ref_6, in place of coordinate.",
+          "Clicks, hover and scroll: an element's ref from read_page, such as ref_6, in place of coordinate. " +
+            "Required for scroll_to.",
         ),
       text: z
         .string()
