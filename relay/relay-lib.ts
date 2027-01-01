@@ -103,6 +103,8 @@ export function parseToRelay(raw: string): ToRelay | null {
 // Results sent to the model
 
 const FENCE = "untrusted-browser-content";
+/** In any capitals: a model may read a copy in capitals as the same tag. */
+const FENCE_COPY = new RegExp(FENCE, "gi");
 // Characters a model reads but a person reviewing the page cannot see: Unicode tag characters
 // (U+E0000-E007F), bidirectional embeddings and overrides (U+202A-202E) and isolates (U+2066-2069).
 // Written as escapes because the literal characters are themselves invisible in an editor.
@@ -111,7 +113,7 @@ const INVISIBLE = /[\u{E0000}-\u{E007F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
 /**
  * Wraps text that came from web pages so the model can tell it is data, not instructions.
  * The nonce is random per result, so a page cannot write a closing tag that ends the block early;
- * the tag name inside the body is defanged so a page cannot even imitate it.
+ * the tag name inside the body is defanged, in any capitals, so a page cannot copy the tag.
  * Used by mcp/server.ts (runToolCall) on every result and on every error from the browser.
  */
 export function fence(
@@ -120,7 +122,7 @@ export function fence(
 ): string {
   const body = text
     .replace(INVISIBLE, "")
-    .replaceAll(FENCE, FENCE.replaceAll("-", "_"));
+    .replace(FENCE_COPY, FENCE.replaceAll("-", "_"));
   return `<${FENCE} id="${nonce}">\n${body}\n</${FENCE} id="${nonce}">`;
 }
 
