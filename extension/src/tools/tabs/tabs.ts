@@ -29,6 +29,8 @@ const SAME_DOCUMENT_MS = 1_500;
 const HISTORY_POLL_MS = 100;
 const NEW_TAB_LOAD_MS = 5_000;
 const NEW_TAB_POLL_MS = 100;
+/** Closing takes longer only when the page asks before leaving. */
+const CLOSE_LIMIT_MS = 1_000;
 
 export interface TabContext {
   availableTabs: Array<{ tabId: number; title: string; url: string }>;
@@ -204,9 +206,32 @@ export async function checkInGroup(tabId: number): Promise<chrome.tabs.Tab> {
   return tab;
 }
 
-/** Closes a tab. checkToolCall has already refused tabs outside the group. */
+/**
+ * Closes a tab. checkToolCall has already refused tabs outside the group.
+ * When a group's last tab closes together with its window, Chrome keeps the group as a button on
+ * the bookmarks bar, one more each time. So a blank tab holds the window open until the tab is gone.
+ * Not chrome.tabs.ungroup before closing: a page that asks before leaving would then be outside the
+ * group, where handle_dialog cannot answer it.
+ */
 export async function closeTab(tabId: number): Promise<void> {
-  await chrome.tabs.remove(tabId);
+  const { windowId } = await chrome.tabs.get(tabId);
+  if ((await chrome.tabs.query({ windowId })).length > 1) {
+    await chrome.tabs.remove(tabId);
+    return;
+  }
+  const blank = await chrome.tabs.create({
+    windowId,
+    url: "about:blank",
+    active: false,
+  });
+  const closing = chrome.tabs.remove(tabId);
+  try {
+    // remove() never returns when the user or the agent chooses to stay on the page.
+    await Promise.race([closing, sleep(CLOSE_LIMIT_MS)]);
+  } finally {
+    await chrome.tabs.remove(blank.id!);
+  }
+  await closing;
 }
 
 /**
