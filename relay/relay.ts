@@ -32,7 +32,7 @@ import { handleMcp, VERSION } from "./mcp/server.ts";
 import { isLocal } from "./relay-lib.ts";
 import { log } from "./log.ts";
 
-const HOST = "127.0.0.1"; // never 0.0.0.0: remote access goes through a token and a tunnel (step 12)
+const HOST = "127.0.0.1"; // never 0.0.0.0: the relay asks for no token and controls a logged-in browser
 const PORT = Number(process.env.PORT ?? 8787);
 
 /** Handles the WebSocket side of the shared port; it never listens on a port of its own. */

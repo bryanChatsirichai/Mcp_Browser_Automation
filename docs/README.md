@@ -5,5 +5,5 @@ Browser Bridge lets an AI agent use your own logged-in Chrome or Edge through MC
 | Folder                                  | What it holds                                                                                | Start with                                    |
 | --------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | [Architecture/](Architecture/README.md) | How the system is put together and why: components, request flow, relay, extension, security | [01-overview.md](Architecture/01-overview.md) |
-| [Build-guide/](Build-guide/README.md)   | The step-by-step plan this project follows, including steps not built yet                    | [README.md](Build-guide/README.md)            |
+| [Planned/](Planned/README.md)           | Designs for what is not built yet, and the checklist before a release                        | [README.md](Planned/README.md)                |
 | [Status/](Status/README.md)             | What is built, how it was checked, the tool roadmap, and how each built feature works        | [README.md](Status/README.md)                 |

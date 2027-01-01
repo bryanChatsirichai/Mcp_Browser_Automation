@@ -130,6 +130,24 @@ test("handle_dialog answers a paused page, then waits for the request the page s
   assert.ok(requestDone, "returned before the request was answered");
 });
 
+test("a navigate still loading at its own limit is pageBusy, so a batch stops there", async () => {
+  const navigate = withAutoWait(
+    "navigate",
+    { tabId: TAB },
+    Date.now() + 30_000,
+    async () => ({ stillLoading: true }),
+  );
+  assert.deepEqual(await navigate, { stillLoading: true, pageBusy: true });
+  // file_upload waiting for the user has not changed the page.
+  const upload = withAutoWait(
+    "file_upload",
+    { tabId: TAB },
+    Date.now() + 30_000,
+    async () => ({ status: "waiting" }),
+  );
+  assert.deepEqual(await upload, { status: "waiting" });
+});
+
 test("handle_dialog sends a prompt's pre-filled text unless the model gives its own, even empty", async () => {
   const answerPrompt = async (args: object) => {
     sendEvent({ tabId: TAB }, "Page.javascriptDialogOpening", {

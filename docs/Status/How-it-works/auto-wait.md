@@ -140,7 +140,7 @@ To tune them, read the log: a limit reached often is too short, and slow actions
 
 - **Dialogs:** a dialog that opens during a wait is returned at once and the wait stops ([dialogs.md](dialogs.md)).
 - **Site policy:** the tab's URL is checked before and after each probe. On a blocked site the wait stops, no script runs there, and the next call returns `BLOCKED`.
-- **Batch:** when an action ends with a page load or request still open (`pageBusy`), the batch stops there. When only the quiet limit was reached it goes on, or an animated page could never use a batch.
+- **Batch:** when an action ends with a page load or request still open (`pageBusy`), the batch stops there. So it does when a `navigate` with `tabId` reaches its own 30 s limit. When only the quiet limit was reached it goes on, or an animated page could never use a batch.
 - **New tabs:** tabs that opened in the group during the action are listed as `newTabs: [{ tabId, title, url }]`. Chrome's `openerTabId` is not used: it names the tab in front, not the one that opened the new tab.
 - **Pop-up windows:** `window.open` with a size, such as "Sign in with Google", opens outside the group. The agent gets no access to it, since such windows often take passwords and payments; the note names its site and tells the agent to ask the user. It is reported only when the page itself opened more tabs or windows than reached the group.
 

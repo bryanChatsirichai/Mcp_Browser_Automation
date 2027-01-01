@@ -1,6 +1,6 @@
 # javascript_tool: how it works
 
-`javascript_tool` runs JavaScript in one of the agent's tabs and returns the result, like typing into the DevTools console. It follows [step 8 of the build guide](../../Build-guide/step-08-js-forms-batch.md).
+`javascript_tool` runs JavaScript in one of the agent's tabs and returns the result, like typing into the DevTools console.
 
 Code: `runJavaScript` in [javascript.ts](../../../extension/src/tools/page/javascript.ts), the `javascript_tool` handler in [tools.ts](../../../extension/src/tools/tools.ts), and the definition the model sees in [relay/mcp/tools.ts](../../../relay/mcp/tools.ts). Whether the code may run at all, and the window where the user allows it: [javascript-approval.md](javascript-approval.md).
 
@@ -124,7 +124,7 @@ Every other tool does what a user could do by hand. This one runs any code the m
 
 - **Where the code sends the tab.** The URL check runs before each call, so code can navigate to a blocked site (`location.href = ...`); only the _next_ call is refused. A link click with `computer` has the same gap.
 - **What allowed code does.** After an Allow, or under "Always allow", the code can do anything the page can on that site. If a page tricks the model, for example with hidden instructions in its text, this tool turns that into real actions.
-- **Other programs on the computer, under "Always allow".** The relay does not check who calls it yet (step 12), so any local program that reaches it can run code. Under "Ask me first" the window still asks.
+- **Other programs on the computer, under "Always allow".** The relay does not check who calls it ([open decision](../../Planned/hardening.md#still-to-do)), so any local program that reaches it can run code. Under "Ask me first" the window still asks.
 
 ## 7. Browser checks
 

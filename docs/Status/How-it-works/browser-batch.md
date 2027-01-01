@@ -1,6 +1,6 @@
 # browser_batch: how it works
 
-`browser_batch` runs several tool calls in one call, in order. It follows [step 8 of the build guide](../../Build-guide/step-08-js-forms-batch.md#browser_batch).
+`browser_batch` runs several tool calls in one call, in order.
 
 Code: `runBatch` and the tool definition in [relay/mcp/batch.ts](../../../relay/mcp/batch.ts), registered in `buildServer` in [relay/mcp/server.ts](../../../relay/mcp/server.ts). Tests: [batch.test.ts](../../../test/batch.test.ts), and [relay.test.ts](../../../test/relay.test.ts) through the whole relay.
 
@@ -11,7 +11,7 @@ Code: `runBatch` and the tool definition in [relay/mcp/batch.ts](../../../relay/
 1. **Send a list:** the model sends `actions`, 1 to 20 items of `{ name, input }`.
 2. **Check it all first:** the relay checks every item; if any is wrong, nothing runs and every problem is listed.
 3. **Run each step as a normal call:** one at a time, through the same path as a single tool call.
-4. **Stop at the first error:** the result says which step failed and how many were not run.
+4. **Stop at the first error, or when a step leaves the page busy:** the result says at which step and how many were not run.
 
 ## 1. Example
 
@@ -89,14 +89,14 @@ The per-step parse matters. The MCP SDK checks only the batch's own schema (a li
 
 ## 4. Results and errors
 
-| Case                                                                                               | Result                                                                                                                                                       |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| All steps succeed                                                                                  | `Step N: tool` before each step's own result; not an error                                                                                                   |
-| A malformed item                                                                                   | One error listing every problem; nothing runs                                                                                                                |
-| A step fails while running (`BLOCKED`, `STALE_REF`, `NOT_VISIBLE`, `TIMEOUT`, disconnect, …)       | Earlier results, then the failure, then `Stopped at step N: M of T steps were not run.` (`Stopped at step N, the last step.` when nothing is left); an error |
-| A step leaves the page busy (auto-wait stopped with a page load or request open), and steps remain | Earlier results, that step's result with its note, then `Stopped at step N: the page was still busy, so M of T steps were not run.`; an error                |
-| A step opens a dialog                                                                              | That step returns the dialog; the next step fails with `DIALOG_OPEN` unless it is `handle_dialog` ([dialogs.md](dialogs.md))                                 |
-| Empty `actions`, or more than 20                                                                   | Refused by the schema before anything runs                                                                                                                   |
+| Case                                                                                                                                                    | Result                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| All steps succeed                                                                                                                                       | `Step N: tool` before each step's own result; not an error                                                                                                   |
+| A malformed item                                                                                                                                        | One error listing every problem; nothing runs                                                                                                                |
+| A step fails while running (`BLOCKED`, `STALE_REF`, `NOT_VISIBLE`, `TIMEOUT`, disconnect, …)                                                            | Earlier results, then the failure, then `Stopped at step N: M of T steps were not run.` (`Stopped at step N, the last step.` when nothing is left); an error |
+| A step leaves the page busy (auto-wait stopped with a page load or request open, or a `navigate` with `tabId` reached its 30 s limit), and steps remain | Earlier results, that step's result, with any note, then `Stopped at step N: the page was still busy, so M of T steps were not run.`; an error               |
+| A step opens a dialog                                                                                                                                   | That step returns the dialog; the next step fails with `DIALOG_OPEN` unless it is `handle_dialog` ([dialogs.md](dialogs.md))                                 |
+| Empty `actions`, or more than 20                                                                                                                        | Refused by the schema before anything runs                                                                                                                   |
 
 Steps that already ran stay done: a click is not undone.
 

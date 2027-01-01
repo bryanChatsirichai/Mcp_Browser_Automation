@@ -1,5 +1,5 @@
 // computer scroll_to, through runTool with a stand-in for `chrome`, and the function it runs on the
-// element. Where the element ends up needs a real browser: docs/Build-guide/step-07-read-page.md.
+// element. Where the element ends up needs a real browser: docs/Status/How-it-works/mouse-keyboard.md.
 
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";

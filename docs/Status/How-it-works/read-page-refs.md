@@ -2,7 +2,7 @@
 
 `read_page` lists the elements of a page, each with a ref such as `ref_4`; [`find`](find.md) gives the same refs, for only what matches a few words. Other tools take that ref to act on the element: `computer` (clicks, hover, scroll, `scroll_to`), `form_input` and `file_upload`.
 
-Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`openTree`, `readPage`, `withRef`, `refPoint`, `scrollToRef`, `setFormValue`) and [axtree.ts](../../../extension/src/tools/page/axtree.ts) (`listEntries`, `printTree`), with [iframes.ts](../../../extension/src/tools/page/iframes.ts) for what is in iframes. Tests: `axtree`, `form`, `iframes`, `scroll-to`.
+Code: [refs.ts](../../../extension/src/tools/page/refs.ts) (`openTree`, `readPage`, `withRef`, `refPoint`, `scrollToRef`, `setFormValue`) and [axtree.ts](../../../extension/src/tools/page/axtree.ts) (`listEntries`, `printTree`), with [iframes.ts](../../../extension/src/tools/page/iframes.ts) for what is in iframes. Tests: `axtree`, `form`, `iframes`, `refs`, `scroll-to`.
 
 **Status:** built, checked in Chrome on 2026-11-30 and 2026-12-01, and inside iframes on 2026-12-27.
 
@@ -41,7 +41,7 @@ Viewport: 1280x720
 | `tabId`            | A browser tab                   | Chrome   | While the tab is open                                 |
 | `loaderId`         | The page loaded in the tab      | Chrome   | Until the tab loads a new page (navigation or reload) |
 | `backendDOMNodeId` | One element on the page         | Chrome   | The element's whole life                              |
-| `ref_N`            | The same element, for the model | Our code | As long as the element; a ref never means another one |
+| `ref_N`            | The same element, for the model | Our code | As long as the element, or until the worker restarts  |
 
 ```js
 refsByTab[12] = {
@@ -55,8 +55,8 @@ refsByTab[12] = {
 
 - **One notebook per tab, for the current page only.** After the tab loads a new page, the next `read_page` or `find` replaces it.
 - **The iframe is part of the key,** because an iframe from another site has element ids of its own, which can be the same numbers as the page's.
-- **Memory only.** If Chrome stops the extension's worker, the notebooks are lost and every ref returns `STALE_REF`.
-- **The counter is shared by all tabs and never restarts,** so an old ref can never match an element on another page.
+- **Memory only.** If Chrome stops the extension's worker, the notebooks are lost and every ref given before returns `STALE_REF`.
+- **The counter is shared by all tabs,** so an old ref cannot match an element on another page. It is kept in `chrome.storage.session`, so it goes on when the worker restarts. Only a reload of the extension or a restart of the browser starts it again at 1.
 
 ## 3. Making refs
 

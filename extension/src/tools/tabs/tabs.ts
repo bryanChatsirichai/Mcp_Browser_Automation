@@ -309,6 +309,7 @@ export async function goThroughHistory(
     tabId,
     "Page.getNavigationHistory",
   );
+  const startId = entries[currentIndex].id;
   const entry = entries[currentIndex + (direction === "back" ? -1 : 1)];
   if (!entry) {
     throw new ToolError(
@@ -320,14 +321,20 @@ export async function goThroughHistory(
   await sendCdpCommand(tabId, "Page.navigateToHistoryEntry", {
     entryId: entry.id,
   });
-  // navigateToHistoryEntry returns before the tab moves, so poll: done once the entry is current
-  // and the tab has finished loading. An in-page entry never loads, so it is done once current.
+  // navigateToHistoryEntry returns before the tab moves, so poll: done once the tab has left the
+  // entry it was on and has finished loading. An in-page entry never loads, so it is done at once.
+  // Not once `entry` is current: a page that redirects by script replaces it with one of another id.
   const deadline = Date.now() + LOAD_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const history = await sendCdpCommand(tabId, "Page.getNavigationHistory");
+    // Fails for a moment while Chrome swaps the pages: "Not attached to an active page".
+    const history = await sendCdpCommand(
+      tabId,
+      "Page.getNavigationHistory",
+    ).catch(() => undefined);
     const tab = await chrome.tabs.get(tabId);
     if (
-      history.entries[history.currentIndex]?.id === entry.id &&
+      history &&
+      history.entries[history.currentIndex]?.id !== startId &&
       tab.status === "complete"
     ) {
       return { tab, stillLoading: false };

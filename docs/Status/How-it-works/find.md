@@ -36,12 +36,12 @@ find { tabId: 12, query: "return an item" }
 
 It compares whole words, in this order:
 
-| Order | Matches                                              | `sign in button` finds                                    |
-| ----- | ---------------------------------------------------- | --------------------------------------------------------- |
-| 1     | The words together                                   | A button named "Sign in button"                           |
-| 2     | The same, with a type word met by the kind           | A button named "Sign in"                                  |
-| 3     | The same, ignoring the type word                     | A link named "Sign in", marked `(not a button)`           |
-| 4     | Only if 1 to 3 found nothing: the words in any order | A link named "Sign up in seconds", marked `(loose match)` |
+| Order | Matches                                                   | `sign in button` finds                                    |
+| ----- | --------------------------------------------------------- | --------------------------------------------------------- |
+| 1     | The words together                                        | A button named "Sign in button"                           |
+| 2     | The same, with a type word met by the kind                | A button named "Sign in"                                  |
+| 3     | Only if 1 found nothing: the same, ignoring the type word | A link named "Sign in", marked `(not a button)`           |
+| 4     | Only if 1 to 3 found nothing: the words in any order      | A link named "Sign up in seconds", marked `(loose match)` |
 
 - **Type words** are English words for a kind of element: button, link, field, box, menu, tab and a few more. On their own, such as `button`, they list every element of that kind.
 - **The same:** "login", "log in" and "log-in"; capitals and small letters; letters with and without accents; a word and its plural "s".

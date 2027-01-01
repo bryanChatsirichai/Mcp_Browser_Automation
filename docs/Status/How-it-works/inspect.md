@@ -147,7 +147,7 @@ Checked in Chromium 158 (2026-12-12): turning `Runtime` on later delivered earli
 ### What it cannot see
 
 - **Messages of a page the tab has left:** Chrome clears them on navigation. The request list keeps that page's requests.
-- **Contents of logged objects:** `console.log({ id: 5 })` shows as `Object`. Text, numbers and errors with their stack come through in full.
+- **Contents of logged objects:** `console.log({ id: 5 })` shows as `Object`. Text and numbers come through. An error shows only its first line, not its stack; lines marked error or warning also say where they come from.
 - **Messages from cross-site iframes and workers:** a later task ([roadmap](../tool-roadmap.md#planned)).
 
 ### Checks
@@ -201,7 +201,7 @@ login, logon, signin, sign-in, sign_in, signup, sign-up, register, auth, oauth,
 token, session, password, sso, saml, 2fa, mfa, otp
 ```
 
-A part of the path must match as a whole: `/api/auth/login` matches, `/api/authors` does not. These are the login routes of common frameworks, such as `/users/sign_in` (Devise) and `/oauth/token` (Auth0); no list covers every site.
+A part of the path must match as a whole: `/api/auth/login` matches, `/api/authors` does not. A file extension is ignored, so `/login.php` matches too. These are the login routes of common frameworks, such as `/users/sign_in` (Devise) and `/oauth/token` (Auth0); no list covers every site.
 
 **Where each layer applies**
 

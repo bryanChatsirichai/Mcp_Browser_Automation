@@ -15,7 +15,8 @@
 // It ends at MAX_WAIT_MS or the call's deadline, and early on a dialog, a detached debugger, a
 // blocked site or a failed probe: auto-wait is best effort, so the action's result always comes
 // back, with a note when the page was still busy, and pageBusy when a load or a request was
-// still open, which makes a batch stop there (relay/mcp/batch.ts).
+// still open, which makes a batch stop there (relay/mcp/batch.ts). A navigate that reached its own
+// limit is not waited for again, and is pageBusy too.
 // The result also lists, as newTabs, the tabs that opened in the group meanwhile (a target="_blank"
 // link, window.open), since the action's own tab may show no change. A pop-up window, such as a
 // login, opens outside the group, so the result only says that it is there, for the user.
@@ -128,8 +129,11 @@ export async function withAutoWait(
       stillLoading?: boolean;
       status?: string;
     };
+    if (stillLoading) {
+      return { ...data, pageBusy: true };
+    }
     // file_upload still waiting for the user has changed nothing on the page yet.
-    if (stillLoading || status === "waiting") {
+    if (status === "waiting") {
       return data;
     }
     const policy = await loadSettings();
