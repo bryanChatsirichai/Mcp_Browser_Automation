@@ -54,7 +54,11 @@ interface TabRefs {
 
 /** Lost when Chrome stops the worker; a ref that is no longer known then fails with STALE_REF. */
 const refsByTab: Record<number, TabRefs> = {};
-/** Shared by all tabs and never reset, so an old ref can never name an element of another page. */
+/**
+ * Shared by all tabs, and kept in session storage because Chrome may stop the worker: a number given
+ * twice would let an old ref name another element. Only a reload of the extension or a restart of
+ * the browser starts it again at 1.
+ */
 let nextRefNumber = 1;
 
 /**
@@ -73,6 +77,7 @@ export async function readPage(
   const { nodes, root, iframes, missed, refFor } = await openTree(tabId, refId);
   const options = { filter, depth, maxChars };
   const tree = printTree(nodes, root, refFor, options, iframes);
+  await saveRefNumber();
   const note = missed ? `\n[${missed}]` : "";
   const { cssVisualViewport: view } = await sendCdpCommand(
     tabId,
@@ -94,6 +99,7 @@ export async function findInPage(
   const { status } = await chrome.tabs.get(tabId);
   const loading = status === "loading";
   const result = searchTree(nodes, root, query, refFor, loading, iframes);
+  await saveRefNumber();
   const note = [result.note, missed].filter(Boolean).join(" ") || undefined;
   return { ...result, note };
 }
@@ -105,15 +111,30 @@ export function iframeOf(tabId: number, ref: string): string | undefined {
   return target?.loaderId === refs?.loaderId ? undefined : target?.frameId;
 }
 
+/** The larger one: a call that a dialog interrupted can still be giving refs. */
+async function loadRefNumber(): Promise<void> {
+  const stored = await chrome.storage.session.get<{ nextRefNumber?: number }>(
+    "nextRefNumber",
+  );
+  nextRefNumber = Math.max(nextRefNumber, stored.nextRefNumber ?? 1);
+}
+
+/** Call before new refs are returned: the worker may stop at any time after that. */
+async function saveRefNumber(): Promise<void> {
+  await chrome.storage.session.set({ nextRefNumber });
+}
+
 /**
  * The page's accessibility tree with its iframes, where to start in it, and refFor, which gives an
- * element the ref it already has or the next new one. Throws STALE_REF when `refId` is not on the
- * page, and BLOCKED when it is in an iframe the site policy refuses.
+ * element the ref it already has or the next new one: call saveRefNumber after using it.
+ * Throws STALE_REF when `refId` is not on the page, and BLOCKED when it is in an iframe the site
+ * policy refuses.
  */
 async function openTree(
   tabId: number,
   refId: string | undefined,
 ): Promise<PageTree & { refFor: RefFor }> {
+  await loadRefNumber();
   const { frames } = await listFrames(tabId);
   const { loaderId } = frames[0];
   let refs = refsByTab[tabId];
